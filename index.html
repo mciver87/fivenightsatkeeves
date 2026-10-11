@@ -576,6 +576,8 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
         <button class="cbtn" data-c="10" onclick="selCam('10')">CAM 10 — Prize Corner</button>
         <button class="cbtn" data-c="11" onclick="selCam('11')">CAM 11 — Laser Tag</button>
         <button class="cbtn" data-c="12" onclick="selCam('12')">CAM 12 — Basement</button>
+        <button class="cbtn" data-c="13" onclick="selCam('13')">CAM 13 — Front Lobby</button>
+        <button class="cbtn" data-c="14" onclick="selCam('14')">CAM 14 — Parking Lot</button>
         <br>
         <button class="close-tab" onclick="closeCams(true)">▼ LOWER TABLET ▼</button>
       </div>
@@ -711,14 +713,17 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
 //  FIVE NIGHTS AT KEEVY'S — 3D
 // ═══════════════════════════════════════
 
-const CAM_NAMES={'1A':'Show Stage','1B':'Dining Hall','1C':'Supply Room','2A':'West Hall','2B':'West Corner','3':'East Hall','4A':'East Corner','5':'Pirate Cove','6':'Kitchen','7':'Arcade','8':'Party Room','9':'Ball Pit','10':'Prize Corner','11':'Laser Tag','12':'Basement'};
+const CAM_NAMES={'1A':'Show Stage','1B':'Dining Hall','1C':'Supply Room','2A':'West Hall','2B':'West Corner','3':'East Hall','4A':'East Corner','5':'Pirate Cove','6':'Kitchen','7':'Arcade','8':'Party Room','9':'Ball Pit','10':'Prize Corner','11':'Laser Tag','12':'Basement','13':'Front Lobby','14':'Parking Lot'};
 const ROUTES={keevy:['1A','1B','2A','2B','L'],cado:['1A','1B','1C','2A','2B','L'],poopy:['1A','1B','6','3','4A','R'],lily:['5','3','4A','R']};
 const AI_LEVELS={keevy:[0,3,6,9,13],cado:[3,5,8,11,15],poopy:[0,2,5,8,12],lily:[1,3,6,9,14]};
 const CHARS={keevy:{name:'Keevy',emoji:'🤖',color:'#ff3333',msg:"IT'S ME"},cado:{name:'Balloon Boy',emoji:'🎈',color:'#44aaff',msg:"HA HA HA! I'M SO HAPPY!"},poopy:{name:'Poopy',emoji:'💩',color:'#8B4513',msg:'YOU STEPPED IN IT'},lily:{name:'Lily',emoji:'🤖',color:'#2288ff',msg:'ARRR'},golden:{name:'Golden Keevy',emoji:'👾',color:'#FFD700',msg:"I'M STILL HERE"}};
 const HOUR_LEN=45; // seconds per in-game hour
 
 // ── MAP (grid of 2m cells) ── 0 floor · 1 wall · 2 window · 3 door · 4 table · 5 solid prop (drawn separately)
-const C=2,WALL_H=4.6,GW=35,GH=31; // grown to the east and south; every original room keeps its coordinates
+// ── MAP: 7 = property fence (blocks walking, but you can see through it)
+// The building fills columns 0-34 and rows 0-30 (BW×BH); the rest is the fenced-in yard and parking lot
+const C=2,WALL_H=4.6,BW=35,BH=31,GW=47,GH=41; // grown to the east and south; every original room keeps its coordinates
+const isOutside=(x,z)=>x>=BW*C||z>=BH*C;
 const grid=[];for(let r=0;r<GH;r++)grid.push(new Array(GW).fill(1));
 function carve(c0,r0,c1,r1){for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)grid[r][c]=0;}
 carve(9,1,15,2);   // show stage
@@ -749,6 +754,18 @@ carve(17,1,19,1);grid[1][16]=6;           // backstage corridor, behind the show
 carve(25,7,28,9);grid[8][24]=6;           // the freezer, behind the kitchen
 carve(20,23,22,27);grid[25][19]=6;        // Keevy's secret lab, inside the basement
 carve(27,26,31,28);grid[25][29]=6;        // the treasure vault, behind laser tag
+// Outside: the front lobby opens onto the parking lot, and a staff exit leads out back
+carve(25,2,33,5);grid[4][24]=0;           // front lobby (through the back of Pirate Cove)
+grid[3][34]=0;grid[4][34]=0;              // the front doors
+carve(4,27,4,30);                         // staff exit corridor from the maintenance hall
+carve(BW,1,GW-2,GH-2);carve(1,BH,BW-1,GH-2); // parking lot (east) and back lot (south)
+for(let c=BW;c<GW;c++)grid[0][c]=7;
+for(let r=0;r<GH;r++)grid[r][GW-1]=7;
+for(let c=0;c<GW;c++)grid[GH-1][c]=7;
+for(let r=BH;r<GH;r++)grid[r][0]=7;
+// parked cars, the Keevy's van, the dumpster, the lobby counter and statue are solid
+[[43,6],[44,6],[45,6],[43,11],[44,11],[45,11],[43,17],[44,17],[45,17],[43,26],[44,26],[45,26],[43,32],[44,32],[45,32],
+ [37,13],[38,13],[37,14],[38,14],[37,15],[38,15],[37,16],[38,16],[7,32],[28,5],[29,5],[33,2]].forEach(([c,r])=>grid[r][c]=5);
 
 const DOORS={l:{c:9,r:16,closed:false,mesh:null},r:{c:15,r:16,closed:false,mesh:null}};
 const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
@@ -757,7 +774,7 @@ const cc=c=>c*C+C/2;
 function doorAt(c,r){if(c===9&&r===16)return DOORS.l;if(c===15&&r===16)return DOORS.r;return null;}
 function cell(c,r){if(c<0||r<0||c>=GW||r>=GH)return 1;return grid[r][c];}
 function passable(c,r){const g=cell(c,r);if(g===0)return true;if(g===3)return!doorAt(c,r).closed;return false;}
-function seeThrough(c,r){const g=cell(c,r);if(g===0||g===2||g===4||g===5)return true;if(g===3)return!doorAt(c,r).closed;return false;}
+function seeThrough(c,r){const g=cell(c,r);if(g===0||g===2||g===4||g===5||g===7)return true;if(g===3)return!doorAt(c,r).closed;return false;}
 const isStage=(c,r)=>r>=1&&r<=2&&c>=9&&c<=15;
 const isOfficeCell=(c,r)=>c>=10&&c<=14&&r>=15&&r<=18;
 const inOffice=(x,z)=>isOfficeCell(cellOf(x),cellOf(z));
@@ -766,6 +783,8 @@ const isStairDown=(c,r)=>c===10&&r===18;
 const floorH=(x,z)=>{const c=cellOf(x),r=cellOf(z);if(isStage(c,r))return .4;if(isStairDown(c,r))return -Math.min(1,Math.max(0,(z-36.2)/1.5))*2.4;return 0;};
 function roomAt(x,z){
   const c=cellOf(x),r=cellOf(z);
+  if(c>=BW||r>=BH)return'14';
+  if(c>=25&&c<=33&&r>=2&&r<=5)return'13';
   if(isStage(c,r))return'1A';
   if(isOfficeCell(c,r))return'OFFICE';
   if(r>=3&&r<=8&&c>=6&&c<=18)return'1B';
@@ -810,9 +829,13 @@ const CAMS={
   '9': {p:[13.2,2.7,30.8],t:[5,.3,38]},
   '10':{p:[61.2,2.7,22.8],t:[52,.6,28]},
   '11':{p:[67.2,2.7,32.8],t:[55,.6,45]},
-  '12':{p:[37.2,2.7,46.8],t:[25,.6,57]}
+  '12':{p:[37.2,2.7,46.8],t:[25,.6,57]},
+  '13':{p:[51,3.6,4.6],t:[67,.6,10]},
+  '14':{p:[71,4.2,3],t:[80,.2,24]}
 };
-const BAT_SPOTS=[[4,8,'Supply Room'],[46,18,'Kitchen'],[13,7,'Dining Hall'],[37,17,'Dining Hall'],[17,19,'West Hall'],[33,19,'East Hall'],[31,4.5,'Show Stage'],[3,13,'Supply Room'],[3.5,22,'Arcade'],[46,25,'Party Room'],[3,38.5,'Ball Pit'],[55,25,'Prize Corner'],[61,41,'Laser Tag'],[9,48,'Maintenance Hall']];
+const BAT_SPOTS=[[4,8,'Supply Room'],[46,18,'Kitchen'],[13,7,'Dining Hall'],[37,17,'Dining Hall'],[17,19,'West Hall'],[33,19,'East Hall'],[31,4.5,'Show Stage'],[3,13,'Supply Room'],[3.5,22,'Arcade'],[46,25,'Party Room'],[3,38.5,'Ball Pit'],[55,25,'Prize Corner'],[61,41,'Laser Tag'],[9,48,'Maintenance Hall'],[60,7,'Front Lobby'],[84,44,'Parking Lot'],[30,74,'Back Lot']];
+// Places the animatronics sometimes wander off to outside
+const YARD_SPOTS=[[78,18],[82,37],[80,58],[60,72],[30,70],[12,74],[60,7]];
 
 // ── STATE ──
 const kidMode=true; // always on — keeps the game friendly for kids
@@ -1110,7 +1133,7 @@ const GFX_GPU=(()=>{
 })();
 // 0 = full, 1 = lower resolution, 2 = also fewer lights, 3 = lowest resolution
 let gfxLevel=GFX_GPU.software?3:0;
-const GFX_MINOR_LIGHTS=['supply','cove','kitchen','doorLfill','doorRfill','js','arcade','party','ballpit','prize','basement'];
+const GFX_MINOR_LIGHTS=['supply','cove','kitchen','doorLfill','doorRfill','js','arcade','party','ballpit','prize','basement','lobby','lotE','lotS'];
 function gfxPixelRatio(){
   const dpr=window.devicePixelRatio||1;
   if(gfxMode==='high')return Math.min(dpr,1.5);
@@ -1409,7 +1432,7 @@ function stairsTick(dt){
 }
 function stairsGo(x,z,yaw,msg){
   const f=document.getElementById('stairs-fade');f.style.transition='none';f.style.opacity=1;
-  P.x=x;P.z=z;P.yaw=yaw;P.ey=(S.mounted?2.35:1.6)+floorH(x,z);stairCooldown=1;
+  P.x=x;P.z=z;P.yaw=yaw;P.ey=(S.mounted?2.35+flyH:1.6)+floorH(x,z);stairCooldown=1;
   [0,180,360,540].forEach(t=>setTimeout(()=>beep(140,.06,'triangle',.15),t));
   setTimeout(()=>{f.style.transition='opacity .6s';f.style.opacity=0;},120);
   if(msg&&(!basementVisited||msg.startsWith('⬆')))toast(msg,2800);
@@ -1420,6 +1443,179 @@ function moreRoomsHint(){
   const h=document.getElementById('hint');
   if(secretAt()){h.className='';h.textContent='[E] Something is odd about this wall...';}
   else if(nearAndFacing(25,37.9,2.2)){h.className='';h.textContent='[E] EXIT';}
+  else if(nearAndFacing((GW-1)*C,40,2.6)){h.className='';h.textContent='[E] Front gate';}
+}
+
+// ═══════════ OUTSIDE: parking lot, back lot and the property fence ═══════════
+let skyMesh=null,lotSign=null,wasOutside=false,cricketT=0;
+function outsideGround(x0,z0,x1,z1,tex,emis){
+  const w=x1-x0,d=z1-z0,g=new THREE.PlaneGeometry(w,d);
+  const m=mesh(g,M(0xffffff,{map:tex,emissiveMap:tex,emissive:emis||0x222a3a,roughness:.95,metalness:0}),(x0+x1)/2,0,(z0+z1)/2,scene);
+  m.rotation.x=-Math.PI/2;return m;
+}
+function grassTex(rx,ry){return canvasTex(128,128,(g,W,H)=>{g.fillStyle='#0f1d10';g.fillRect(0,0,W,H);for(let i=0;i<900;i++){g.fillStyle=`rgba(${20+Math.random()*30|0},${45+Math.random()*50|0},${20+Math.random()*25|0},.8)`;g.fillRect(Math.random()*W,Math.random()*H,1,2+Math.random()*3);}},rx,ry);}
+function buildCar(x,z,ry,color){
+  const car=new THREE.Group();car.position.set(x,0,z);car.rotation.y=ry;scene.add(car);
+  const paint=M(color,{metalness:.5,roughness:.4}),glass=M(0x0a0f18,{metalness:.8,roughness:.15}),tire=M(0x111111,{roughness:.9});
+  mesh(G.box(1.9,.7,4.2),paint,0,.6,0,car);mesh(G.box(1.7,.62,2.2),glass,0,1.25,.2,car);mesh(G.box(1.72,.06,2.1),paint,0,1.58,.2,car);
+  [[-1,-1],[-1,1],[1,-1],[1,1]].forEach(([sx,sz])=>mesh(G.cyl(.36,.36,.3,12),tire,sx*.92,.36,sz*1.35,car).rotation.z=Math.PI/2);
+  [-1,1].forEach(s=>mesh(G.box(.3,.14,.04),M(0x332200,{emissive:0x110800}),s*.6,.68,-2.11,car));
+  return car;
+}
+function buildOutside(){
+  // ── Ground: the asphalt lot east of the building, grass out back, dark fields past the fence ──
+  const asphalt=canvasTex(256,1024,(g,W,H)=>{
+    g.fillStyle='#17181b';g.fillRect(0,0,W,H);
+    for(let i=0;i<4000;i++){const v=20+Math.random()*28|0;g.fillStyle=`rgb(${v},${v},${v+3})`;g.fillRect(Math.random()*W,Math.random()*H,2,2);}
+    for(let i=0;i<14;i++){g.strokeStyle='rgba(5,5,6,.9)';g.lineWidth=1.5;g.beginPath();let x=Math.random()*W,y=Math.random()*H;g.moveTo(x,y);for(let k=0;k<6;k++){x+=(Math.random()-.5)*40;y+=Math.random()*30;g.lineTo(x,y);}g.stroke();}
+    const px=W/24,pz=H/82; // pixels per meter (the lot runs x 70-94, z 0-82)
+    g.fillStyle='#c9c4a8';
+    for(let z=4;z<=79;z+=3)g.fillRect(16*px,z*pz,6*px,3);            // parking stalls along the fence
+    for(let z=14;z<=79;z+=3)g.fillRect(1.5*px,z*pz,5*px,3);          // stalls along the building
+    g.fillStyle='#d8b23a';for(let z=2;z<80;z+=4)g.fillRect(11.5*px,z*pz,4,2*pz); // dashed center line
+    g.fillStyle='#b8322a';g.fillRect(.4*px,2*pz,3,10*pz);              // red fire lane by the front doors
+  });
+  outsideGround(BW*C,0,GW*C,GH*C,asphalt,0x1c2333);
+  outsideGround(0,BH*C,BW*C,GH*C,grassTex(14,4),0x18241a);
+  const fieldEmis=0x0c120e;
+  outsideGround(GW*C,-100,200,200,grassTex(40,60),fieldEmis);
+  outsideGround(-100,GH*C,GW*C,200,grassTex(60,24),fieldEmis);
+  outsideGround(BW*C,-100,GW*C,0,grassTex(5,20),fieldEmis);
+  outsideGround(-100,BH*C,0,GH*C,grassTex(20,4),fieldEmis);
+  // a cracked path from the staff exit
+  const path=mesh(new THREE.PlaneGeometry(2,8),M(0x2a2a2c,{roughness:1}),9,.01,66,scene);path.rotation.x=-Math.PI/2;
+
+  // ── Night sky with stars and a moon (always drawn around whichever camera is looking) ──
+  const skyTex=canvasTex(2048,1024,(g,W,H)=>{
+    const gr=g.createLinearGradient(0,0,0,H/2);gr.addColorStop(0,'#02030a');gr.addColorStop(1,'#101a33');
+    g.fillStyle=gr;g.fillRect(0,0,W,H/2);g.fillStyle='#101a33';g.fillRect(0,H/2,W,H/2);
+    for(let i=0;i<1400;i++){const y=Math.random()*H*.48,a=.35+Math.random()*.65;g.fillStyle=`rgba(255,${235+Math.random()*20|0},${200+Math.random()*55|0},${a})`;const s=Math.random()<.06?2:1;g.fillRect(Math.random()*W,y,s,s);}
+    const mx=W*.62,my=H*.2,mg=g.createRadialGradient(mx,my,10,mx,my,90);mg.addColorStop(0,'rgba(255,245,210,.5)');mg.addColorStop(1,'rgba(255,245,210,0)');
+    g.fillStyle=mg;g.fillRect(mx-90,my-90,180,180);
+    g.fillStyle='#fff6d8';g.beginPath();g.arc(mx,my,22,0,Math.PI*2);g.fill();
+    g.fillStyle='rgba(180,170,140,.5)';[[-7,-5,5],[6,4,4],[2,-9,3]].forEach(([dx,dy,r])=>{g.beginPath();g.arc(mx+dx,my+dy,r,0,Math.PI*2);g.fill();});
+  });
+  skyTex.wrapS=skyTex.wrapT=THREE.ClampToEdgeWrapping;
+  skyMesh=new THREE.Mesh(new THREE.SphereGeometry(60,32,16),new THREE.MeshBasicMaterial({map:skyTex,side:THREE.BackSide,fog:false,depthWrite:false}));
+  skyMesh.renderOrder=-1;skyMesh.frustumCulled=false;
+  skyMesh.onBeforeRender=(r,s,cam)=>{skyMesh.position.copy(cam.getWorldPosition(skyMesh.userData.v||(skyMesh.userData.v=new THREE.Vector3())));skyMesh.updateMatrixWorld();};
+  scene.add(skyMesh);
+
+  // ── Property fence: chain-link with barbed wire on top ──
+  const chain=canvasTex(64,64,(g,W,H)=>{g.clearRect(0,0,W,H);g.strokeStyle='#9aa0a6';g.lineWidth=3;g.beginPath();g.moveTo(0,0);g.lineTo(W,H);g.moveTo(W,0);g.lineTo(0,H);g.stroke();});
+  const chainMat=new THREE.MeshStandardMaterial({map:chain,alphaTest:.4,transparent:false,side:THREE.DoubleSide,metalness:.6,roughness:.5});
+  const steel=M(0x8a9096,{metalness:.8,roughness:.35});
+  const FH=3.2,posts=[];
+  const fence=(x0,z0,x1,z1)=>{
+    const L=Math.hypot(x1-x0,z1-z0),g=new THREE.PlaneGeometry(L,FH),uv=g.attributes.uv;
+    for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*L/1.2,uv.getY(i)*FH/1.2);
+    const m=mesh(g,chainMat,(x0+x1)/2,FH/2,(z0+z1)/2,scene);m.rotation.y=-Math.atan2(z1-z0,x1-x0);
+    const rail=mesh(G.cyl(.04,.04,L,6),steel,(x0+x1)/2,FH,(z0+z1)/2,scene);rail.rotation.set(0,m.rotation.y,Math.PI/2);
+    [FH+.18,FH+.34].forEach(y=>{const w=mesh(G.cyl(.012,.012,L,4),M(0x55595e,{metalness:.8}),(x0+x1)/2,y,(z0+z1)/2,scene);w.rotation.set(0,m.rotation.y,Math.PI/2);});
+    const n=Math.ceil(L/3);for(let i=0;i<=n;i++)posts.push([x0+(x1-x0)*i/n,z0+(z1-z0)*i/n]);
+  };
+  const FX=(GW-1)*C,FZ=(GH-1)*C; // inner faces of the fence cells
+  fence(BW*C,C,FX,C);fence(FX,C,FX,38);fence(FX,42,FX,FZ);fence(C,FZ,FX,FZ);fence(C,BH*C,C,FZ);
+  const pm=new THREE.InstancedMesh(G.cyl(.06,.06,FH+.5,8),steel,posts.length),pmx=new THREE.Matrix4();
+  posts.forEach(([x,z],i)=>{pmx.makeTranslation(x,(FH+.5)/2,z);pm.setMatrixAt(i,pmx);});scene.add(pm);
+  // the locked front gate
+  [38.1,41.9].forEach(z=>mesh(G.box(.14,FH+.6,.14),steel,FX,(FH+.6)/2,z,scene));
+  [[39,0],[41,0]].forEach(([z])=>{const gp=mesh(new THREE.PlaneGeometry(1.9,FH-.2),chainMat,FX,FH/2,z,scene);gp.rotation.y=Math.PI/2;
+    mesh(G.box(.06,.06,1.9),steel,FX,FH-.1,z,scene);mesh(G.box(.06,.06,1.9),steel,FX,.15,z,scene);});
+  const chainLink=M(0xb0b4b8,{metalness:.9,roughness:.3});
+  for(let i=0;i<6;i++)mesh(G.box(.05,.12,.05),chainLink,FX-.08,1.1+i*.1,40+(i%2?.05:-.05),scene).rotation.x=i%2?.6:-.6;
+  mesh(G.box(.12,.2,.16),M(0xd4a017,{metalness:.8,roughness:.25}),FX-.12,1.0,40,scene);
+  const gs=textPlane(3,.9,"🔒 GATE LOCKED\nNOBODY LEAVES KEEVY'S",{bg:'#2a0000',color:'#ff5544',border:'#ff5544',size:58});
+  gs.position.set(FX-.1,2.3,40);gs.rotation.y=-Math.PI/2;scene.add(gs);
+  [[30,FZ-.06,Math.PI],[70,FZ-.06,Math.PI],[FX-.06,20,-Math.PI/2],[FX-.06,64,-Math.PI/2],[82,C+.06,0]].forEach(([x,z,ry])=>{
+    const s=textPlane(2.2,.8,'PRIVATE PROPERTY\nNO TRESPASSING',{bg:'#eee8d8',color:'#aa1111',border:'#aa1111',size:44});s.position.set(x,1.7,z);s.rotation.y=ry;scene.add(s);
+  });
+  // dark pine trees past the fence
+  const trees=[];
+  for(let i=0;i<70;i++){
+    let x,z;const side=Math.random();
+    if(side<.45){x=FX+5+Math.random()*30;z=-10+Math.random()*110;}
+    else if(side<.9){x=-10+Math.random()*110;z=FZ+5+Math.random()*25;}
+    else{x=BW*C+Math.random()*20;z=-6-Math.random()*20;}
+    trees.push([x,z,3+Math.random()*3]);
+  }
+  const tm=new THREE.InstancedMesh(G.cone(1.6,1,7),M(0x0b1a0f,{roughness:1}),trees.length);
+  trees.forEach(([x,z,h],i)=>{pmx.compose(new THREE.Vector3(x,h/2+.3,z),new THREE.Quaternion(),new THREE.Vector3(1+h*.12,h,1+h*.12));tm.setMatrixAt(i,pmx);});scene.add(tm);
+
+  // ── Front of the building ──
+  const brick=M(0x2e2924,{roughness:.9});
+  mesh(G.box(C,WALL_H-2.6,4),brick,(BW-1)*C+1,(2.6+WALL_H)/2,8,scene);     // over the front doors
+  const glass=new THREE.MeshStandardMaterial({color:0x88aacc,transparent:true,opacity:.25,metalness:.6,roughness:.1,depthWrite:false});
+  [6.12,9.88].forEach(z=>{mesh(G.box(1.7,2.4,.06),glass,70.9,1.2,z,scene);mesh(G.box(1.7,.08,.08),steel,70.9,2.4,z,scene);mesh(G.box(.08,2.4,.08),steel,71.75,1.2,z,scene);});
+  mesh(G.box(2.2,.12,5.4),M(0x9a1414,{roughness:.6}),71.1,2.75,8,scene); // awning
+  lotSign=textPlane(10,1.4,"🍕 KEEVY'S FAMILY PIZZERIA 🍕",{bg:'#140000',color:'#ff3333',border:'#ffaa00',glow:true,size:78});
+  lotSign.position.set(70.07,3.75,8);lotSign.rotation.y=Math.PI/2;scene.add(lotSign);
+  const closed=textPlane(1.8,.55,'CLOSED',{bg:'#100',color:'#ff2244',glow:true,size:90});closed.position.set(70.06,1.7,11.3);closed.rotation.y=Math.PI/2;scene.add(closed);
+  // the staff exit out back
+  mesh(G.box(C,WALL_H-2.6,C),brick,9,(2.6+WALL_H)/2,61,scene);
+  const se=textPlane(1.8,.4,'STAFF EXIT',{bg:'#063',color:'#9f9',glow:true,size:70});se.position.set(9,2.85,62.07);scene.add(se);
+  mesh(G.box(.5,.08,.3),E(0xffe0a0,1.4),9,3.25,62.2,scene);
+  const dump=new THREE.Group();dump.position.set(15,0,64.4);scene.add(dump);
+  mesh(G.box(3,1.5,1.7),M(0x1d4a2a,{metalness:.4,roughness:.6}),0,.85,0,dump);mesh(G.box(3.1,.1,1.8),M(0x153a20),0,1.62,-.1,dump).rotation.x=-.15;
+  [[-2,.3,.6],[-2.4,.25,-.2],[2,.3,.4]].forEach(([x,r,z])=>mesh(G.sph(.35,10),M(0x0a0a0a,{roughness:.4}),x,r,z,dump));
+
+  // ── Parking lot: cars, the Keevy's van and tall lamps ──
+  [[89,13.5,0xa02020],[89,22.5,0x2050a0],[89,34.5,0x707880],[89,52.5,0xd0d0c8],[89,64.5,0x2a7a3a]].forEach(([x,z,col])=>buildCar(x,z,Math.PI/2+(Math.random()-.5)*.08,col));
+  const van=new THREE.Group();van.position.set(76,0,30);scene.add(van);
+  mesh(G.box(2.2,2,5.6),M(0xeeeeee,{metalness:.3,roughness:.5}),0,1.3,0,van);
+  mesh(G.box(2.1,.7,.1),M(0x0a0f18,{metalness:.8,roughness:.15}),0,1.75,-2.82,van);
+  [[-1,-1],[-1,1],[1,-1],[1,1]].forEach(([sx,sz])=>mesh(G.cyl(.4,.4,.3,12),M(0x111111),sx*1.05,.4,sz*1.9,van).rotation.z=Math.PI/2);
+  [-1,1].forEach(s=>{const t=textPlane(4,.9,"KEEVY'S PIZZA\nWE DELIVER... YOU",{bg:'#eeeeee',color:'#cc1111',size:50});t.position.set(s*1.11,1.4,0);t.rotation.y=s*Math.PI/2;van.add(t);});
+  const pole=M(0x2a2c30,{metalness:.7,roughness:.4});
+  const lamp=(x,z,key)=>{
+    mesh(G.cyl(.1,.14,5.2,8),pole,x,2.6,z,scene);mesh(G.box(1.2,.12,.35),pole,x,5.15,z,scene);
+    const bulb=mesh(G.box(.8,.06,.25),E(0xffcf80,key?2:.25),x,5.07,z,scene);
+    if(key){Lt[key]=new THREE.PointLight(0xffc070,1.3,15,1.5);Lt[key].position.set(x,4.8,z);scene.add(Lt[key]);Lt[key].userData.bulb=bulb;}
+    return bulb;
+  };
+  lamp(84,30,'lotE');lamp(84,60);lamp(80,8);lamp(36,75,'lotS');lamp(12,76);
+
+  // ── Back lot: picnic tables and a rusty swing set ──
+  const wood=M(0x5a3f26,{roughness:.9});
+  [[30,68],[44,70]].forEach(([x,z])=>{mesh(G.box(2.4,.08,1),wood,x,.75,z,scene);[-1,1].forEach(s=>{mesh(G.box(2.4,.06,.35),wood,x,.45,z+s*.75,scene);mesh(G.box(.08,.75,.08),wood,x+s*1,.37,z,scene);});});
+  const rust=M(0x6a3a22,{metalness:.6,roughness:.7});
+  [-1,1].forEach(s=>{[-1,1].forEach(t=>{const leg=mesh(G.cyl(.05,.05,2.8,6),rust,58+s*2,1.35,72+t*.6,scene);leg.rotation.x=t*.22;});});
+  mesh(G.cyl(.05,.05,4.2,6),rust,58,2.7,72,scene).rotation.z=Math.PI/2;
+  const swings=[];[-.9,.9].forEach(dx=>{const sw=new THREE.Group();sw.position.set(58+dx,2.7,72);scene.add(sw);[-.22,.22].forEach(o=>mesh(G.cyl(.01,.01,2,4),M(0x888888),o,-1,0,sw));mesh(G.box(.55,.05,.25),M(0x222222),0,-2,0,sw);swings.push(sw);});
+  buildOutside.swings=swings;
+  // an old Keevy's sign that fell over
+  const old=textPlane(3.6,1,"KEEVY'S",{bg:'#3a0a0a',color:'#aa7766',border:'#553322',size:110});old.position.set(22,.5,77);old.rotation.set(-1.25,.3,0);scene.add(old);
+
+  // ── Front lobby (x 50-68, z 4-12) ──
+  const wel=textPlane(6,1,"WELCOME TO KEEVY'S!",{bg:'#1a0630',color:'#ffdd33',border:'#ff66aa',glow:true,size:70});wel.position.set(59,3.2,4.06);scene.add(wel);
+  mesh(G.box(4,1.1,1),M(0x7a1a3a,{roughness:.5}),58,.55,11.3,scene);mesh(G.box(4.1,.06,1.1),M(0xffcc33,{metalness:.6,roughness:.3}),58,1.13,11.3,scene);
+  const reg=mesh(G.box(.5,.3,.4),M(0x222222),57,1.3,11.4,scene);
+  [[53,6],[53,10],[64,6],[64,10]].forEach(([x,z])=>{mesh(G.cyl(.05,.05,1,8),M(0xd4a017,{metalness:.8}),x,.5,z,scene);mesh(G.sph(.08,8),M(0xd4a017,{metalness:.8}),x,1.02,z,scene);});
+  [[53,6,53,10],[64,6,64,10]].forEach(([x,z0,x1,z1])=>{const rope=mesh(G.cyl(.03,.03,4,6),M(0x8a1020),x,.85,(z0+z1)/2,scene);rope.rotation.x=Math.PI/2;});
+  const statue=buildModel('keevy');statue.scale.setScalar(.85);statue.position.set(66.5,0,5);statue.rotation.y=-Math.PI/2-.5;scene.add(statue);statue.userData.eyeMat.emissiveIntensity=0;
+  Lt.lobby=new THREE.PointLight(0xffe0b0,.6,12,1.5);Lt.lobby.position.set(59,3.4,8);scene.add(Lt.lobby);
+  mesh(G.box(1,.05,1),E(0xffe0a0,1),59,WALL_H-.02,8,scene);
+}
+function outsideTick(dt){
+  if(!skyMesh)return;
+  const t=clock.elapsedTime;
+  if(buildOutside.swings)buildOutside.swings.forEach((s,i)=>s.rotation.x=Math.sin(t*.9+i*1.7)*.22);
+  // the big front sign buzzes and flickers
+  lotSign.material.color.setScalar(Math.random()<.04?.25:1);
+  const po=S.running&&S.powerOut;
+  for(const k of['lotE','lotS'])if(Lt[k]){Lt[k].intensity=po?0:(k==='lotS'&&Math.random()<.05?.2:1.3);Lt[k].userData.bulb.material.emissiveIntensity=po?0:2;}
+  if(Lt.lobby)Lt.lobby.intensity=po?0:.6;
+  if(!S.running||S.camUp||isAnimatronicPlayer)return;
+  const out=isOutside(P.x,P.z);
+  if(out&&!wasOutside&&!S.outsideSeen){S.outsideSeen=true;toast("🌙 You stepped outside... The fence keeps everyone on Keevy's property. The animatronics can come out here too!",4500);}
+  wasOutside=out;
+  if(out){cricketT-=dt;if(cricketT<=0){cricketT=.8+Math.random()*2.2;const f=4200+Math.random()*600;[0,70,140].forEach(d=>setTimeout(()=>beep(f,.03,'sine',.04),d));}}
+}
+function gateTry(){
+  if(!nearAndFacing((GW-1)*C,40,2.6))return false;
+  toast("🔒 The gate is chained shut. You can't leave Keevy's property!",2800);
+  [0,140,280].forEach(t=>setTimeout(()=>beep(220,.06,'square',.25,180),t));
+  return true;
 }
 
 // ═══════════ WORLD ═══════════
@@ -1439,16 +1635,16 @@ function initWorld(){
   // textures
   const floorTex=canvasTex(64,64,(g)=>{g.fillStyle='#16161a';g.fillRect(0,0,64,64);g.fillStyle='#5c5a54';g.fillRect(0,0,32,32);g.fillRect(32,32,32,32);g.fillStyle='rgba(0,0,0,.2)';for(let i=0;i<60;i++)g.fillRect(Math.random()*64,Math.random()*64,2,2);},GW*C,GH*C);
   const wallTex=canvasTex(256,256,(g,w,h)=>{g.fillStyle='#3a342c';g.fillRect(0,0,w,h);for(let i=0;i<500;i++){g.fillStyle=`rgba(0,0,0,${Math.random()*.25})`;g.fillRect(Math.random()*w,Math.random()*h,2+Math.random()*7,2+Math.random()*7);}g.fillStyle='#211a14';g.fillRect(0,h*.64,w,h*.36);const s=16;for(let x=0;x<w;x+=s)for(let k=0;k<2;k++){g.fillStyle=((x/s+k)%2)?'#7a1010':'#0b0b0b';g.fillRect(x,h*.56+k*s,s,s);}for(let i=0;i<16;i++){g.fillStyle='rgba(15,10,4,.4)';g.fillRect(Math.random()*w,h*.05,2+Math.random()*2,Math.random()*h*.45);}});
-  const ceilTex=canvasTex(64,64,(g)=>{g.fillStyle='#1c1c1a';g.fillRect(0,0,64,64);g.strokeStyle='#0a0a0a';g.lineWidth=3;g.strokeRect(0,0,64,64);for(let i=0;i<80;i++){g.fillStyle='rgba(0,0,0,.4)';g.fillRect(Math.random()*64,Math.random()*64,1,1);}},GW,GH);
+  const ceilTex=canvasTex(64,64,(g)=>{g.fillStyle='#1c1c1a';g.fillRect(0,0,64,64);g.strokeStyle='#0a0a0a';g.lineWidth=3;g.strokeRect(0,0,64,64);for(let i=0;i<80;i++){g.fillStyle='rgba(0,0,0,.4)';g.fillRect(Math.random()*64,Math.random()*64,1,1);}},BW,BH);
 
   // floor + ceiling
   // The floor is one big shape with a hole cut out for the office stairwell.
   // Shape y = -world z, so after rotating it flat the hole lines up with the stair cell.
   floorTex.repeat.set(1,1);
-  const floorShape=new THREE.Shape([new THREE.Vector2(0,0),new THREE.Vector2(GW*C,0),new THREE.Vector2(GW*C,-GH*C),new THREE.Vector2(0,-GH*C)]);
+  const floorShape=new THREE.Shape([new THREE.Vector2(0,0),new THREE.Vector2(BW*C,0),new THREE.Vector2(BW*C,-BH*C),new THREE.Vector2(0,-BH*C)]);
   floorShape.holes.push(new THREE.Path([new THREE.Vector2(20,-36),new THREE.Vector2(20,-38),new THREE.Vector2(22,-38),new THREE.Vector2(22,-36)]));
   const fl=mesh(new THREE.ShapeGeometry(floorShape),M(0xffffff,{map:floorTex,roughness:.6,metalness:.1}),0,0,0,scene);fl.rotation.x=-Math.PI/2;
-  const ce=mesh(new THREE.PlaneGeometry(GW*C,GH*C),M(0xffffff,{map:ceilTex,roughness:1,metalness:0}),GW*C/2,WALL_H,GH*C/2,scene);ce.rotation.x=Math.PI/2;
+  const ce=mesh(new THREE.PlaneGeometry(BW*C,BH*C),M(0xffffff,{map:ceilTex,roughness:1,metalness:0}),BW*C/2,WALL_H,BH*C/2,scene);ce.rotation.x=Math.PI/2;
 
   // walls (instanced)
   const wallCells=[],isWall=g=>g===1||g===6;
@@ -1563,6 +1759,7 @@ function initWorld(){
   Lt.js=new THREE.PointLight(0xffaa88,0,6,1.2);Lt.js.position.set(0,.6,-.1);camera.add(Lt.js);
   buildExtraRooms();
   buildMoreRooms();
+  buildOutside();
   applyGraphics();
 
   // animatronics
@@ -2065,7 +2262,7 @@ function update(dt){
   for(const s of['l','r']){const d=DOORS[s];d.mesh.position.y+=((d.closed?1.3:3.95)-d.mesh.position.y)*Math.min(1,dt*12);}
   if(!S.powerOut)fan.userData.blades.rotation.z+=dt*25;
   if(battery.visible){battery.rotation.y+=dt*2;battery.position.y=.45+Math.sin(t*3)*.08;}
-  extraRoomsTick();
+  extraRoomsTick();outsideTick(dt);
   if(S.running){
     const net=coopClient();
     if(!net){
@@ -2171,6 +2368,11 @@ function step(ch,spd,dt){
 function walkTo(ch,goal,room,mode){const p=findPath(ch.x,ch.z,goal[0],goal[1],true);if(!p)return false;ch.path=p;ch.goal=goal;ch.targetRoom=room;ch.mode=mode||'walk';return true;}
 function advance(ch){
   const r=ROUTES[ch.id];if(ch.idx>=r.length-1)return;
+  // sometimes they wander outside for a while instead (then carry on from where they were)
+  if(ch.id!=='lily'&&ch.room!=='Y'&&Math.random()<.15){
+    const sp=YARD_SPOTS[(Math.random()*YARD_SPOTS.length)|0];
+    if(walkTo(ch,[sp[0]+(Math.random()-.5)*2,sp[1]+(Math.random()-.5)*2],'Y'))return;
+  }
   ch.idx++;const room=r[ch.idx];
   if(!walkTo(ch,spotOf(ch.id,room),room))ch.idx--;
   if(Math.random()<.3)beep(80,.08,'square',.12);
@@ -2359,7 +2561,7 @@ function getAim(){
   const h=raycaster.intersectObjects(buttons,false);
   return h.length&&h[0].distance<2.8?h[0].object.userData:null;
 }
-function interact(){const a=getAim();if(!a){if(S.running&&!S.camUp&&!S.downed)arcadeTry()||exitTry()||secretTry();return;}if(a.act==='door')toggleDoor(a.side);else toggleLight(a.side);}
+function interact(){const a=getAim();if(!a){if(S.running&&!S.camUp&&!S.downed)arcadeTry()||exitTry()||gateTry()||secretTry();return;}if(a.act==='door')toggleDoor(a.side);else toggleLight(a.side);}
 
 function doorBlocked(side,byG){
   const d=DOORS[side];if(d.closed)return null;
