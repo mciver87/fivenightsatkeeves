@@ -4,7 +4,7 @@
     {
       "name": "lan-server",
       "runtimeExecutable": "powershell",
-      "runtimeArgs": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "serve.ps1"],
+      "runtimeArgs": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "run-server.ps1"],
       "port": 8080
     }
   ]

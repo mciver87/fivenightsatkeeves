@@ -111,6 +111,12 @@ public static class LanServer {
       if (path == "/lan-ws" && hdr.ContainsKey("Sec-WebSocket-Key")) { WsLoop(tcp, s, hdr["Sec-WebSocket-Key"], ip); return; }
       if (path == "/lan-ws") Console.WriteLine("  ! " + ip + " tried to connect without WebSocket support (blocked by antivirus/proxy?)");
       if (path == "/lan-hosts") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(HostsJson())); tcp.Close(); return; }
+      if (path == "/lan-version") {
+        long ticks = 0;
+        try { ticks = File.GetLastWriteTimeUtc(Path.Combine(Root, "index.html")).Ticks; } catch { }
+        Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes("{\"v\":\"" + ticks + "\"}")); tcp.Close(); return;
+      }
+      if (path == "/lan-stats") { LogStats(parts[1], ip); Respond(s, "204 No Content", "text/plain", new byte[0]); tcp.Close(); return; }
       if (path == "/lan-creators") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(CreatorsRequest(parts[1]))); tcp.Close(); return; }
       if (path == "/") path = "/index.html";
       string full = Path.GetFullPath(Path.Combine(Root, path.TrimStart('/').Replace('/', '\\')));
@@ -160,6 +166,7 @@ public static class LanServer {
 
   static void LoadCreators() {
     CreatorsFile = Path.Combine(Root, "creators.txt");
+    Creators.Clear();
     try { if (File.Exists(CreatorsFile)) foreach (string l in File.ReadAllLines(CreatorsFile)) { string n = CleanName(l); if (n != "") Creators.Add(n); } } catch { }
   }
 
@@ -204,6 +211,21 @@ public static class LanServer {
       for (int i = 0; i < Creators.Count; i++) { if (i > 0) sb.Append(','); sb.Append("\"" + Esc(Creators[i]) + "\""); }
       return sb.Append("]").ToString();
     }
+  }
+
+  // Each game reports its frame rate and graphics setup every 10 seconds, to help track down slow computers
+  static void LogStats(string target, string ip) {
+    Dictionary<string, string> q = Query(target);
+    Func<string, int, string> get = (k, max) => {
+      string raw;
+      if (!q.TryGetValue(k, out raw)) return "?";
+      StringBuilder sb = new StringBuilder();
+      foreach (char ch in raw) if (ch >= 32 && ch < 127) sb.Append(ch);
+      string r = sb.ToString().Trim();
+      return r.Length > max ? r.Substring(0, max) : r;
+    };
+    Console.WriteLine("  [perf] " + get("name", 16) + " @ " + ip + ": " + get("fps", 4) + " fps (" + get("where", 8) + ") | " + get("gpu", 60) +
+      " | " + get("browser", 16) + " | screen " + get("w", 5) + "x" + get("h", 5) + " dpr " + get("dpr", 4) + " drawn at " + get("pr", 4) + "x | graphics " + get("mode", 5) + " level " + get("level", 2) + " | " + get("cpu", 3) + " cores");
   }
 
   static string HostsJson() {
@@ -398,12 +420,15 @@ public static class LanServer {
 }
 '@
 
-try {
-  [LanServer]::Start($root, $port)
-} catch {
+# After an automatic restart the old server may still be letting go of the port, so try for a few seconds
+$started = $false
+for ($try = 0; $try -lt 10 -and -not $started; $try++) {
+  try { [LanServer]::Start($root, $port); $started = $true } catch { $startError = $_; Start-Sleep -Seconds 1 }
+}
+if (-not $started) {
   Write-Host ""
   Write-Host "  Could not start on port $port. Is the server already running in another window?" -ForegroundColor Red
-  Write-Host "  $_"
+  Write-Host "  $startError"
   exit 1
 }
 
@@ -413,6 +438,38 @@ Write-Host "  FIVE NIGHTS AT KEEVY'S - LAN SERVER" -ForegroundColor Red
 Write-Host "  This computer:   http://localhost:$port" -ForegroundColor Green
 foreach ($ip in $ips) { Write-Host "  Other devices:   http://${ip}:$port" -ForegroundColor Yellow }
 Write-Host "  LAN multiplayer is ON - no codes needed. Close this window to stop the server."
+$autoUpdate = (Test-Path (Join-Path $root '.git')) -and (Get-Command git -ErrorAction SilentlyContinue)
+if ($autoUpdate) { Write-Host "  Auto-update is ON: new versions pushed to GitHub are pulled in every 30 seconds." -ForegroundColor Cyan }
 Write-Host ""
 
-while ($true) { Start-Sleep -Seconds 1 }
+# Never let git stop and wait for a password while running in the background
+$env:GIT_TERMINAL_PROMPT = '0'
+$env:GCM_INTERACTIVE = 'never'
+$lastCheck = [DateTime]::MinValue
+$warnedDirty = $false
+while ($true) {
+  Start-Sleep -Seconds 1
+  if (-not $autoUpdate -or ((Get-Date) - $lastCheck).TotalSeconds -lt 30) { continue }
+  $lastCheck = Get-Date
+  try {
+    git -C $root fetch -q origin 2>$null
+    if ($LASTEXITCODE -ne 0) { continue }
+    $local = git -C $root rev-parse HEAD
+    $remote = git -C $root rev-parse '@{u}' 2>$null
+    if (-not $remote -or $local -eq $remote) { continue }
+    # Only update when this PC has no unsaved edits, so nothing here ever gets overwritten
+    if (git -C $root status --porcelain --untracked-files=no) {
+      if (-not $warnedDirty) { Write-Host "  ! A new version is on GitHub, but this PC has unsaved edits. Commit or undo them to get the update." -ForegroundColor Yellow; $warnedDirty = $true }
+      continue
+    }
+    $warnedDirty = $false
+    $changed = git -C $root diff --name-only $local $remote
+    git -C $root merge --ff-only -q '@{u}' 2>$null
+    if ($LASTEXITCODE -ne 0) { Write-Host "  ! Couldn't update automatically: this PC has its own commits. Run 'git pull' to combine them." -ForegroundColor Yellow; continue }
+    Write-Host ("  OK Updated to the latest version: " + (git -C $root log -1 --format='%h %s')) -ForegroundColor Green
+    if ($changed -match '^serve\.ps1$') {
+      Write-Host "  The server itself changed, restarting it..." -ForegroundColor Green
+      exit 3
+    }
+  } catch { }
+}

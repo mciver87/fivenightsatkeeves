@@ -258,6 +258,11 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
 @keyframes ownerGlow{0%,100%{box-shadow:0 3px 0 #5a3d00,0 0 14px #ffcc0055}50%{box-shadow:0 3px 0 #5a3d00,0 0 28px #ffdd00aa}}
 .ts-owner-purple{background:linear-gradient(135deg,#3a1166,#1e0838);border-color:#aa66ff;color:#e6ccff;box-shadow:0 3px 0 #12021f,0 0 12px #8833ff44}
 .ts-owner-purple:hover{box-shadow:0 3px 0 #12021f,0 0 22px #aa66ff88}
+#update-banner{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:3000;display:none;pointer-events:none;
+  background:linear-gradient(135deg,#0a3a2a,#062018);border:2px solid #33ff99;border-radius:12px;padding:8px 18px;color:#ccffe6;
+  font-size:.72rem;letter-spacing:1px;text-align:center;box-shadow:0 0 18px #33ff9955;max-width:92vw}
+#update-banner.show{display:block}
+#fps-hud{position:absolute;top:4px;right:6px;z-index:70;display:none;font-size:.75rem;font-weight:bold;letter-spacing:1px;text-shadow:0 0 3px #000;pointer-events:none}
 #cave-hud{position:absolute;inset:0;pointer-events:none;display:none;z-index:40}
 #cave-hud.show{display:block}
 .cave-title{position:absolute;top:12px;left:50%;transform:translateX(-50%);font-size:1.1rem;letter-spacing:5px;color:#ffd700;text-shadow:0 0 12px #ffaa00,0 0 3px #000;white-space:nowrap}
@@ -479,6 +484,7 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
   </div>
 </div>
 
+<div id="update-banner">🆕 A new version of the game is ready! It'll load when you're back at the title screen.</div>
 <!-- Owner arrived banner -->
 <div id="ts-owner-banner">
   <div class="ts-ob-box">
@@ -589,6 +595,7 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
   </div>
   <div id="hit-vignette"></div>
   <div id="kill-flash"></div>
+  <div id="fps-hud"></div>
   <!-- OWNER'S CAVE -->
   <div id="cave-hud">
     <div class="cave-title">👑 KEEVE'S CAVE 👑</div>
@@ -1644,6 +1651,7 @@ function unlockMouse(){try{if(document.pointerLockElement)document.exitPointerLo
 function loop(){
   requestAnimationFrame(loop);
   lastFrameAt=performance.now();
+  perfTick();
   gfxMonitor();
   const dt=Math.min(.05,clock.getDelta());
   if(caveActive&&caveScene){updateCave(dt);return;}
@@ -2133,6 +2141,7 @@ function win(){
 function toTitle(){
   S.running=false;stopMusicBox();stopDrone();unlockMouse();mpCleanup();MODE='solo';
   coopStop();
+  setTimeout(maybeReloadForUpdate,600);
   removePet(myPet);myPet=null;
   // Clean up animatronic player state
   isAnimatronicPlayer=false;myAnimatronic=null;
@@ -2659,6 +2668,55 @@ loadCreators();
 // Pick up changes the owner makes on another computer
 setInterval(()=>{if(LAN_MODE&&!document.hidden)loadCreators();},5000);
 
+// ── Auto-update: notice when a newer version of the game is on the server ──
+let bootVersion=null,updatePending=false;
+function checkForUpdate(){
+  if(!location.protocol.startsWith('http'))return;
+  fetch('/lan-version',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{
+    if(!j||!j.v)return;
+    if(bootVersion===null){bootVersion=j.v;return;}
+    if(j.v!==bootVersion&&!updatePending){updatePending=true;document.getElementById('update-banner').classList.add('show');}
+    maybeReloadForUpdate();
+  }).catch(()=>{});
+}
+// Only reload when nobody would lose anything: on the title screen, not in a game, hub, cave, menu or the shop
+function updateSafeNow(){
+  return !S.running&&!lobbyActive&&!caveActive&&!mpPeer&&
+    document.getElementById('title-screen').style.display!=='none'&&
+    !document.querySelector('.ts-panel.show')&&!document.getElementById('shop-overlay').classList.contains('show');
+}
+function maybeReloadForUpdate(){
+  if(!updatePending||!updateSafeNow())return;
+  updatePending=false;toast('🆕 Loading the new version...',1500);
+  setTimeout(()=>location.reload(),900);
+}
+setTimeout(checkForUpdate,1000);setInterval(checkForUpdate,15000);
+
+// ── Performance: frame-rate counter (F2) and a report to the LAN server every 10 seconds ──
+let perfFrames=0,perfStart=0,perfLast=0,perfFps=0,fpsShow=false;
+function perfTick(){
+  const now=performance.now();
+  if(!perfStart||now-perfLast>1500){perfStart=now;perfFrames=0;} // tab was hidden: start counting again
+  perfLast=now;perfFrames++;
+  if(now-perfStart>=1000){
+    perfFps=Math.round(perfFrames*1000/(now-perfStart));perfStart=now;perfFrames=0;
+    if(fpsShow){const el=document.getElementById('fps-hud');el.textContent=perfFps+' FPS';el.style.color=perfFps>=50?'#33ff66':perfFps>=30?'#ffcc33':'#ff4444';}
+  }
+}
+function toggleFps(){fpsShow=!fpsShow;document.getElementById('fps-hud').style.display=fpsShow?'block':'none';}
+function browserName(){
+  const ua=navigator.userAgent,m=ua.match(/(Edg|OPR|Firefox|Chrome|Safari)\/(\d+)/);
+  return m?({Edg:'Edge',OPR:'Opera'}[m[1]]||m[1])+' '+m[2]:'unknown';
+}
+setInterval(()=>{
+  if(!LAN_MODE||document.hidden||!perfFps)return;
+  const where=caveActive?'cave':lobbyActive?'hub':S.running?'night':null;
+  if(!where)return;
+  const q=new URLSearchParams({name:tsGetName(),fps:perfFps,where,gpu:GFX_GPU.name.replace(/^ANGLE \(|\)$/g,'').slice(0,60),browser:browserName(),
+    w:innerWidth,h:innerHeight,dpr:(window.devicePixelRatio||1).toFixed(2),pr:renderer?renderer.getPixelRatio().toFixed(2):'?',mode:gfxMode,level:gfxLevel,cpu:navigator.hardwareConcurrency||'?'});
+  fetch('/lan-stats?'+q,{cache:'no-store'}).catch(()=>{});
+},10000);
+
 function tsLanJoin(code){
   lanStopListing();
   if(pendingMode!=='animatronic')pendingMode='join';
@@ -2840,6 +2898,7 @@ function lobbyLaunch(){
 
 function tsLeaveLobby(){
   mpCleanup();lobbyHide();
+  setTimeout(maybeReloadForUpdate,600);
   document.getElementById('title-screen').style.display='flex';
   document.getElementById('tsMain').style.display='';
   document.getElementById('tsNightPanel').classList.remove('show');
@@ -3104,6 +3163,7 @@ document.addEventListener('pointerlockchange',()=>{locked=!!renderer&&document.p
 addEventListener('keydown',e=>{
   keys[e.code]=true;kbKeys[e.code]=true;
   if(['Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();
+  if(e.code==='F2'){e.preventDefault();if(!e.repeat)toggleFps();return;}
   if(caveActive){caveKey(e);return;}
   if(!S.running||e.repeat)return;
   const io=inOffice(P.x,P.z);
@@ -3608,6 +3668,7 @@ function caveLeave(){
   document.getElementById('title-screen').style.display='flex';
   document.getElementById('tsMain').style.display='';
   unlockMouse();
+  setTimeout(maybeReloadForUpdate,600);
 }
 function caveInteract(){
   if(caveActive&&!caveMenuOpen&&Math.hypot(P.x,P.z)<3.3)caveOpenMenu();
