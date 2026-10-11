@@ -3665,7 +3665,7 @@ function coopClient(){return MODE==='client'&&!!mpHostConn&&mpHostConn.open&&S.r
 function coopActive(){return MODE==='host'?Object.keys(coopGuardsMap).length>0:coopClient();}
 function myPid(){return MODE==='host'?'host':(mpPeer&&mpPeer.id)||'me';}
 function localGuard(){
-  return {pid:myPid(),local:true,name:MY_NAME||'You',x:P.x,z:P.z,yaw:P.yaw,flash:P.flash,camUp:!!S.camUp,cam:S.activeCam,downed:!!S.downed,hp:playerHP,costume:wornCostume(),pet:wornPet(),mount:S.mounted?1:0};
+  return {pid:myPid(),local:true,name:MY_NAME||'You',x:P.x,z:P.z,yaw:P.yaw,flash:P.flash,camUp:!!S.camUp,cam:S.activeCam,downed:!!S.downed,hp:playerHP,costume:wornCostume(),pet:wornPet(),mount:S.mounted?1:0,bgun:gunOnBird()?1:0};
 }
 function guards(){
   const list=isAnimatronicPlayer?[]:[localGuard()];
@@ -3721,7 +3721,7 @@ function coopBroadcastState(){
   mpBroadcast({type:'COOP_STATE',night:S.night,hour:S.hour,power:+S.power.toFixed(1),po:S.powerOut?1:0,
     dl:DOORS.l.closed?1:0,dr:DOORS.r.closed?1:0,ll:S.lLight?1:0,rl:S.rLight?1:0,
     bat:battery.visible?[+battery.position.x.toFixed(2),+battery.position.z.toFixed(2)]:null,ch,
-    g:guards().map(g=>({pid:g.pid,name:g.name,x:+g.x.toFixed(2),z:+g.z.toFixed(2),yaw:+g.yaw.toFixed(2),downed:g.downed?1:0,hp:g.hp,costume:g.costume,pet:g.pet,mount:g.mount?1:0,cam:g.camUp?g.cam:null}))});
+    g:guards().map(g=>({pid:g.pid,name:g.name,x:+g.x.toFixed(2),z:+g.z.toFixed(2),yaw:+g.yaw.toFixed(2),downed:g.downed?1:0,hp:g.hp,costume:g.costume,pet:g.pet,mount:g.mount?1:0,bgun:g.bgun?1:0,cam:g.camUp?g.cam:null}))});
 }
 function coopApplyState(d){
   if(!S.running)return;
@@ -3754,7 +3754,7 @@ function coopOnPos(pid,d){
   const prev=coopGuardsMap[pid];
   const grace=prev&&prev.revivedAt&&performance.now()-prev.revivedAt<1500;
   const g={pid,local:false,name:String(d.name||'Guard').slice(0,16),x:+d.x||0,z:+d.z||0,yaw:+d.yaw||0,flash:!!d.flash,
-    camUp:!!d.camUp,cam:d.cam,downed:!!d.downed&&!grace,hp:d.hp,costume:d.costume,pet:SHOP_PETS[d.pet]?d.pet:null,mount:d.mount?1:0,revivedAt:prev?prev.revivedAt:0};
+    camUp:!!d.camUp,cam:d.cam,downed:!!d.downed&&!grace,hp:d.hp,costume:d.costume,pet:SHOP_PETS[d.pet]?d.pet:null,mount:d.mount?1:0,bgun:d.bgun?1:0,revivedAt:prev?prev.revivedAt:0};
   coopGuardsMap[pid]=g;
   if(g.downed&&!(prev&&prev.downed)){coopToastAll(`🆘 ${g.name} is down! Hold E next to them to revive!`,pid);coopCheckWipe(d.by);}
 }
@@ -3852,7 +3852,7 @@ function coopUpdate(dt){
     const fy=floorH(av.position.x,av.position.z);
     if(g.downed){av.rotation.set(0,g.yaw,Math.PI/2);av.position.y=fy+.3;}
     else{av.rotation.set(0,g.yaw,0);av.position.y=fy;}
-    riderBird(coopBirds,g.pid,!!g.mount&&!g.downed&&isOwnerName(g.name),av,g.yaw,dt,scene);
+    riderBird(coopBirds,g.pid,!!g.mount&&!g.downed&&isOwnerName(g.name),av,g.yaw,dt,scene,g.bgun);
   });
   for(const pid in coopAvatars)if(!live[pid]){scene.remove(coopAvatars[pid]);delete coopAvatars[pid];}
   for(const pid in coopBirds)if(!live[pid]){scene.remove(coopBirds[pid]);delete coopBirds[pid];}
@@ -4311,7 +4311,7 @@ function specUpdate(dt){
     const k=Math.min(1,dt*12);av.position.x+=(g.x-av.position.x)*k;av.position.z+=(g.z-av.position.z)*k;
     const fy=floorH(av.position.x,av.position.z);
     if(g.downed){av.rotation.set(0,g.yaw,Math.PI/2);av.position.y=fy+.3;}else{av.rotation.set(0,g.yaw,0);av.position.y=fy;}
-    riderBird(spec.birds,g.pid,!!g.mount&&!g.downed&&isOwnerName(g.name),av,g.yaw,dt,scene);
+    riderBird(spec.birds,g.pid,!!g.mount&&!g.downed&&isOwnerName(g.name),av,g.yaw,dt,scene,g.bgun);
     if(av.userData.nTag){av.userData.nTag.visible=!g.downed;av.userData.nTag.rotation.y=spec.camYaw-g.yaw;}
   });
   for(const pid in spec.avatars)if(!live[pid]){scene.remove(spec.avatars[pid]);delete spec.avatars[pid];}
@@ -4543,8 +4543,8 @@ function makeFPGunModel(){
 
 function updateFPArmGun(){
   if(!fpArmHand||!fpArmGun)return;
-  fpArmGun.visible=gunHeld;
-  fpArmHand.visible=!gunHeld;
+  fpArmGun.visible=gunHeld&&!gunOnBird(); // while riding Big Blue the gun sits on his head instead
+  fpArmHand.visible=!fpArmGun.visible;
 }
 
 function updateFPArm(dt,moving){
@@ -4655,7 +4655,8 @@ function shootGun(){
   if(gunAmmo<=0){beep(80,.15,'sawtooth',.2);toast('🔫 Out of ammo! Find another gun.',2500);return;}
   gunAmmo--;updateGunHUD();
   if(muzzleLight)muzzleLight.intensity=4;
-  if(fpArm){fpArm.position.z=-0.38;fpArm.rotation.x=0.48;}
+  if(gunOnBird()&&birdMount){birdMount.userData.headGun.position.z=.15;} // recoil on Big Blue's head
+  else if(fpArm){fpArm.position.z=-0.38;fpArm.rotation.x=0.48;}
   gpRumble(90,.4,.7);
   beep(900,.05,'sawtooth',.35);beep(600,.08,'sawtooth',.15);
   const fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw);
@@ -5314,14 +5315,25 @@ function buildBluebird(){
     mesh(G.cone(.05,.16,6),M(0x1a4bb0),0,.22,.02,head);
     return {head,phase:Math.random()*6};
   });
+  // the rider's gun can clip onto the middle head
+  const headGun=makeFPGunModel();headGun.scale.setScalar(2.6);headGun.position.set(0,.3,-.05);headGun.visible=false;
+  u.heads[1].head.add(headGun);u.headGun=headGun;
   g.scale.setScalar(1.15);
   return g;
 }
+// The rider's gun rides on Big Blue's head while it still has ammo
+function gunOnBird(){return !!(S.mounted&&gunHeld&&gunAmmo>0);}
 function animBird(b,dt,moving){
   const u=b.userData;u.t+=dt;
   const flap=moving?Math.sin(u.t*11)*.75:Math.sin(u.t*2)*.08+.15;
   u.wings.forEach(w=>w.rotation.z=w.userData.side*flap);
-  u.heads.forEach(h=>{h.head.rotation.y=Math.sin(u.t*1.2+h.phase)*.55;h.head.rotation.x=.75+Math.sin(u.t*2+h.phase)*.12;});
+  const armed=u.headGun&&u.headGun.visible;
+  u.heads.forEach((h,i)=>{
+    // the head carrying the gun holds still and aims straight ahead
+    if(armed&&i===1){h.head.rotation.y*=.8;h.head.rotation.x=.75;return;}
+    h.head.rotation.y=Math.sin(u.t*1.2+h.phase)*.55;h.head.rotation.x=.75+Math.sin(u.t*2+h.phase)*.12;
+  });
+  if(u.headGun)u.headGun.position.z+=(-.05-u.headGun.position.z)*Math.min(1,dt*12); // recover from recoil
   b.position.y+=moving?Math.abs(Math.sin(u.t*5.5))*.12:Math.sin(u.t*1.5)*.03;
 }
 function birdChirp(){[1800,2200,2600].forEach((f,i)=>setTimeout(()=>beep(f,.09,'sine',.18,f*1.3),i*110));}
@@ -5330,7 +5342,9 @@ function toggleMount(){
   if(!isOwnerName(MY_NAME||tsGetName())){toast('🔒 Only the owner can ride Big Blue!',2000);return;}
   S.mounted=!S.mounted;
   birdChirp();
-  toast(S.mounted?'🐦🐦🐦 You\'re riding BIG BLUE, the three-headed bluebird! Press 8 to hop off.':'🐦 You hopped off Big Blue.',S.mounted?3500:1800);
+  if(S.mounted)toast(gunOnBird()?'🐦🐦🐦 Riding BIG BLUE! 🔫 Your gun clipped onto his head. Click to shoot, press 8 to hop off.':'🐦🐦🐦 You\'re riding BIG BLUE, the three-headed bluebird! Press 8 to hop off.',3500);
+  else toast(gunHeld?'🐦 You hopped off Big Blue and grabbed your gun back.':'🐦 You hopped off Big Blue.',2000);
+  updateFPArmGun();
 }
 function updateMount(dt){
   const on=S.running&&S.mounted&&!S.dead&&!S.downed;
@@ -5339,13 +5353,17 @@ function updateMount(dt){
   if(!birdMount.parent)scene.add(birdMount);
   const moving=!!(keys.KeyW||keys.KeyA||keys.KeyS||keys.KeyD||keys.ArrowUp||keys.ArrowDown);
   birdMount.position.set(P.x,floorH(P.x,P.z),P.z);birdMount.rotation.y=P.yaw;
+  const wasOn=birdMount.userData.headGun.visible,on2=gunOnBird();
+  birdMount.userData.headGun.visible=on2;
+  if(wasOn&&!on2&&gunHeld&&gunAmmo<=0)toast('🔫 Out of ammo! The empty gun drops back into your hand.',2500);
   animBird(birdMount,dt,moving);
 }
 // A teammate's (or a watched player's) ride under their character
-function riderBird(map,key,show,av,yaw,dt,parent){
+function riderBird(map,key,show,av,yaw,dt,parent,headGun){
   let b=map[key];
   if(!show){if(b){parent.remove(b);delete map[key];}return;}
   if(!b){b=map[key]=buildBluebird();parent.add(b);b.userData.px=av.position.x;b.userData.pz=av.position.z;}
+  b.userData.headGun.visible=!!headGun;
   const moving=Math.hypot(av.position.x-b.userData.px,av.position.z-b.userData.pz)>.01;
   b.userData.px=av.position.x;b.userData.pz=av.position.z;
   b.position.set(av.position.x,floorH(av.position.x,av.position.z),av.position.z);b.rotation.y=yaw;
