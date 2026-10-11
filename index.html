@@ -198,52 +198,58 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
 .sbtn.grn:hover{background:#00cc44;color:#000;box-shadow:0 0 16px #00cc44}
 
 /* ── SHOP ── */
-#shop-overlay{position:fixed;inset:0;background:#000;z-index:1100;display:none;flex-direction:column;overflow:hidden}
+#shop-overlay{position:fixed;inset:0;background:#000;z-index:1100;display:none;flex-direction:column;overflow:hidden;font-family:Arial,Helvetica,sans-serif;font-size:1rem;line-height:1.5;color:#f5eaf0}
 #shop-overlay.show{display:flex}
-#shop-header{display:flex;align-items:center;justify-content:space-between;padding:14px 22px;border-bottom:1px solid #330011;background:#0a0005;flex-shrink:0}
-#shop-header h2{font-size:1.3rem;color:#ff4488;letter-spacing:4px;margin:0}
-#shop-token-bar{display:flex;align-items:center;gap:10px}
-#shop-token-display{font-size:1.1rem;color:#ffcc00;letter-spacing:2px;font-weight:bold}
-#shop-close-btn{background:transparent;border:2px solid #661133;color:#ff4488;font-family:inherit;font-size:.85rem;letter-spacing:2px;padding:6px 16px;cursor:pointer;transition:all .2s}
+#shop-header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px 22px;border-bottom:1px solid #330011;background:#0a0005;flex-shrink:0}
+#shop-header h2{font-size:1.5rem;color:#ff88b3;letter-spacing:1px;margin:0}
+#shop-token-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+#shop-token-display{font-size:1.1rem;color:#ffcc00;font-weight:bold}
+#shop-close-btn{background:transparent;border:2px solid #aa2255;color:#ff88b3;font-family:inherit;font-size:1rem;font-weight:bold;line-height:1.4;padding:9px 16px;cursor:pointer;transition:all .2s}
 #shop-close-btn:hover{background:#661133;color:#fff}
-#shop-body{flex:1;overflow-y:auto;padding:22px 28px}
-.shop-section-title{font-size:.75rem;letter-spacing:5px;color:#884466;margin:28px 0 14px;border-bottom:1px solid #330011;padding-bottom:6px}
+#shop-body{flex:1;min-height:0;overflow-y:auto;padding:22px 28px}
+.shop-section-title{font-size:1.1rem;font-weight:bold;letter-spacing:.5px;color:#edb4cf;margin:28px 0 14px;border-bottom:1px solid #66334c;padding-bottom:8px}
 .shop-section-title:first-child{margin-top:0}
-.shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px;margin-bottom:8px}
+.shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:14px;margin-bottom:8px}
 .shop-card{background:#0d0008;border:2px solid #330022;border-radius:10px;padding:16px 14px;display:flex;flex-direction:column;align-items:center;gap:6px;transition:all .2s;position:relative}
 .shop-card:hover{border-color:#aa2255;box-shadow:0 0 18px #66003344}
 .shop-card.owned{border-color:#224422;background:#080d08}
 .shop-card.owned:hover{border-color:#33aa55}
 .shop-card.equipped{border-color:#00ff88;box-shadow:0 0 14px #00ff4433;background:#041208}
 .shop-card-emoji{font-size:2rem;line-height:1}
-.shop-card-name{font-size:.7rem;letter-spacing:3px;color:#ffaacc;font-weight:bold;text-align:center}
-.shop-card-desc{font-size:.55rem;letter-spacing:1px;color:#664455;text-align:center;line-height:1.4}
-.shop-card-price{font-size:.8rem;color:#ffcc00;margin-top:4px}
+.shop-card-name{font-size:1.1rem;color:#ffd1e4;font-weight:bold;text-align:center}
+.shop-card-desc{font-size:1rem;color:#d9c4cf;text-align:center;line-height:1.5}
+.shop-card-price{font-size:1rem;font-weight:bold;color:#ffcc00;margin-top:auto;padding-top:4px;text-align:center}
 .shop-card-price.free{color:#00ff88}
-.shop-card-btn{margin-top:6px;width:100%;padding:7px 0;background:transparent;border:1px solid #aa2255;color:#ff4488;font-family:inherit;font-size:.6rem;letter-spacing:2px;cursor:pointer;border-radius:5px;transition:all .2s}
+.shop-card-btn{margin-top:6px;width:100%;min-height:44px;padding:9px 10px;background:transparent;border:1px solid #aa2255;color:#ff88b3;font-family:inherit;font-size:.95rem;font-weight:bold;line-height:1.4;cursor:pointer;border-radius:5px;transition:all .2s}
 .shop-card-btn:hover{background:#aa2255;color:#fff}
-.shop-card-btn.equip-btn{border-color:#224422;color:#44aa66}
+.shop-card-btn.equip-btn{border-color:#337744;color:#88e8a5}
 .shop-card-btn.equip-btn:hover{background:#224422;color:#00ff88}
 .shop-card-btn.equipped-lbl{border-color:#00ff8844;color:#00ff88;cursor:default;pointer-events:none}
-.shop-card-btn.cant-buy{opacity:.4;cursor:not-allowed;pointer-events:none}
-.shop-exclusive-badge{position:absolute;top:6px;right:6px;font-size:.45rem;letter-spacing:1px;color:#ffcc00;background:#332200;border:1px solid #aa8800;border-radius:4px;padding:2px 5px}
+.shop-card-btn.cant-buy,.bundle-btn.cant-buy{color:#d9c4cf;border-color:#66515d;background:#21151c;cursor:not-allowed;pointer-events:none}
+.shop-exclusive-badge{align-self:flex-end;font-size:.8rem;font-weight:bold;color:#ffcc00;background:#332200;border:1px solid #aa8800;border-radius:4px;padding:3px 6px}
 
 /* bundles */
-.bundle-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;margin-bottom:8px}
+.bundle-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:16px;margin-bottom:8px}
 .bundle-card{border:2px solid #333;border-radius:12px;padding:20px 18px;position:relative;transition:all .2s;background:#090009}
 .bundle-card:hover{box-shadow:0 0 24px #33003366}
-.bundle-card.owned{opacity:.6;filter:grayscale(.5)}
-.bundle-title{font-size:.8rem;letter-spacing:4px;font-weight:bold;margin-bottom:4px}
-.bundle-desc{font-size:.55rem;letter-spacing:1px;color:#664455;margin-bottom:10px}
+.bundle-card.owned{background:#080d08}
+.bundle-title{font-size:1.2rem;color:#ffd1e4;font-weight:bold;margin-bottom:4px}
+.bundle-desc{font-size:1rem;line-height:1.5;color:#d9c4cf;margin-bottom:10px}
 .bundle-items{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
-.bundle-item-chip{font-size:.55rem;letter-spacing:1px;padding:3px 8px;border-radius:6px;background:#1a001a;border:1px solid #440033;color:#cc88aa}
+.bundle-item-chip{font-size:.9rem;padding:4px 8px;border-radius:6px;background:#1a001a;border:1px solid #440033;color:#edb4cf}
 .bundle-item-chip.excl{border-color:#aa8800;color:#ffcc00;background:#1a1000}
-.bundle-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.bundle-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
 .bundle-price{font-size:1rem;color:#ffcc00;font-weight:bold}
-.bundle-save{font-size:.55rem;color:#00cc44;letter-spacing:1px}
-.bundle-btn{padding:8px 20px;background:transparent;border:2px solid;font-family:inherit;font-size:.6rem;letter-spacing:2px;cursor:pointer;border-radius:6px;transition:all .2s}
+.bundle-save{font-size:.9rem;color:#88e8a5}
+.bundle-btn{min-height:44px;padding:9px 16px;background:transparent;border:2px solid;color:#ffd1e4;font-family:inherit;font-size:.95rem;font-weight:bold;line-height:1.4;cursor:pointer;border-radius:6px;transition:all .2s}
 .bundle-btn:hover{color:#fff}
-.bundle-btn.owned-btn{opacity:.5;cursor:default;pointer-events:none;color:#555;border-color:#333}
+.bundle-btn.owned-btn{cursor:default;pointer-events:none;color:#88e8a5}
+#shop-overlay button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+@media(max-width:480px){
+  #shop-header{padding:12px 16px}
+  #shop-token-bar{width:100%;justify-content:space-between}
+  #shop-body{padding:18px 16px}
+}
 
 /* Win screen token reward */
 #win-token-reward{font-size:1.1rem;color:#ffcc00;letter-spacing:3px;margin:4px 0 16px;display:none}
@@ -4478,10 +4484,10 @@ function shopMakeBundle(b){
     return`<span class="bundle-item-chip${it.exclusive?' excl':''}">${it.emoji} ${it.name}${it.exclusive?' ★':''}</span>`;
   }).join('');
   const btnHtml=allOwned
-    ?`<button class="bundle-btn owned-btn" style="border-color:${b.col};color:${b.col}">✓ OWNED</button>`
-    :`<button class="bundle-btn${canAfford?'':' cant-buy'}" style="border-color:${b.col};color:${b.col}" onclick="shopBuyBundle('${b.id}')">${canAfford?'BUY BUNDLE':'NEED '+b.price+' TOKENS'}</button>`;
+    ?`<button class="bundle-btn owned-btn" style="border-color:${b.col}">✓ OWNED</button>`
+    :`<button class="bundle-btn${canAfford?'':' cant-buy'}" style="border-color:${b.col}" onclick="shopBuyBundle('${b.id}')">${canAfford?'BUY BUNDLE':'NEED '+b.price+' TOKENS'}</button>`;
   card.innerHTML=`
-    <div class="bundle-title" style="color:${b.col}">${b.emoji} ${b.name}</div>
+    <div class="bundle-title">${b.emoji} ${b.name}</div>
     <div class="bundle-desc">${b.desc}</div>
     <div class="bundle-items">${chipsHtml}</div>
     <div class="bundle-row">
