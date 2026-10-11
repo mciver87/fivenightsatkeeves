@@ -198,52 +198,66 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
 .sbtn.grn:hover{background:#00cc44;color:#000;box-shadow:0 0 16px #00cc44}
 
 /* ── SHOP ── */
-#shop-overlay{position:fixed;inset:0;background:#000;z-index:1100;display:none;flex-direction:column;overflow:hidden}
+#shop-overlay{position:fixed;inset:0;background:#000;z-index:1100;display:none;flex-direction:column;overflow:hidden;font-family:Arial,Helvetica,sans-serif;font-size:1rem;line-height:1.5;color:#f5eaf0}
 #shop-overlay.show{display:flex}
-#shop-header{display:flex;align-items:center;justify-content:space-between;padding:14px 22px;border-bottom:1px solid #330011;background:#0a0005;flex-shrink:0}
-#shop-header h2{font-size:1.3rem;color:#ff4488;letter-spacing:4px;margin:0}
-#shop-token-bar{display:flex;align-items:center;gap:10px}
-#shop-token-display{font-size:1.1rem;color:#ffcc00;letter-spacing:2px;font-weight:bold}
-#shop-close-btn{background:transparent;border:2px solid #661133;color:#ff4488;font-family:inherit;font-size:.85rem;letter-spacing:2px;padding:6px 16px;cursor:pointer;transition:all .2s}
+#shop-header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px 22px;border-bottom:1px solid #330011;background:#0a0005;flex-shrink:0}
+#shop-header h2{font-size:1.5rem;color:#ff88b3;letter-spacing:1px;margin:0}
+#shop-token-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+#shop-token-display{font-size:1.1rem;color:#ffcc00;font-weight:bold}
+#shop-close-btn{background:transparent;border:2px solid #aa2255;color:#ff88b3;font-family:inherit;font-size:1rem;font-weight:bold;line-height:1.4;padding:9px 16px;cursor:pointer;transition:all .2s}
 #shop-close-btn:hover{background:#661133;color:#fff}
-#shop-body{flex:1;overflow-y:auto;padding:22px 28px}
-.shop-section-title{font-size:.75rem;letter-spacing:5px;color:#884466;margin:28px 0 14px;border-bottom:1px solid #330011;padding-bottom:6px}
+#shop-body{flex:1;min-height:0;overflow-y:auto;padding:22px 28px}
+.shop-section-title{font-size:1.1rem;font-weight:bold;letter-spacing:.5px;color:#edb4cf;margin:28px 0 14px;border-bottom:1px solid #66334c;padding-bottom:8px}
 .shop-section-title:first-child{margin-top:0}
-.shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px;margin-bottom:8px}
+.shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:14px;margin-bottom:8px}
 .shop-card{background:#0d0008;border:2px solid #330022;border-radius:10px;padding:16px 14px;display:flex;flex-direction:column;align-items:center;gap:6px;transition:all .2s;position:relative}
 .shop-card:hover{border-color:#aa2255;box-shadow:0 0 18px #66003344}
 .shop-card.owned{border-color:#224422;background:#080d08}
 .shop-card.owned:hover{border-color:#33aa55}
 .shop-card.equipped{border-color:#00ff88;box-shadow:0 0 14px #00ff4433;background:#041208}
 .shop-card-emoji{font-size:2rem;line-height:1}
-.shop-card-name{font-size:.7rem;letter-spacing:3px;color:#ffaacc;font-weight:bold;text-align:center}
-.shop-card-desc{font-size:.55rem;letter-spacing:1px;color:#664455;text-align:center;line-height:1.4}
-.shop-card-price{font-size:.8rem;color:#ffcc00;margin-top:4px}
+.shop-preview{display:block;position:relative;width:100%;aspect-ratio:4/3;flex-shrink:0;overflow:hidden;border:1px solid #51425d;border-radius:8px;background:radial-gradient(ellipse at center,#30263c,#12101b);color:#eee;font:inherit;cursor:pointer}
+.shop-preview canvas{display:block;width:100%;height:100%}
+.shop-preview-hint{position:absolute;right:7px;bottom:5px;font-size:.75rem;font-weight:bold;color:#e1d3ee;pointer-events:none}
+.shop-preview-fallback{display:grid;place-items:center;position:absolute;inset:0;font-size:2.5rem;pointer-events:none}
+.shop-preview.rendered .shop-preview-fallback{display:none}
+.bundle-previews{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.bundle-previews figure{min-width:0}
+.bundle-previews figcaption{font-size:.85rem;text-align:center;color:#edb4cf;margin-top:4px}
+.shop-card-name{font-size:1.1rem;color:#ffd1e4;font-weight:bold;text-align:center}
+.shop-card-desc{font-size:1rem;color:#d9c4cf;text-align:center;line-height:1.5}
+.shop-card-price{font-size:1rem;font-weight:bold;color:#ffcc00;margin-top:auto;padding-top:4px;text-align:center}
 .shop-card-price.free{color:#00ff88}
-.shop-card-btn{margin-top:6px;width:100%;padding:7px 0;background:transparent;border:1px solid #aa2255;color:#ff4488;font-family:inherit;font-size:.6rem;letter-spacing:2px;cursor:pointer;border-radius:5px;transition:all .2s}
+.shop-card-btn{margin-top:6px;width:100%;min-height:44px;padding:9px 10px;background:transparent;border:1px solid #aa2255;color:#ff88b3;font-family:inherit;font-size:.95rem;font-weight:bold;line-height:1.4;cursor:pointer;border-radius:5px;transition:all .2s}
 .shop-card-btn:hover{background:#aa2255;color:#fff}
-.shop-card-btn.equip-btn{border-color:#224422;color:#44aa66}
+.shop-card-btn.equip-btn{border-color:#337744;color:#88e8a5}
 .shop-card-btn.equip-btn:hover{background:#224422;color:#00ff88}
 .shop-card-btn.equipped-lbl{border-color:#00ff8844;color:#00ff88;cursor:default;pointer-events:none}
-.shop-card-btn.cant-buy{opacity:.4;cursor:not-allowed;pointer-events:none}
-.shop-exclusive-badge{position:absolute;top:6px;right:6px;font-size:.45rem;letter-spacing:1px;color:#ffcc00;background:#332200;border:1px solid #aa8800;border-radius:4px;padding:2px 5px}
+.shop-card-btn.cant-buy,.bundle-btn.cant-buy{color:#d9c4cf;border-color:#66515d;background:#21151c;cursor:not-allowed;pointer-events:none}
+.shop-exclusive-badge{align-self:flex-end;font-size:.8rem;font-weight:bold;color:#ffcc00;background:#332200;border:1px solid #aa8800;border-radius:4px;padding:3px 6px}
 
 /* bundles */
-.bundle-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;margin-bottom:8px}
+.bundle-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:16px;margin-bottom:8px}
 .bundle-card{border:2px solid #333;border-radius:12px;padding:20px 18px;position:relative;transition:all .2s;background:#090009}
 .bundle-card:hover{box-shadow:0 0 24px #33003366}
-.bundle-card.owned{opacity:.6;filter:grayscale(.5)}
-.bundle-title{font-size:.8rem;letter-spacing:4px;font-weight:bold;margin-bottom:4px}
-.bundle-desc{font-size:.55rem;letter-spacing:1px;color:#664455;margin-bottom:10px}
+.bundle-card.owned{background:#080d08}
+.bundle-title{font-size:1.2rem;color:#ffd1e4;font-weight:bold;margin-bottom:4px}
+.bundle-desc{font-size:1rem;line-height:1.5;color:#d9c4cf;margin-bottom:10px}
 .bundle-items{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
-.bundle-item-chip{font-size:.55rem;letter-spacing:1px;padding:3px 8px;border-radius:6px;background:#1a001a;border:1px solid #440033;color:#cc88aa}
+.bundle-item-chip{font-size:.9rem;padding:4px 8px;border-radius:6px;background:#1a001a;border:1px solid #440033;color:#edb4cf}
 .bundle-item-chip.excl{border-color:#aa8800;color:#ffcc00;background:#1a1000}
-.bundle-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.bundle-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
 .bundle-price{font-size:1rem;color:#ffcc00;font-weight:bold}
-.bundle-save{font-size:.55rem;color:#00cc44;letter-spacing:1px}
-.bundle-btn{padding:8px 20px;background:transparent;border:2px solid;font-family:inherit;font-size:.6rem;letter-spacing:2px;cursor:pointer;border-radius:6px;transition:all .2s}
+.bundle-save{font-size:.9rem;color:#88e8a5}
+.bundle-btn{min-height:44px;padding:9px 16px;background:transparent;border:2px solid;color:#ffd1e4;font-family:inherit;font-size:.95rem;font-weight:bold;line-height:1.4;cursor:pointer;border-radius:6px;transition:all .2s}
 .bundle-btn:hover{color:#fff}
-.bundle-btn.owned-btn{opacity:.5;cursor:default;pointer-events:none;color:#555;border-color:#333}
+.bundle-btn.owned-btn{cursor:default;pointer-events:none;color:#88e8a5}
+#shop-overlay button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+@media(max-width:480px){
+  #shop-header{padding:12px 16px}
+  #shop-token-bar{width:100%;justify-content:space-between}
+  #shop-body{padding:18px 16px}
+}
 
 /* Win screen token reward */
 #win-token-reward{font-size:1.1rem;color:#ffcc00;letter-spacing:3px;margin:4px 0 16px;display:none}
@@ -287,7 +301,8 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
 @keyframes rainbowSlide{0%{background-position:0% 50%}100%{background-position:150% 50%}}
 .creator-row{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border:1px solid #442266;border-radius:8px;background:#12081e;color:#e6ccff;font-size:.8rem;letter-spacing:1px}
 .creator-row button{background:none;border:1px solid #663344;color:#ff6688;border-radius:6px;cursor:pointer;font-family:inherit;padding:2px 8px}
-.shop-tabs{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;position:sticky;top:0;z-index:3;background:#000;padding:8px 0 10px;margin-bottom:4px}
+.shop-tabs{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;position:sticky;top:-22px;z-index:3;background:#000;padding:22px 0 10px;margin:-22px 0 4px}
+@media(max-width:480px){.shop-tabs{top:-18px;margin-top:-18px;padding-top:18px}}
 .shop-tab{font-family:inherit;font-size:.7rem;letter-spacing:2px;padding:8px 13px;border-radius:10px;border:1px solid #552244;background:#14060e;color:#dd88aa;cursor:pointer}
 .shop-tab:hover{background:#2a0c1c;color:#fff}
 .shop-tab.active{background:#ff4488;color:#fff;border-color:#ff99cc;box-shadow:0 0 12px #ff448877}
@@ -1312,7 +1327,7 @@ function getLobbyAvatar(pid,name,costumeId){
   const g=buildGuardAvatar(pid,name,costumeId,LOBBY_AVATAR_COLS[Object.keys(lobbyAvatarMap).length%LOBBY_AVATAR_COLS.length]);
   lobbyScene.add(g);lobbyAvatarMap[pid]=g;return g;
 }
-function buildGuardAvatar(pid,name,costumeId,fallbackCol){
+function buildGuardAvatar(pid,name,costumeId,fallbackCol,preview=false){
   if(costumeId==='ownersuit'&&String(name||'').trim().toUpperCase()!=='KEEVE')costumeId=null;
   if(SHOP_ITEMS[costumeId]&&SHOP_ITEMS[costumeId].creatorOnly&&!creatorPerks(name||''))costumeId=null;
   const cid=costumeId&&SHOP_ITEMS[costumeId]?costumeId:null;
@@ -1459,6 +1474,7 @@ function buildGuardAvatar(pid,name,costumeId,fallbackCol){
       }
     }
   }
+  if(preview)return g;
   // Name tag
   const nTex=canvasTex(256,52,(gx,w,h)=>{gx.fillStyle='rgba(0,0,0,.75)';gx.fillRect(0,0,w,h);gx.strokeStyle='rgba(255,255,255,.2)';gx.lineWidth=2;gx.strokeRect(2,2,w-4,h-4);gx.fillStyle='#ffffff';gx.font='bold 26px Courier New';gx.textAlign='center';gx.textBaseline='middle';gx.fillText(roleIcon(name)+String(name||pid).slice(0,14),w/2,h/2);});
   const nTag=new THREE.Mesh(new THREE.PlaneGeometry(1.4,.36),new THREE.MeshBasicMaterial({map:nTex,transparent:true,depthWrite:false,side:THREE.DoubleSide}));nTag.position.y=1.75;g.add(nTag);g.userData.nTag=nTag;
@@ -4534,18 +4550,91 @@ shopLoad();
 // Draw after DOM is ready (costume loaded from localStorage)
 requestAnimationFrame(()=>drawMirror());
 
+// One shared renderer for every shop thumbnail, using the actual in-game models.
+// Thumbnails render only when visible or explicitly rotated; no extra animation loop.
+let shopPreviewRenderer=null,shopPreviewScene=null,shopPreviewCamera=null,shopPreviewObserver=null;
+const shopPreviewModels=new Map();
+function shopPreviewMarkup(kind,id,item){
+  return `<button type="button" class="shop-preview" data-kind="${kind}" data-item="${id}" aria-label="Rotate 3D preview of ${coopEsc(item.name)}" onclick="shopRotatePreview(this)">
+    <canvas width="400" height="300" aria-hidden="true"></canvas><span class="shop-preview-fallback">${item.emoji}</span><span class="shop-preview-hint">↻ ROTATE</span></button>`;
+}
+function shopInitPreviewRenderer(){
+  if(shopPreviewRenderer)return;
+  const r=new THREE.WebGLRenderer({antialias:true,alpha:true});
+  r.setSize(400,300,false);r.setClearColor(0x000000,0);r.outputEncoding=THREE.sRGBEncoding;
+  shopPreviewRenderer=r;
+  shopPreviewScene=new THREE.Scene();
+  shopPreviewScene.add(new THREE.HemisphereLight(0xffffff,0x776699,1.5));
+  const key=new THREE.DirectionalLight(0xffffff,2.2);key.position.set(-3,4,-5);shopPreviewScene.add(key);
+  const rim=new THREE.DirectionalLight(0x99bbff,1.5);rim.position.set(4,2,3);shopPreviewScene.add(rim);
+  shopPreviewCamera=new THREE.PerspectiveCamera(32,4/3,.01,100);
+}
+function shopRenderPreview(button){
+  try{
+    shopInitPreviewRenderer();
+    const kind=button.dataset.kind,id=button.dataset.item,key=kind+':'+id;
+    let entry=shopPreviewModels.get(key);
+    if(!entry){
+      // The display-only mannequin can show restricted outfits without granting them.
+      const model=kind==='pet'?buildPetModel(id):buildGuardAvatar('shop','KEEVE',id,0x334466,true);
+      const bounds=new THREE.Box3().setFromObject(model),center=bounds.getCenter(new THREE.Vector3());
+      const pivot=new THREE.Group();pivot.add(model);model.position.sub(center);
+      entry={pivot,radius:Math.max(.1,bounds.getSize(new THREE.Vector3()).length()/2)};
+      shopPreviewModels.set(key,entry);
+    }
+    entry.pivot.rotation.y=Number(button.dataset.angle)||0;
+    const d=entry.radius/Math.sin(THREE.MathUtils.degToRad(16))*1.08;
+    shopPreviewCamera.position.set(d*.42,d*.18,-d*.89);shopPreviewCamera.lookAt(0,0,0);
+    shopPreviewScene.add(entry.pivot);
+    shopPreviewRenderer.render(shopPreviewScene,shopPreviewCamera);
+    shopPreviewScene.remove(entry.pivot);
+    const canvas=button.querySelector('canvas'),ctx=canvas.getContext('2d');
+    ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(shopPreviewRenderer.domElement,0,0);
+    button.classList.add('rendered');
+  }catch(e){
+    button.querySelector('.shop-preview-hint').textContent='3D unavailable';
+    button.setAttribute('aria-label','3D preview unavailable');button.disabled=true;
+  }
+}
+function shopRotatePreview(button){
+  button.dataset.angle=(Number(button.dataset.angle)||0)+Math.PI/4;
+  shopRenderPreview(button);
+}
+function shopObservePreviews(){
+  if(shopPreviewObserver)shopPreviewObserver.disconnect();
+  const buttons=document.querySelectorAll('#shop-body .shop-preview');
+  if(!('IntersectionObserver' in window)){buttons.forEach(shopRenderPreview);return;}
+  shopPreviewObserver=new IntersectionObserver(entries=>{
+    entries.forEach(entry=>{if(entry.isIntersecting){shopRenderPreview(entry.target);shopPreviewObserver.unobserve(entry.target);}});
+  },{root:document.getElementById('shop-body'),rootMargin:'100px'});
+  buttons.forEach(button=>shopPreviewObserver.observe(button));
+}
+function shopDisposePreviews(){
+  if(shopPreviewObserver){shopPreviewObserver.disconnect();shopPreviewObserver=null;}
+  const geometries=new Set(),materials=new Set();
+  shopPreviewModels.forEach(({pivot})=>pivot.traverse(o=>{
+    if(o.geometry)geometries.add(o.geometry);
+    if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>materials.add(m));
+  }));
+  geometries.forEach(g=>g.dispose());materials.forEach(m=>{if(m.map)m.map.dispose();m.dispose();});
+  shopPreviewModels.clear();
+  if(shopPreviewRenderer){shopPreviewRenderer.dispose();shopPreviewRenderer.forceContextLoss();}
+  shopPreviewRenderer=null;shopPreviewScene=null;shopPreviewCamera=null;
+}
 function shopOpen(){
   document.getElementById('shop-overlay').classList.add('show');
   shopRefresh();
 }
 function shopClose(){
   document.getElementById('shop-overlay').classList.remove('show');
+  shopDisposePreviews();
   drawMirror();
 }
 let shopTab='costumes';
 const SHOP_TABS=[['costumes','🎭 COSTUMES'],['bundles','📦 BUNDLES'],['pets','🐾 PETS'],['gear','🧰 GEAR'],['flash','🔦 FLASHLIGHTS']];
 function shopSetTab(t){shopTab=t;shopRefresh();document.getElementById('shop-body').scrollTop=0;beep(700,.04,'square',.06);}
-function shopRefresh(){
+function shopRefresh(){shopRenderTab();shopObservePreviews();}
+function shopRenderTab(){
   document.getElementById('shop-token-count').textContent=fazTokens;
   const body=document.getElementById('shop-body');
   body.innerHTML='';
@@ -4586,7 +4675,7 @@ function shopPetsSection(pgrid){
       :`<button class="shop-card-btn${can?'':' cant-buy'}" onclick="shopBuyPet('${id}')">${can?'ADOPT':'CAN\'T AFFORD'}</button>`;
     card.innerHTML=`
       ${p.creatorOnly?'<span class="shop-exclusive-badge" style="background:#0d6e66;color:#bffff7">🎬 CREATOR ONLY</span>':''}
-      <div class="shop-card-emoji">${p.emoji}</div>
+      ${shopPreviewMarkup('pet',id,p)}
       <div class="shop-card-name">${p.name}</div>
       <div class="shop-card-desc">${p.desc}</div>
       <div class="shop-card-price">${owned?'ADOPTED ❤️':p.creatorOnly?'FREE FOR CREATORS 🎬':'💰 '+p.price}</div>
@@ -4644,7 +4733,7 @@ function shopMakeCard(id,item){
     ${item.exclusive?'<span class="shop-exclusive-badge">EXCLUSIVE</span>':''}
     ${item.ownerOnly?'<span class="shop-exclusive-badge" style="background:#6622aa;color:#ffcc33">OWNER ONLY</span>':''}
     ${item.creatorOnly?'<span class="shop-exclusive-badge" style="background:#0d6e66;color:#bffff7">🎬 CREATOR ONLY</span>':''}
-    <div class="shop-card-emoji">${item.emoji}</div>
+    ${shopPreviewMarkup('costume',id,item)}
     <div class="shop-card-name">${item.name}</div>
     <div class="shop-card-desc">${item.desc}</div>
     <div class="shop-card-price${item.price===0?' free':''}">${item.ownerOnly?'FREE FOR THE OWNER 👑':item.creatorOnly?'FREE FOR CREATORS 🎬':item.price===0?'FREE WITH BUNDLE':'💰 '+item.price}</div>
@@ -4664,11 +4753,12 @@ function shopMakeBundle(b){
     return`<span class="bundle-item-chip${it.exclusive?' excl':''}">${it.emoji} ${it.name}${it.exclusive?' ★':''}</span>`;
   }).join('');
   const btnHtml=allOwned
-    ?`<button class="bundle-btn owned-btn" style="border-color:${b.col};color:${b.col}">✓ OWNED</button>`
-    :`<button class="bundle-btn${canAfford?'':' cant-buy'}" style="border-color:${b.col};color:${b.col}" onclick="shopBuyBundle('${b.id}')">${canAfford?'BUY BUNDLE':'NEED '+b.price+' TOKENS'}</button>`;
+    ?`<button class="bundle-btn owned-btn" style="border-color:${b.col}">✓ OWNED</button>`
+    :`<button class="bundle-btn${canAfford?'':' cant-buy'}" style="border-color:${b.col}" onclick="shopBuyBundle('${b.id}')">${canAfford?'BUY BUNDLE':'NEED '+b.price+' TOKENS'}</button>`;
   card.innerHTML=`
-    <div class="bundle-title" style="color:${b.col}">${b.emoji} ${b.name}</div>
+    <div class="bundle-title">${b.emoji} ${b.name}</div>
     <div class="bundle-desc">${b.desc}</div>
+    <div class="bundle-previews">${b.items.map(id=>`<figure>${shopPreviewMarkup('costume',id,SHOP_ITEMS[id])}<figcaption>${SHOP_ITEMS[id].name}</figcaption></figure>`).join('')}</div>
     <div class="bundle-items">${chipsHtml}</div>
     <div class="bundle-row">
       <div>
