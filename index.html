@@ -4364,12 +4364,13 @@ function hitAnimatronicGun(id,ch,byG){
   updateAnimHealthBars();
   if(ch.hp<=0)killAnimatronic(id,ch,byG);
 }
+const KILL_REWARD=30; // Faz-Tokens for taking down an animatronic
 function showKillFlash(id){
   const name=(CHARS[id]||{name:id}).name;
-  shopGiveTokens(10);
+  shopGiveTokens(KILL_REWARD);
   beep(120,.4,'sawtooth',.4);beep(80,.5,'sawtooth',.3);
   const kf=document.getElementById('kill-flash');
-  kf.innerHTML='💀 '+name.toUpperCase()+' DOWN!<br><span style="font-size:.75rem;color:#ffcc00">+10 💰 FAZ-TOKENS</span>';
+  kf.innerHTML='💀 '+name.toUpperCase()+' DOWN!<br><span style="font-size:.75rem;color:#ffcc00">+'+KILL_REWARD+' 💰 FAZ-TOKENS</span>';
   kf.style.display='block';killFlashT=2.5;
   const el=document.getElementById('ahp-'+id);if(el)el.style.display='none';
 }
@@ -4382,7 +4383,7 @@ function killAnimatronic(id,ch,byG){
   if(byG){coopSend(byG.pid,{type:'KILL_CREDIT',id});beep(120,.4,'sawtooth',.3);}
   else showKillFlash(id);
   if(MODE==='host'&&Object.keys(coopGuardsMap).length)coopToastAll(`💥 ${byG?byG.name:(MY_NAME||'Host')} took down ${name}!`);
-  else toast('🔫 '+name+' eliminated! +10 FAZ-TOKENS',3000);
+  else toast('🔫 '+name+' eliminated! +'+KILL_REWARD+' FAZ-TOKENS',3000);
   // Respawn after delay
   const respawnDelay=(55+S.night*8)*1000;
   setTimeout(()=>{if(!S.running)return;ch.dead=false;ch.hp=3;ch.model.visible=true;ch.mode='idle';ch.timer=3+Math.random()*5;},respawnDelay);
