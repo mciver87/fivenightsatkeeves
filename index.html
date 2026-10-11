@@ -1651,7 +1651,8 @@ function outsideTick(dt){
 }
 // ═══════════ SIX KEYS: find them all, unlock the gate's six padlocks and escape ═══════════
 let gateHalves=[],gateLocks=[],gateChain=null,gateSign=null,keyItems=[],keysFound=0,gateOpenT=-1;
-// Hiding spots all over the property; six are picked at random each night
+// Hiding spots all over the property; six are picked for each new run.
+// Advancing to the next night keeps both collected keys and the remaining hiding spots.
 const KEY_SPOTS=[[6,8,'Supply Room'],[22,8,'Dining Hall'],[20,3,'Show Stage'],[44,9,'Pirate Cove'],[44,18,'Kitchen'],[6,22,'Arcade'],
   [42,26,'Party Room'],[6,34,'Ball Pit'],[55,26,'Prize Corner'],[58,46,'Laser Tag'],[6,50,'Maintenance Hall'],[32,56,'Basement'],
   [60,6,'Front Lobby'],[80,70,'Parking Lot'],[48,74,'Back Lot'],[57,55,"Keeve's Vault",1],[52,16,'Freezer',1],[42,52,'Secret Lab',1]];
@@ -2362,7 +2363,7 @@ function initState(night){
     ch.heading=ch.goalHead;const sp=spotOf(id,ch.room);ch.x=sp[0];ch.z=sp[1];ch.model.visible=true;
   }
 }
-function startGame(night){
+function startGame(night,keepKeys=false){
   if(typeof THREE==='undefined'){document.getElementById('load-err').style.display='block';return;}
   if(!started){initWorld();started=true;}
   initState(night);
@@ -2375,7 +2376,7 @@ function startGame(night){
   document.querySelector('.go-title').textContent=kidMode?'TAG! YOU\'RE IT!':'GAME OVER';
   document.querySelector('.go-title').style.color=kidMode?'#ffaa33':'#cc0000';
   ['go-screen','win-screen','escape-screen','js-overlay','tablet'].forEach(id=>document.getElementById(id).style.display='none');
-  keysReset();
+  if(keepKeys)keyHud();else keysReset();
   document.getElementById('golden-fx').style.display='none';
   document.getElementById('win-token-reward').classList.remove('show');
   document.getElementById('game').classList.remove('dead');
@@ -2936,7 +2937,7 @@ function restartNight(){
   }
   startGame(S.night);
 }
-function nextNight(){if(S.night<5)startGame(S.night+1);else toTitle();}
+function nextNight(){if(S.night<5)startGame(S.night+1,true);else toTitle();}
 
 // ═══════════ INPUT ═══════════
 document.querySelectorAll('.night-btn').forEach(btn=>{

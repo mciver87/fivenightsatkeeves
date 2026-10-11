@@ -34,7 +34,7 @@ You're the night guard at **Keevy's Family Pizzeria**. Survive from 12 AM to 6 A
 - **5 nights**, with Golden Keevy haunting the office from Night 3.
 - **A huge pizzeria**: show stage, dining hall, Pirate Cove, kitchen, supply room, an Arcade full of broken machines, a Party Room, a Ball Pit, a Prize Corner, a Laser Tag Arena and a Maintenance Hall, with 14 security cameras.
 - **Go outside**: walk out the front doors into the parking lot or out the staff exit to the back lot. A locked fence keeps you on Keevy's property, and the animatronics wander out there too.
-- **Escape**: 6 golden keys are hidden around the property every night. Find them all, unlock the 6 padlocks on the parking-lot gate and escape to win.
+- **Escape**: 6 golden keys are hidden around the property. Keys you collect carry over when you advance to the next night, and the remaining keys stay in their hiding spots. Find all 6, unlock the padlocks on the parking-lot gate and escape to win. Starting a new game or retrying a night starts a fresh key hunt.
 - **The security office** has a locked EXIT door (no leaving before 6 AM!) and stairs down to a creepy **Basement**.
 - **4 secret rooms** hide behind walls with a faint clue on them. Press E to slide the wall open and earn Faz-Tokens the first time you find each one.
 - **Co-op multiplayer** for up to 20 guards, with revives, callouts and a team bonus. You can also join as an animatronic.
