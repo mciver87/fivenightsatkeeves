@@ -1,0 +1,50 @@
+# 🐻 Five Nights at Keevy's Horror 3D
+
+![Keevy stalking down the west hall on Night 4, with Balloon Boy right behind him](screenshots/hallway.jpg)
+
+You're the night guard at **Keevy's Family Pizzeria**. Survive from 12 AM to 6 AM while Keevy, Balloon Boy, Poopy, Lily and Golden Keevy roam the halls. Watch the cameras, shut the doors, grab batteries before the power runs out, and fight back with the guns hidden around the building.
+
+## How to play
+
+**On your own computer:** double-click `index.html` and click **PLAY SOLO**.
+
+**With friends on the same Wi-Fi:** double-click **`Start LAN Server.bat`**, then everyone opens the address it shows (like `http://192.168.1.182:8080`).
+- One person clicks **MAKE A SERVER**.
+- Everyone else clicks **JOIN A SERVER**. The game shows up in a list, so no codes are needed.
+- Up to 20 players can join. Guards work together: shared doors, shared power, and you can revive teammates who go down.
+
+### Controls
+
+| Action | Keyboard / mouse | Controller |
+|---|---|---|
+| Walk / run | WASD / Shift | Left stick / LT |
+| Look | Mouse | Right stick |
+| Press buttons | E or click | A |
+| Flashlight | F | X |
+| Cameras | Space | Y |
+| Doors | Z / X (in the office) | LB / RB |
+| Door lights | ← / → | D-pad ← / → |
+| Shoot | Left click | RT |
+| Punch | O | B |
+| Heal (Med Kit) | H | R3 |
+| Team callouts | 1-4 | D-pad ↑ / ↓ |
+
+## What's inside
+
+- **5 nights**, with Golden Keevy haunting the office from Night 3.
+- **Co-op multiplayer** for up to 20 guards, with revives, callouts and a team bonus. You can also join as an animatronic.
+- **Costume shop**: costumes, bundles, pets that follow you around, and one-night gear, all bought with Faz-Tokens you earn by surviving.
+- **Owner & content creators**: the owner can give friends the 🎬 Content Creator role, which unlocks the Creator Hoodie, the Camera Drone pet and bonus tokens.
+- **The Owner's Cave**: a secret hangout full of art, with an arcade where you can watch other people's games live.
+
+![The Owner's Cave, with statues, paintings and the Keevy Arcade in the middle](screenshots/owners-cave.jpg)
+
+## About the author
+
+**Keev Clark** is the creator and owner of Five Nights at Keevy's. Keev came up with the whole world: the pizzeria and its gang of animatronics, from a giant poop monster named Poopy to Balloon Boy with his propeller hat and snake eyes, plus the costume shop, the pets, and the secret Owner's Cave. In the game, the owner goes by **KEEVE**, wears a golden suit with a purple top hat, and every guard has to bow down when he arrives. 👑
+
+## Built with
+
+- [Three.js](https://threejs.org/) for the 3D graphics
+- [PeerJS](https://peerjs.com/) for online play with room codes
+- A small PowerShell server (`serve.ps1`) for LAN play
