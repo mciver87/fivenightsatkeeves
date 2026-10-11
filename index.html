@@ -1737,7 +1737,7 @@ function startGame(night){
     if(MODE==='client')for(let i=0;i<30;i++){const x=25+(Math.random()-.5)*3,z=35+(Math.random()-.5)*1.6;if(inOffice(x,z)&&free(x,z)){P.x=x;P.z=z;break;}}
   }
   lockMouse();
-  toast(MODE==='solo'?`NIGHT ${night} — Survive until 6 AM. Find 🔫 guns to fight back!`:`NIGHT ${night} — Work together! Share the doors, watch each other's backs, revive fallen guards. (1-4 = callouts)`,6000);
+  toast(MODE==='solo'||!Object.keys(mpClients).length?`NIGHT ${night} — Survive until 6 AM. Find 🔫 guns to fight back!`:`NIGHT ${night} — Work together! Share the doors, watch each other's backs, revive fallen guards. (1-4 = callouts)`,6000);
 }
 function lockMouse(){try{const p=renderer.domElement.requestPointerLock();if(p&&p.catch)p.catch(()=>{});}catch(e){}}
 function unlockMouse(){try{if(document.pointerLockElement)document.exitPointerLock();}catch(e){}}
@@ -2940,6 +2940,9 @@ function tsNightConfirm(){
   if(pendingMode==='solo'){
     MY_NAME=tsGetName();IS_OWNER=MY_NAME.toUpperCase()==='KEEVE';MODE='solo';mpCleanup();
     if(IS_OWNER)tsShowOwnerBanner(MY_NAME);
+    // On the LAN, solo nights quietly host too, so the owner's golden "Join Game in Progress"
+    // button can jump in and the cave arcade can watch. It stays a normal solo night until someone joins.
+    if(LAN_MODE){hostOpenPeer(tsGenCode());MODE='host';mpPeer.meta('playing');}
     startGame(selectedNight);
   } else if(pendingMode==='host'){
     tsStartHost();
@@ -3068,8 +3071,11 @@ function tsShowHost(privateCode){
   if(typeof privateCode!=='string')privateCode=null;
   tsShowNightPanel('host',privateCode?'🌈 OWNER PRIVATE SERVER · PICK A NIGHT':'🌙 SELECT NIGHT');
   // Pre-connect relay while player picks a night
+  hostOpenPeer(privateCode||tsGenCode());
+}
+// Opens this player's game to the network as a host: other guards connect through mpPeer
+function hostOpenPeer(code){
   mpCleanup();
-  const code=privateCode||tsGenCode();
   mpPeer=new Peer('keevys-'+code,{debug:0});
   mpPeer.on('open',()=>{
     ROOM=code;
