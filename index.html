@@ -718,7 +718,7 @@ const CHARS={keevy:{name:'Keevy',emoji:'🤖',color:'#ff3333',msg:"IT'S ME"},cad
 const HOUR_LEN=45; // seconds per in-game hour
 
 // ── MAP (grid of 2m cells) ── 0 floor · 1 wall · 2 window · 3 door · 4 table · 5 solid prop (drawn separately)
-const C=2,WALL_H=3,GW=35,GH=31; // grown to the east and south; every original room keeps its coordinates
+const C=2,WALL_H=4.6,GW=35,GH=31; // grown to the east and south; every original room keeps its coordinates
 const grid=[];for(let r=0;r<GH;r++)grid.push(new Array(GW).fill(1));
 function carve(c0,r0,c1,r1){for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)grid[r][c]=0;}
 carve(9,1,15,2);   // show stage
@@ -1314,7 +1314,7 @@ function buildMoreRooms(){
   const bsign=textPlane(3,.5,'B A S E M E N T',{bg:'#111',color:'#aa2222'});bsign.position.set(29,2.5,46.1);scene.add(bsign);
   const scrawl=textPlane(2.4,.6,"DON'T LET\nTHEM SEE YOU",{bg:'#3a3a3e',color:'#661111',size:26});scrawl.position.set(37.9,1.6,53);scrawl.rotation.y=-Math.PI/2;scene.add(scrawl);
   Lt.basement=new THREE.PointLight(0xffaa66,.7,12,1.5);Lt.basement.position.set(29,2.6,52);scene.add(Lt.basement);
-  mesh(G.sph(.1,10),E(0xffcc88,2),29,2.85,52,scene);
+  mesh(G.sph(.1,10),E(0xffcc88,2),29,2.85,52,scene);hangCord(29,2.85,52);
 
   // ── Stairs: office stairwell going down, and the basement stairs going back up ──
   const concrete=M(0x6a6a72,{roughness:1});
@@ -1467,14 +1467,14 @@ function initWorld(){
   // windows
   [[9,17],[15,17]].forEach(([c,r])=>{
     mesh(G.box(C,1,C),wallMat,cc(c),.5,cc(r),scene);
-    mesh(G.box(C,.8,C),wallMat,cc(c),2.6,cc(r),scene);
+    mesh(G.box(C,WALL_H-2.2,C),wallMat,cc(c),(2.2+WALL_H)/2,cc(r),scene);
     const gl=mesh(new THREE.PlaneGeometry(C,1.2),new THREE.MeshStandardMaterial({color:0x88aacc,transparent:true,opacity:.12,roughness:.1,metalness:.6,depthWrite:false,side:THREE.DoubleSide}),cc(c),1.6,cc(r),scene);gl.rotation.y=Math.PI/2;
     const fr=M(0x333333,{metalness:.7});mesh(G.box(.1,1.2,.08),fr,cc(c),1.6,cc(r),scene);mesh(G.box(.12,.08,C),fr,cc(c),1.6,cc(r),scene);
   });
   // doors
   const doorTex=canvasTex(128,256,(g,w,h)=>{g.fillStyle='#4a4d52';g.fillRect(0,0,w,h);for(let y=0;y<h;y+=16){g.fillStyle='#3a3c40';g.fillRect(0,y,w,3);g.fillStyle='#5a5e64';g.fillRect(0,y+3,w,1);}for(let x=0;x<w;x+=16){g.fillStyle='#e8c000';g.beginPath();g.moveTo(x,h-30);g.lineTo(x+8,h-30);g.lineTo(x+16,h);g.lineTo(x+8,h);g.fill();g.fillStyle='#111';g.beginPath();g.moveTo(x+8,h-30);g.lineTo(x+16,h-30);g.lineTo(x+24,h);g.lineTo(x+16,h);g.fill();}});
   for(const side of['l','r']){const d=DOORS[side];
-    mesh(G.box(C,.4,C),wallMat,cc(d.c),2.8,cc(d.r),scene); // lintel
+    mesh(G.box(C,WALL_H-2.6,C),wallMat,cc(d.c),(2.6+WALL_H)/2,cc(d.r),scene); // lintel
     d.mesh=mesh(G.box(.28,2.6,C),M(0xffffff,{map:doorTex,metalness:.6,roughness:.5}),side==='l'?19.86:30.14,3.95,cc(d.r),scene);
     const ex=textPlane(.7,.25,'EXIT',{color:'#00ff55',bg:'#021a06',glow:true,size:80});ex.position.set(side==='l'?20.02:29.98,2.78,33);ex.rotation.y=side==='l'?Math.PI/2:-Math.PI/2;scene.add(ex);
     // door frame indicator strip on office side (glows red when door closed)
@@ -1495,9 +1495,9 @@ function initWorld(){
     const lb2=textPlane(.36,.1,'LIGHT',{color:'#ffffaa',bg:'#111',glow:true,size:40});lb2.position.set(x+sgn*.065,1.33,z);lb2.rotation.y=sgn*Math.PI/2;scene.add(lb2);
     // corridor lamp — in the door cell so it glows through the opening from inside the office
     lampMats[side]=M(0x333322,{emissive:0xfff0bb,emissiveIntensity:0});
-    mesh(G.box(.5,.08,.5),lampMats[side],side==='l'?19:31,2.95,33,scene);
+    mesh(G.box(.5,.08,.5),lampMats[side],side==='l'?19:31,2.95,33,scene);hangCord(side==='l'?19:31,2.95,33);
     // secondary atmosphere lamp deeper in the hall (always dim)
-    mesh(G.box(.4,.06,.4),M(0x221a00,{emissive:0xff8833,emissiveIntensity:.18}),side==='l'?17:33,2.92,29,scene);
+    mesh(G.box(.4,.06,.4),M(0x221a00,{emissive:0xff8833,emissiveIntensity:.18}),side==='l'?17:33,2.92,29,scene);hangCord(side==='l'?17:33,2.92,29);
   }
 
   // stage
@@ -1541,7 +1541,7 @@ function initWorld(){
   const post=textPlane(1.6,1,'CELEBRATE!',{color:'#ffdd33',bg:'#3a0a0a',border:'#ff3333',size:90});post.position.set(25,2,30.02);scene.add(post);
   const post2=textPlane(1.4,.8,"LET'S EAT!!!",{color:'#fff',bg:'#0a2a3a',border:'#33ccff',size:80});post2.position.set(25,1.8,37.98);post2.rotation.y=Math.PI;scene.add(post2);
   lampMats.office=M(0x333333,{emissive:0xffe0a0,emissiveIntensity:1});
-  mesh(G.box(1.2,.05,.4),lampMats.office,25,2.97,34,scene);
+  mesh(G.box(1.2,.05,.4),lampMats.office,25,2.97,34,scene);hangCord(24.6,2.97,34);hangCord(25.4,2.97,34);
 
   // lights
   Lt.amb=new THREE.AmbientLight(0x404858,.14);scene.add(Lt.amb);
@@ -2114,7 +2114,10 @@ function updatePlayer(dt){
     if(free(P.x+vx,P.z))P.x+=vx;if(free(P.x,P.z+vz))P.z+=vz;
     P.bobT+=dt*spd*2.3;
   }
-  P.ey+=((S.mounted?2.35:1.6)+floorH(P.x,P.z)-P.ey)*Math.min(1,dt*10); // sitting up high on Big Blue
+  // Big Blue flies: R / D-pad up to climb, Q / D-pad down to sink
+  const flyIn=S.mounted?(keys.KeyR?1:0)-(keys.KeyQ?1:0)+gpFly:0;
+  flyH=S.mounted?Math.max(0,Math.min(FLY_MAX,flyH+Math.sign(flyIn)*2.4*dt)):0;
+  P.ey+=((S.mounted?2.35+flyH:1.6)+floorH(P.x,P.z)-P.ey)*Math.min(1,dt*10); // sitting up high on Big Blue
   camera.position.set(P.x,P.ey+(moving?Math.sin(P.bobT)*.05:0),P.z);
   camera.rotation.set(P.pitch,P.yaw,0);
   updateFPArm(dt,moving);
@@ -3665,7 +3668,7 @@ function coopClient(){return MODE==='client'&&!!mpHostConn&&mpHostConn.open&&S.r
 function coopActive(){return MODE==='host'?Object.keys(coopGuardsMap).length>0:coopClient();}
 function myPid(){return MODE==='host'?'host':(mpPeer&&mpPeer.id)||'me';}
 function localGuard(){
-  return {pid:myPid(),local:true,name:MY_NAME||'You',x:P.x,z:P.z,yaw:P.yaw,flash:P.flash,camUp:!!S.camUp,cam:S.activeCam,downed:!!S.downed,hp:playerHP,costume:wornCostume(),pet:wornPet(),mount:S.mounted?1:0,bgun:gunOnBird()?1:0};
+  return {pid:myPid(),local:true,name:MY_NAME||'You',x:P.x,z:P.z,yaw:P.yaw,flash:P.flash,camUp:!!S.camUp,cam:S.activeCam,downed:!!S.downed,hp:playerHP,costume:wornCostume(),pet:wornPet(),mount:S.mounted?1:0,bgun:gunOnBird()?1:0,fly:+flyH.toFixed(2)};
 }
 function guards(){
   const list=isAnimatronicPlayer?[]:[localGuard()];
@@ -3721,7 +3724,7 @@ function coopBroadcastState(){
   mpBroadcast({type:'COOP_STATE',night:S.night,hour:S.hour,power:+S.power.toFixed(1),po:S.powerOut?1:0,
     dl:DOORS.l.closed?1:0,dr:DOORS.r.closed?1:0,ll:S.lLight?1:0,rl:S.rLight?1:0,
     bat:battery.visible?[+battery.position.x.toFixed(2),+battery.position.z.toFixed(2)]:null,ch,
-    g:guards().map(g=>({pid:g.pid,name:g.name,x:+g.x.toFixed(2),z:+g.z.toFixed(2),yaw:+g.yaw.toFixed(2),downed:g.downed?1:0,hp:g.hp,costume:g.costume,pet:g.pet,mount:g.mount?1:0,bgun:g.bgun?1:0,cam:g.camUp?g.cam:null}))});
+    g:guards().map(g=>({pid:g.pid,name:g.name,x:+g.x.toFixed(2),z:+g.z.toFixed(2),yaw:+g.yaw.toFixed(2),downed:g.downed?1:0,hp:g.hp,costume:g.costume,pet:g.pet,mount:g.mount?1:0,bgun:g.bgun?1:0,fly:g.fly||0,cam:g.camUp?g.cam:null}))});
 }
 function coopApplyState(d){
   if(!S.running)return;
@@ -3754,7 +3757,7 @@ function coopOnPos(pid,d){
   const prev=coopGuardsMap[pid];
   const grace=prev&&prev.revivedAt&&performance.now()-prev.revivedAt<1500;
   const g={pid,local:false,name:String(d.name||'Guard').slice(0,16),x:+d.x||0,z:+d.z||0,yaw:+d.yaw||0,flash:!!d.flash,
-    camUp:!!d.camUp,cam:d.cam,downed:!!d.downed&&!grace,hp:d.hp,costume:d.costume,pet:SHOP_PETS[d.pet]?d.pet:null,mount:d.mount?1:0,bgun:d.bgun?1:0,revivedAt:prev?prev.revivedAt:0};
+    camUp:!!d.camUp,cam:d.cam,downed:!!d.downed&&!grace,hp:d.hp,costume:d.costume,pet:SHOP_PETS[d.pet]?d.pet:null,mount:d.mount?1:0,bgun:d.bgun?1:0,fly:Math.max(0,Math.min(FLY_MAX,+d.fly||0)),revivedAt:prev?prev.revivedAt:0};
   coopGuardsMap[pid]=g;
   if(g.downed&&!(prev&&prev.downed)){coopToastAll(`🆘 ${g.name} is down! Hold E next to them to revive!`,pid);coopCheckWipe(d.by);}
 }
@@ -3852,7 +3855,7 @@ function coopUpdate(dt){
     const fy=floorH(av.position.x,av.position.z);
     if(g.downed){av.rotation.set(0,g.yaw,Math.PI/2);av.position.y=fy+.3;}
     else{av.rotation.set(0,g.yaw,0);av.position.y=fy;}
-    riderBird(coopBirds,g.pid,!!g.mount&&!g.downed&&isOwnerName(g.name),av,g.yaw,dt,scene,g.bgun);
+    riderBird(coopBirds,g.pid,!!g.mount&&!g.downed&&isOwnerName(g.name),av,g.yaw,dt,scene,g.bgun,g.fly);
   });
   for(const pid in coopAvatars)if(!live[pid]){scene.remove(coopAvatars[pid]);delete coopAvatars[pid];}
   for(const pid in coopBirds)if(!live[pid]){scene.remove(coopBirds[pid]);delete coopBirds[pid];}
@@ -4311,7 +4314,7 @@ function specUpdate(dt){
     const k=Math.min(1,dt*12);av.position.x+=(g.x-av.position.x)*k;av.position.z+=(g.z-av.position.z)*k;
     const fy=floorH(av.position.x,av.position.z);
     if(g.downed){av.rotation.set(0,g.yaw,Math.PI/2);av.position.y=fy+.3;}else{av.rotation.set(0,g.yaw,0);av.position.y=fy;}
-    riderBird(spec.birds,g.pid,!!g.mount&&!g.downed&&isOwnerName(g.name),av,g.yaw,dt,scene,g.bgun);
+    riderBird(spec.birds,g.pid,!!g.mount&&!g.downed&&isOwnerName(g.name),av,g.yaw,dt,scene,g.bgun,g.fly);
     if(av.userData.nTag){av.userData.nTag.visible=!g.downed;av.userData.nTag.rotation.y=spec.camYaw-g.yaw;}
   });
   for(const pid in spec.avatars)if(!live[pid]){scene.remove(spec.avatars[pid]);delete spec.avatars[pid];}
@@ -4470,8 +4473,9 @@ function gpPoll(){
     if(tap(5)&&io)toggleDoor('r');
     if(tap(14)&&io)toggleLight('l');
     if(tap(15)&&io)toggleLight('r');
-    if(tap(12))coopChat(2);
-    if(tap(13))coopChat(3);
+    gpFly=S.mounted?(held(12)?1:0)-(held(13)?1:0):0;
+    if(!S.mounted&&tap(12))coopChat(2);
+    if(!S.mounted&&tap(13))coopChat(3);
     if(tap(11))useMedkit();
     if(tap(8))toggleMount();
   }
@@ -5322,6 +5326,9 @@ function buildBluebird(){
   return g;
 }
 // The rider's gun rides on Big Blue's head while it still has ammo
+// how high Big Blue is flying (0 = on the floor); the rider's eye stays under the ceiling
+let flyH=0,gpFly=0;const FLY_MAX=WALL_H-2.85;
+function hangCord(x,y,z){mesh(G.cyl(.012,.012,WALL_H-y,4),M(0x111111),x,(WALL_H+y)/2,z,scene);}
 function gunOnBird(){return !!(S.mounted&&gunHeld&&gunAmmo>0);}
 function animBird(b,dt,moving){
   const u=b.userData;u.t+=dt;
@@ -5340,9 +5347,9 @@ function birdChirp(){[1800,2200,2600].forEach((f,i)=>setTimeout(()=>beep(f,.09,'
 function toggleMount(){
   if(!S.running||S.dead||S.downed||isAnimatronicPlayer||S.camUp)return;
   if(!isOwnerName(MY_NAME||tsGetName())){toast('🔒 Only the owner can ride Big Blue!',2000);return;}
-  S.mounted=!S.mounted;
+  S.mounted=!S.mounted;flyH=0;
   birdChirp();
-  if(S.mounted)toast(gunOnBird()?'🐦🐦🐦 Riding BIG BLUE! 🔫 Your gun clipped onto his head. Click to shoot, press 8 to hop off.':'🐦🐦🐦 You\'re riding BIG BLUE, the three-headed bluebird! Press 8 to hop off.',3500);
+  if(S.mounted)toast(gunOnBird()?'🐦🐦🐦 Riding BIG BLUE! 🔫 Your gun clipped onto his head. Click to shoot, R/Q to fly up/down, 8 to hop off.':'🐦🐦🐦 You\'re riding BIG BLUE, the three-headed bluebird! Press R to fly up, Q to fly down, 8 to hop off.',3500);
   else toast(gunHeld?'🐦 You hopped off Big Blue and grabbed your gun back.':'🐦 You hopped off Big Blue.',2000);
   updateFPArmGun();
 }
@@ -5352,23 +5359,25 @@ function updateMount(dt){
   if(!birdMount)birdMount=buildBluebird();
   if(!birdMount.parent)scene.add(birdMount);
   const moving=!!(keys.KeyW||keys.KeyA||keys.KeyS||keys.KeyD||keys.ArrowUp||keys.ArrowDown);
-  birdMount.position.set(P.x,floorH(P.x,P.z),P.z);birdMount.rotation.y=P.yaw;
+  birdMount.position.set(P.x,floorH(P.x,P.z)+flyH,P.z);birdMount.rotation.y=P.yaw;
   const wasOn=birdMount.userData.headGun.visible,on2=gunOnBird();
   birdMount.userData.headGun.visible=on2;
   if(wasOn&&!on2&&gunHeld&&gunAmmo<=0)toast('🔫 Out of ammo! The empty gun drops back into your hand.',2500);
-  animBird(birdMount,dt,moving);
+  animBird(birdMount,dt,moving||flyH>.05);
 }
 // A teammate's (or a watched player's) ride under their character
-function riderBird(map,key,show,av,yaw,dt,parent,headGun){
+function riderBird(map,key,show,av,yaw,dt,parent,headGun,fly){
   let b=map[key];
   if(!show){if(b){parent.remove(b);delete map[key];}return;}
   if(!b){b=map[key]=buildBluebird();parent.add(b);b.userData.px=av.position.x;b.userData.pz=av.position.z;}
   b.userData.headGun.visible=!!headGun;
   const moving=Math.hypot(av.position.x-b.userData.px,av.position.z-b.userData.pz)>.01;
   b.userData.px=av.position.x;b.userData.pz=av.position.z;
-  b.position.set(av.position.x,floorH(av.position.x,av.position.z),av.position.z);b.rotation.y=yaw;
-  animBird(b,dt,moving);
-  av.position.y+=1.28; // sit in the saddle
+  // ease toward the rider's reported height so it glides between network updates
+  b.userData.fly=(b.userData.fly||0)+((+fly||0)-(b.userData.fly||0))*Math.min(1,dt*8);
+  b.position.set(av.position.x,floorH(av.position.x,av.position.z)+b.userData.fly,av.position.z);b.rotation.y=yaw;
+  animBird(b,dt,moving||b.userData.fly>.05);
+  av.position.y+=1.28+b.userData.fly; // sit in the saddle
 }
 
 // ═══════════ PETS ═══════════
