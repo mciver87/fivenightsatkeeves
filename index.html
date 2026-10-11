@@ -206,6 +206,15 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
 #shop-token-display{font-size:1.1rem;color:#ffcc00;font-weight:bold}
 #shop-close-btn{background:transparent;border:2px solid #aa2255;color:#ff88b3;font-family:inherit;font-size:1rem;font-weight:bold;line-height:1.4;padding:9px 16px;cursor:pointer;transition:all .2s}
 #shop-close-btn:hover{background:#661133;color:#fff}
+#shop-nav{display:flex;flex-wrap:wrap;gap:10px;padding:12px 22px;border-bottom:1px solid #330011;flex-shrink:0}
+.shop-nav-btn{padding:10px 18px;border:1px solid #aa2255;border-radius:6px;background:#170a13;color:#ffd1e4;font:inherit;font-weight:bold;cursor:pointer}
+.shop-nav-btn[aria-pressed="true"]{background:#772044;border-color:#ff88b3;color:#fff}
+#shop-feedback{padding:10px 22px;color:#a5f2bb;background:#102016;font-weight:bold;flex-shrink:0}
+#shop-feedback:empty{display:none}
+.shop-inventory-note{color:#d9c4cf;font-size:.95rem;margin:0 0 18px}
+.shop-card .shop-inventory-note{margin:6px 0 0;text-align:center}
+.shop-card-btn.sell-btn{color:#ffdc93;border-color:#a87b31}
+.shop-card-btn.sell-btn:hover{background:#694411;color:#fff}
 #shop-body{flex:1;min-height:0;overflow-y:auto;padding:22px 28px}
 .shop-section-title{font-size:1.1rem;font-weight:bold;letter-spacing:.5px;color:#edb4cf;margin:28px 0 14px;border-bottom:1px solid #66334c;padding-bottom:8px}
 .shop-section-title:first-child{margin-top:0}
@@ -682,6 +691,11 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
       <button id="shop-close-btn" onclick="shopClose()">✕ CLOSE</button>
     </div>
   </div>
+  <nav id="shop-nav" aria-label="Shop views">
+    <button type="button" id="shop-store-tab" class="shop-nav-btn" aria-pressed="true" onclick="shopSelectTab('store')">SHOP</button>
+    <button type="button" id="shop-inventory-tab" class="shop-nav-btn" aria-pressed="false" onclick="shopSelectTab('inventory')">MY INVENTORY</button>
+  </nav>
+  <div id="shop-feedback" role="status" aria-live="polite"></div>
   <div id="shop-body"></div>
 </div>
 
@@ -4516,13 +4530,38 @@ const SHOP_FLASH={
 };
 let flashOwned=new Set(['classic']),equippedFlash='classic';
 
-let fazTokens=0,ownedCostumes=new Set(['default']),equippedCostume='default';
+let fazTokens=0,ownedCostumes=new Set(['default']),equippedCostume='default',costumePaid={};
+let shopTab='store';
+const SHOP_DEFAULT_ITEM={name:'Security Guard',emoji:'🛡️',desc:'Your original guard uniform. Always yours to keep.',price:0};
+
+// Allocate the amount actually paid across newly acquired bundle items. The
+// allocations sum to the bundle price, so selling a bundle never refunds more
+// than half its price, even when it contains exclusive or already-owned items.
+function shopBundleCosts(bundle,ids=bundle.items){
+  const weights=ids.map(id=>SHOP_ITEMS[id].price||bundle.price/bundle.items.length);
+  const total=weights.reduce((a,b)=>a+b,0);let remaining=bundle.price;
+  return Object.fromEntries(ids.map((id,i)=>{
+    const paid=i===ids.length-1?remaining:Math.floor(bundle.price*weights[i]/total);
+    remaining-=paid;return [id,paid];
+  }));
+}
+function shopCostumePaid(id){
+  const item=SHOP_ITEMS[id];
+  if(!item||item.ownerOnly||item.creatorOnly)return 0;
+  if(Number.isSafeInteger(costumePaid[id])&&costumePaid[id]>=0)return costumePaid[id];
+  // Older saves have no receipts. Use the lowest catalog/bundle allocation
+  // instead of assuming that a discounted costume was bought at full price.
+  const values=SHOP_BUNDLES.filter(b=>b.items.includes(id)).map(b=>shopBundleCosts(b)[id]);
+  if(item.price>0)values.push(item.price);
+  return values.length?Math.min(...values):0;
+}
 
 function shopLoad(){
   try{
     fazTokens=parseInt(localStorage.getItem('keevys_tokens')||'0')||0;
     const owned=JSON.parse(localStorage.getItem('keevys_owned')||'["default"]');
     ownedCostumes=new Set(owned);
+    ownedCostumes.add('default');
     equippedCostume=localStorage.getItem('keevys_equipped')||'default';
     if(!ownedCostumes.has(equippedCostume))equippedCostume='default';
     gearOwned=JSON.parse(localStorage.getItem('keevys_gear')||'{}')||{};
@@ -4533,12 +4572,18 @@ function shopLoad(){
     equippedFlash=localStorage.getItem('keevys_flash')||'classic';
     if(!flashOwned.has(equippedFlash))equippedFlash='classic';
   }catch(e){}
+  try{
+    const paid=JSON.parse(localStorage.getItem('keevys_costume_paid')||'{}');
+    costumePaid=paid&&typeof paid==='object'&&!Array.isArray(paid)?paid:{};
+  }catch(e){costumePaid={};}
+  for(const id of ownedCostumes)costumePaid[id]=shopCostumePaid(id);
 }
 function shopSave(){
   try{
     localStorage.setItem('keevys_tokens',fazTokens);
     localStorage.setItem('keevys_owned',JSON.stringify([...ownedCostumes]));
     localStorage.setItem('keevys_equipped',equippedCostume);
+    localStorage.setItem('keevys_costume_paid',JSON.stringify(costumePaid));
     localStorage.setItem('keevys_gear',JSON.stringify(gearOwned));
     localStorage.setItem('keevys_pets',JSON.stringify([...ownedPets]));
     if(equippedPet)localStorage.setItem('keevys_pet',equippedPet);else localStorage.removeItem('keevys_pet');
@@ -4623,6 +4668,7 @@ function shopDisposePreviews(){
 }
 function shopOpen(){
   document.getElementById('shop-overlay').classList.add('show');
+  document.getElementById('shop-feedback').textContent='';
   shopRefresh();
 }
 function shopClose(){
@@ -4630,27 +4676,36 @@ function shopClose(){
   shopDisposePreviews();
   drawMirror();
 }
-let shopTab='costumes';
+// SHOP / MY INVENTORY views (shopTab), and category tabs inside the shop view (shopCat)
+let shopCat='costumes';
 const SHOP_TABS=[['costumes','🎭 COSTUMES'],['bundles','📦 BUNDLES'],['pets','🐾 PETS'],['gear','🧰 GEAR'],['flash','🔦 FLASHLIGHTS']];
-function shopSetTab(t){shopTab=t;shopRefresh();document.getElementById('shop-body').scrollTop=0;beep(700,.04,'square',.06);}
+function shopSetTab(t){shopCat=t;shopRefresh();document.getElementById('shop-body').scrollTop=0;beep(700,.04,'square',.06);}
+function shopSelectTab(tab){
+  shopTab=tab==='inventory'?'inventory':'store';
+  document.getElementById('shop-feedback').textContent='';
+  shopRefresh();document.getElementById('shop-body').scrollTop=0;
+}
 function shopRefresh(){shopRenderTab();shopObservePreviews();}
 function shopRenderTab(){
   document.getElementById('shop-token-count').textContent=fazTokens;
+  document.getElementById('shop-store-tab').setAttribute('aria-pressed',String(shopTab==='store'));
+  document.getElementById('shop-inventory-tab').setAttribute('aria-pressed',String(shopTab==='inventory'));
   const body=document.getElementById('shop-body');
   body.innerHTML='';
+  if(shopTab==='inventory'){shopRenderInventory(body);return;}
   const tabs=document.createElement('div');tabs.className='shop-tabs';
   for(const [id,label] of SHOP_TABS){
-    const b=document.createElement('button');b.className='shop-tab'+(shopTab===id?' active':'');b.textContent=label;b.onclick=()=>shopSetTab(id);tabs.appendChild(b);
+    const b=document.createElement('button');b.className='shop-tab'+(shopCat===id?' active':'');b.textContent=label;b.onclick=()=>shopSetTab(id);tabs.appendChild(b);
   }
   body.appendChild(tabs);
   const section=(title,cls)=>{
     const t=document.createElement('div');t.className='shop-section-title';t.textContent=title;body.appendChild(t);
     const g=document.createElement('div');g.className=cls||'shop-grid';body.appendChild(g);return g;
   };
-  if(shopTab==='bundles'){const bg=section('📦 BUNDLES: BEST VALUE + EXCLUSIVE COSTUMES','bundle-grid');SHOP_BUNDLES.forEach(b=>bg.appendChild(shopMakeBundle(b)));return;}
-  if(shopTab==='pets'){shopPetsSection(section('🐾 PETS (follow you and warn you when animatronics are near)'));return;}
-  if(shopTab==='gear'){shopGearSection(section('🧰 GEAR (used up at the start of your next night)'));return;}
-  if(shopTab==='flash'){shopFlashSection(section('🔦 FLASHLIGHT COLORS (press F in the game to turn it on)'));return;}
+  if(shopCat==='bundles'){const bg=section('📦 BUNDLES: BEST VALUE + EXCLUSIVE COSTUMES','bundle-grid');SHOP_BUNDLES.forEach(b=>bg.appendChild(shopMakeBundle(b)));return;}
+  if(shopCat==='pets'){shopPetsSection(section('🐾 PETS (follow you and warn you when animatronics are near)'));return;}
+  if(shopCat==='gear'){shopGearSection(section('🧰 GEAR (used up at the start of your next night)'));return;}
+  if(shopCat==='flash'){shopFlashSection(section('🔦 FLASHLIGHT COLORS (press F in the game to turn it on)'));return;}
 
   // ── Costumes ──
   const grid=section('🎭 COSTUMES');
@@ -4664,8 +4719,11 @@ function shopRenderTab(){
     if(item.exclusive&&ownedCostumes.has(id))grid.appendChild(shopMakeCard(id,item));
   }
 }
-function shopPetsSection(pgrid){
-  for(const [id,p] of Object.entries(SHOP_PETS)){
+function shopPetsSection(pgrid){for(const id of Object.keys(SHOP_PETS))pgrid.appendChild(shopMakePetCard(id));}
+function shopGearSection(ggrid){for(const id of Object.keys(SHOP_GEAR))ggrid.appendChild(shopMakeGearCard(id));}
+
+function shopMakePetCard(id){
+    const p=SHOP_PETS[id];
     const owned=ownedPets.has(id),eq=equippedPet===id,can=fazTokens>=p.price,locked=p.creatorOnly&&!creatorPerks();
     const card=document.createElement('div');card.className='shop-card'+(owned?' owned':'')+(eq?' equipped':'')+(p.creatorOnly?' creator-card':'');
     const btn=locked?`<button class="shop-card-btn cant-buy">🔒 CONTENT CREATORS ONLY</button>`
@@ -4680,11 +4738,10 @@ function shopPetsSection(pgrid){
       <div class="shop-card-desc">${p.desc}</div>
       <div class="shop-card-price">${owned?'ADOPTED ❤️':p.creatorOnly?'FREE FOR CREATORS 🎬':'💰 '+p.price}</div>
       ${btn}`;
-    pgrid.appendChild(card);
-  }
+    return card;
 }
-function shopGearSection(ggrid){
-  for(const [id,g] of Object.entries(SHOP_GEAR)){
+function shopMakeGearCard(id,inventory=false){
+    const g=SHOP_GEAR[id];
     const have=gearOwned[id]||0,canAfford=fazTokens>=g.price;
     const card=document.createElement('div');card.className='shop-card'+(have?' owned':'');
     card.innerHTML=`
@@ -4692,9 +4749,8 @@ function shopGearSection(ggrid){
       <div class="shop-card-name">${g.name}</div>
       <div class="shop-card-desc">${g.desc}</div>
       <div class="shop-card-price">💰 ${g.price}${have?` · YOU HAVE ${have}`:''}</div>
-      <button class="shop-card-btn${canAfford?'':' cant-buy'}" onclick="shopBuyGear('${id}')">${canAfford?'BUY':'CAN\'T AFFORD'}</button>`;
-    ggrid.appendChild(card);
-  }
+      ${inventory?'':`<button class="shop-card-btn${canAfford?'':' cant-buy'}" onclick="shopBuyGear('${id}')">${canAfford?'BUY':'CAN\'T AFFORD'}</button>`}`;
+    return card;
 }
 function shopFlashSection(fgrid){
   for(const [id,f] of Object.entries(SHOP_FLASH)){
@@ -4711,6 +4767,59 @@ function shopFlashSection(fgrid){
       ${btn}`;
     fgrid.appendChild(card);
   }
+}
+
+function shopSellValue(kind,id){
+  if(kind==='costume')return ownedCostumes.has(id)?Math.floor(shopCostumePaid(id)/2):0;
+  if(kind==='pet'){
+    const p=SHOP_PETS[id];return p&&ownedPets.has(id)&&!p.creatorOnly?Math.floor(p.price/2):0;
+  }
+  if(kind==='gear')return SHOP_GEAR[id]&&gearOwned[id]>0?Math.floor(SHOP_GEAR[id].price/2):0;
+  return 0;
+}
+function shopRenderInventory(body){
+  const note=document.createElement('p');note.className='shop-inventory-note';
+  note.textContent='Equip your favorites or sell items for Faz-Tokens. Each card shows its refund. Free rewards and your original uniform stay yours. Gear sales return one unused item at a time.';
+  body.appendChild(note);
+  const sections=[
+    ['YOUR COSTUMES','costume',[...ownedCostumes].filter(id=>id==='default'||SHOP_ITEMS[id]),id=>shopMakeCard(id,SHOP_ITEMS[id]||SHOP_DEFAULT_ITEM)],
+    ['YOUR PETS','pet',[...ownedPets].filter(id=>SHOP_PETS[id]),id=>shopMakePetCard(id)],
+    ['UNUSED GEAR','gear',Object.keys(SHOP_GEAR).filter(id=>gearOwned[id]>0),id=>shopMakeGearCard(id,true)]
+  ];
+  for(const [title,kind,ids,makeCard] of sections){
+    const heading=document.createElement('h3');heading.className='shop-section-title';heading.textContent=title;body.appendChild(heading);
+    if(!ids.length){const empty=document.createElement('p');empty.className='shop-inventory-note';empty.textContent='Nothing here yet. Visit the shop to pick something out.';body.appendChild(empty);continue;}
+    const grid=document.createElement('div');grid.className='shop-grid';
+    for(const id of ids){
+      const card=makeCard(id),refund=shopSellValue(kind,id);
+      card.dataset.inventoryKind=kind;card.dataset.inventoryItem=id;
+      if(kind==='costume')card.querySelector('.shop-card-price').textContent=id==='default'?'STANDARD ISSUE':'OWNED';
+      if(refund>0){
+        const sell=document.createElement('button');sell.className='shop-card-btn sell-btn';sell.type='button';
+        sell.textContent=`SELL ${kind==='gear'?'ONE ':''}FOR ${refund} TOKENS`;
+        sell.onclick=()=>shopSell(kind,id);card.appendChild(sell);
+      }else{
+        const label=document.createElement('div');label.className='shop-inventory-note';label.textContent='Not for sale';card.appendChild(label);
+      }
+      grid.appendChild(card);
+    }
+    body.appendChild(grid);
+  }
+}
+function shopSell(kind,id){
+  const refund=shopSellValue(kind,id);
+  if(refund<=0)return;
+  const item=(kind==='costume'?SHOP_ITEMS:kind==='pet'?SHOP_PETS:SHOP_GEAR)[id];
+  if(!confirm(`Sell ${kind==='gear'?'one ':''}${item.name} for ${refund} Faz-Tokens?${kind==='costume'&&equippedCostume===id?' You will switch back to your original uniform.':kind==='pet'&&equippedPet===id?' This pet will stop following you.':''}`))return;
+  if(kind==='costume'){
+    ownedCostumes.delete(id);delete costumePaid[id];
+    if(equippedCostume===id)equippedCostume='default';
+  }else if(kind==='pet'){
+    ownedPets.delete(id);if(equippedPet===id)equippedPet=null;
+  }else gearOwned[id]--;
+  fazTokens+=refund;shopSave();shopRefresh();drawMirror();
+  document.getElementById('shop-feedback').textContent=`Sold ${item.name} for ${refund} Faz-Tokens.`;
+  document.getElementById('shop-inventory-tab').focus();
 }
 
 function shopMakeCard(id,item){
@@ -4778,6 +4887,7 @@ function shopBuy(id){
   if(item.creatorOnly&&!creatorPerks())return;
   fazTokens-=item.price;
   ownedCostumes.add(id);
+  costumePaid[id]=item.price;
   equippedCostume=id;
   shopSave();shopRefresh();drawMirror();
   if(item.ownerOnly){jingle6AM();toast('👑 Welcome, Owner KEEVE! Your Owner\'s Suit is ready.',3500);}
@@ -5051,6 +5161,7 @@ function shopBuyBundle(bundleId){
   const newItems=b.items.filter(id=>!ownedCostumes.has(id));
   if(newItems.length===0)return;
   fazTokens-=b.price;
+  Object.assign(costumePaid,shopBundleCosts(b,newItems));
   b.items.forEach(id=>ownedCostumes.add(id));
   if(!ownedCostumes.has(equippedCostume)||equippedCostume==='default')equippedCostume=newItems[0];
   shopSave();shopRefresh();
