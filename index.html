@@ -188,6 +188,16 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
 #go-screen,#win-screen{position:fixed;inset:0;z-index:950;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center}
 #go-screen{background:radial-gradient(ellipse at center,#1a0000,#000)}
 #win-screen{background:radial-gradient(ellipse at center,#001a00,#000)}
+#escape-screen{position:fixed;inset:0;z-index:960;display:none;flex-direction:column;align-items:center;justify-content:safe center;text-align:center;gap:6px;padding:16px;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;background:radial-gradient(ellipse at center,#2a1a00,#000)}
+.esc-title{font-size:clamp(2.6rem,9vw,5.5rem);font-weight:bold;color:#ffd700;text-shadow:0 0 24px #ffaa00,0 0 4px #fff;animation:escPulse 1.2s ease-in-out infinite}
+.esc-sub{font-size:clamp(1.5rem,5vw,2.6rem);color:#7dff7d;text-shadow:0 0 14px #2f2;letter-spacing:3px}
+@keyframes escPulse{50%{transform:scale(1.06)}}
+#esc-pic{width:min(640px,92vw);aspect-ratio:16/9;object-fit:cover;border:4px solid #ffd700;border-radius:8px;box-shadow:0 0 30px #ffaa0088;margin:8px 0;background:#000}
+.esc-cap{color:#ff6655;font-size:1.05rem;letter-spacing:1px}
+#esc-reward{color:#ffd700;font-size:1.3rem;margin:6px 0}
+#key-hud{position:fixed;top:64px;right:16px;z-index:40;display:none;padding:6px 12px;border:2px solid #ffd700;border-radius:8px;background:rgba(30,20,0,.75);color:#ffd700;font:bold 18px 'Courier New',monospace;text-shadow:0 0 6px #ffaa00}
+#key-hud.all{background:rgba(0,40,0,.8);border-color:#7dff7d;color:#7dff7d;animation:escPulse 1s infinite}
+#game.in-lobby>#key-hud,#game.in-lobby>#escape-screen{display:none!important}
 .go-title{font-size:clamp(2.5rem,8vw,5rem);color:#cc0000;text-shadow:0 0 30px #ff0000;animation:wobble .5s infinite}
 @keyframes wobble{0%,100%{transform:translateX(0)}30%{transform:translateX(-4px) rotate(-.5deg)}70%{transform:translateX(4px) rotate(.5deg)}}
 .win-title{font-size:clamp(2rem,7vw,4.5rem);color:#00cc00;text-shadow:0 0 30px #00ff00}
@@ -625,6 +635,7 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
   </div>
 
   <!-- Combat HUD -->
+  <div id="key-hud">🔑 <span id="key-n">0</span>/6 KEYS</div>
   <div id="gun-hud"><span id="gun-ammo-icon">🔫</span><span id="gun-ammo-txt">0</span></div>
   <div id="player-hp-wrap">
     <div id="player-hp-lbl">❤️ HEALTH</div>
@@ -688,6 +699,20 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
     <div id="win-token-reward">+<span id="win-token-amt">0</span> 💰 FAZ-TOKENS</div>
     <button class="sbtn grn" onclick="nextNight()">NEXT NIGHT ▶</button>
     <button class="sbtn grn" onclick="toTitle()">MAIN MENU</button>
+  </div>
+
+  <!-- ESCAPED with all six keys -->
+  <div id="escape-screen">
+    <div class="esc-title">YOU DID IT!</div>
+    <div class="esc-sub">🏆 YOU WON! 🏆</div>
+    <div class="scr-sub" id="esc-who">You unlocked the gate and escaped Keevy's Pizzeria!</div>
+    <img id="esc-pic" alt="The animatronics lying broken on the pizzeria floor">
+    <div class="esc-cap">💀 The animatronics are DEAD. Keevy's is closed for good! 💀</div>
+    <div id="esc-reward">+<span id="esc-amt">0</span> 💰 FAZ-TOKENS</div>
+    <div>
+      <button class="sbtn grn" onclick="restartNight()">PLAY AGAIN</button>
+      <button class="sbtn grn" onclick="toTitle()">MAIN MENU</button>
+    </div>
   </div>
 </div>
 
@@ -1520,13 +1545,26 @@ function buildOutside(){
   posts.forEach(([x,z],i)=>{pmx.makeTranslation(x,(FH+.5)/2,z);pm.setMatrixAt(i,pmx);});scene.add(pm);
   // the locked front gate
   [38.1,41.9].forEach(z=>mesh(G.box(.14,FH+.6,.14),steel,FX,(FH+.6)/2,z,scene));
-  [[39,0],[41,0]].forEach(([z])=>{const gp=mesh(new THREE.PlaneGeometry(1.9,FH-.2),chainMat,FX,FH/2,z,scene);gp.rotation.y=Math.PI/2;
-    mesh(G.box(.06,.06,1.9),steel,FX,FH-.1,z,scene);mesh(G.box(.06,.06,1.9),steel,FX,.15,z,scene);});
+  // two gate halves hinged on the posts, so they can swing open when you escape
+  gateHalves=[[38.1,1],[41.9,-1]].map(([hz,s])=>{
+    const h=new THREE.Group();h.position.set(FX,0,hz);scene.add(h);h.userData.s=s;
+    const gp=mesh(new THREE.PlaneGeometry(1.9,FH-.2),chainMat,0,FH/2,s*.95,h);gp.rotation.y=Math.PI/2;
+    mesh(G.box(.06,.06,1.9),steel,0,FH-.1,s*.95,h);mesh(G.box(.06,.06,1.9),steel,0,.15,s*.95,h);
+    return h;
+  });
+  // six padlocks, one for each key
   const chainLink=M(0xb0b4b8,{metalness:.9,roughness:.3});
-  for(let i=0;i<6;i++)mesh(G.box(.05,.12,.05),chainLink,FX-.08,1.1+i*.1,40+(i%2?.05:-.05),scene).rotation.x=i%2?.6:-.6;
-  mesh(G.box(.12,.2,.16),M(0xd4a017,{metalness:.8,roughness:.25}),FX-.12,1.0,40,scene);
-  const gs=textPlane(3,.9,"🔒 GATE LOCKED\nNOBODY LEAVES KEEVY'S",{bg:'#2a0000',color:'#ff5544',border:'#ff5544',size:58});
-  gs.position.set(FX-.1,2.3,40);gs.rotation.y=-Math.PI/2;scene.add(gs);
+  gateChain=new THREE.Group();scene.add(gateChain);
+  for(let i=0;i<10;i++)mesh(G.box(.05,.12,.05),chainLink,FX-.08,.7+i*.1,40+(i%2?.05:-.05),gateChain).rotation.x=i%2?.6:-.6;
+  gateLocks=[];
+  for(let i=0;i<6;i++){
+    const lk=new THREE.Group();lk.position.set(FX-.14,.75+i*.2,40+(i%2?.12:-.12));gateChain.add(lk);
+    lk.userData.body=mesh(G.box(.1,.13,.14),M(0xd4a017,{metalness:.8,roughness:.25,emissive:0x000000}),0,0,0,lk);
+    mesh(G.box(.02,.08,.1),chainLink,0,.09,0,lk);
+    gateLocks.push(lk);
+  }
+  const gs=textPlane(3,.9,"🔒 6 LOCKS · 6 KEYS\nNOBODY LEAVES KEEVY'S",{bg:'#2a0000',color:'#ff5544',border:'#ff5544',size:54});
+  gs.position.set(FX-.1,2.3,40);gs.rotation.y=-Math.PI/2;scene.add(gs);gateSign=gs;
   [[30,FZ-.06,Math.PI],[70,FZ-.06,Math.PI],[FX-.06,20,-Math.PI/2],[FX-.06,64,-Math.PI/2],[82,C+.06,0]].forEach(([x,z,ry])=>{
     const s=textPlane(2.2,.8,'PRIVATE PROPERTY\nNO TRESPASSING',{bg:'#eee8d8',color:'#aa1111',border:'#aa1111',size:44});s.position.set(x,1.7,z);s.rotation.y=ry;scene.add(s);
   });
@@ -1611,11 +1649,133 @@ function outsideTick(dt){
   wasOutside=out;
   if(out){cricketT-=dt;if(cricketT<=0){cricketT=.8+Math.random()*2.2;const f=4200+Math.random()*600;[0,70,140].forEach(d=>setTimeout(()=>beep(f,.03,'sine',.04),d));}}
 }
+// ═══════════ SIX KEYS: find them all, unlock the gate's six padlocks and escape ═══════════
+let gateHalves=[],gateLocks=[],gateChain=null,gateSign=null,keyItems=[],keysFound=0,gateOpenT=-1;
+// Hiding spots all over the property; six are picked at random each night
+const KEY_SPOTS=[[6,8,'Supply Room'],[22,8,'Dining Hall'],[20,3,'Show Stage'],[44,9,'Pirate Cove'],[44,18,'Kitchen'],[6,22,'Arcade'],
+  [42,26,'Party Room'],[6,34,'Ball Pit'],[55,26,'Prize Corner'],[58,46,'Laser Tag'],[6,50,'Maintenance Hall'],[32,56,'Basement'],
+  [60,6,'Front Lobby'],[80,70,'Parking Lot'],[48,74,'Back Lot'],[57,55,"Keeve's Vault",1],[52,16,'Freezer',1],[42,52,'Secret Lab',1]];
+function buildKeyModel(){
+  const k=new THREE.Group(),spin=new THREE.Group(),gold=new THREE.MeshStandardMaterial({color:0xffd34d,metalness:.85,roughness:.25,emissive:0xaa7700,emissiveIntensity:.9});
+  k.add(spin);k.userData.spin=spin;
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(.13,.04,8,18),gold);ring.position.y=.2;spin.add(ring);
+  mesh(G.box(.05,.42,.05),gold,0,-.08,0,spin);
+  mesh(G.box(.12,.05,.05),gold,.07,-.22,0,spin);mesh(G.box(.09,.05,.05),gold,.055,-.12,0,spin);
+  // soft glow so keys can be spotted in the dark
+  const glow=new THREE.Mesh(new THREE.PlaneGeometry(.9,.9),new THREE.MeshBasicMaterial({map:keyGlowTex(),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+  k.add(glow);k.userData.glow=glow;
+  return k;
+}
+let _keyGlow=null;
+function keyGlowTex(){if(_keyGlow)return _keyGlow;_keyGlow=canvasTex(64,64,(g,W,H)=>{const gr=g.createRadialGradient(W/2,H/2,2,W/2,H/2,W/2);gr.addColorStop(0,'rgba(255,220,90,.75)');gr.addColorStop(1,'rgba(255,200,60,0)');g.fillStyle=gr;g.fillRect(0,0,W,H);});return _keyGlow;}
+function keysReset(){
+  for(const it of keyItems)scene.remove(it.mesh);
+  keyItems=[];keysFound=0;gateOpenT=-1;
+  // at most one key hides in a secret room, so the hunt is always finishable
+  let pool=KEY_SPOTS.slice();
+  for(let i=0;i<6&&pool.length;i++){
+    const [x,z,room,secret]=pool.splice((Math.random()*pool.length)|0,1)[0];
+    if(secret)pool=pool.filter(s=>!s[3]);
+    const m=buildKeyModel();m.position.set(x,.9+floorH(x,z),z);scene.add(m);
+    keyItems.push({x,z,room,secret:!!secret,mesh:m,got:false,ph:Math.random()*6});
+  }
+  gateHalves.forEach(h=>h.rotation.y=0);
+  if(gateChain)gateChain.visible=true;if(gateSign)gateSign.visible=true;
+  gateLocks.forEach(l=>{l.visible=true;l.userData.body.material.emissive.setHex(0);});
+  keyHud();
+}
+function keyHud(){
+  const el=document.getElementById('key-hud');if(!el)return;
+  el.style.display=S.running&&!isAnimatronicPlayer?'block':'none';
+  document.getElementById('key-n').textContent=keysFound;
+  el.classList.toggle('all',keysFound>=6);
+}
+function keysTick(dt){
+  const t=clock.elapsedTime;
+  if(isAnimatronicPlayer){const el=document.getElementById('key-hud');if(el.style.display!=='none')el.style.display='none';}
+  for(const it of keyItems){
+    if(it.got)continue;
+    it.mesh.userData.spin.rotation.y=t*2+it.ph;it.mesh.position.y=.9+floorH(it.x,it.z)+Math.sin(t*2.5+it.ph)*.1;
+    it.mesh.userData.glow.quaternion.copy(camera.quaternion);
+  }
+  // padlocks light up green as you collect keys
+  gateLocks.forEach((l,i)=>l.userData.body.material.emissive.setHex(i<keysFound?0x116611:0));
+  if(gateOpenT>=0){gateOpenT=Math.min(1,gateOpenT+dt*.8);gateHalves.forEach(h=>h.rotation.y=h.userData.s*gateOpenT*1.4);}
+  if(!S.running||S.dead||S.downed||isAnimatronicPlayer||S.camUp)return;
+  for(const it of keyItems){
+    if(it.got||Math.hypot(P.x-it.x,P.z-it.z)>1.3)continue;
+    it.got=true;scene.remove(it.mesh);keysFound++;keyHud();
+    [988,1319,1760].forEach((f,i)=>setTimeout(()=>beep(f,.12,'triangle',.22),i*90));
+    const left=keyItems.filter(k=>!k.got);
+    toast(keysFound>=6?"🔑 ALL 6 KEYS! Get to the locked gate in the PARKING LOT and ESCAPE!"
+      :left.length===1&&left[0].secret?`🔑 Key ${keysFound}/6! The last one is hidden behind a SECRET WALL... look for a faint ✋ handprint and press E.`
+      :`🔑 You found a key in the ${it.room}! (${keysFound}/6)`,keysFound>=6||left.length===1?4500:2600);
+  }
+}
 function gateTry(){
   if(!nearAndFacing((GW-1)*C,40,2.6))return false;
-  toast("🔒 The gate is chained shut. You can't leave Keevy's property!",2800);
-  [0,140,280].forEach(t=>setTimeout(()=>beep(220,.06,'square',.25,180),t));
+  if(keysFound<6||isAnimatronicPlayer){
+    toast(`🔒 The gate has 6 padlocks. Find all 6 keys hidden around Keevy's to escape! (You have ${keysFound}/6)`,3200);
+    [0,140,280].forEach(t=>setTimeout(()=>beep(220,.06,'square',.25,180),t));
+    return true;
+  }
+  if(MODE==='client'&&mpHostConn){try{mpHostConn.send({type:'COOP_ESCAPE'});}catch(e){}}
+  escapeWin(MY_NAME||'You');
   return true;
+}
+// Everyone escapes: the gate swings open, then the YOU DID IT screen
+function escapeWin(who){
+  if(!S.running)return;S.running=false;
+  if(S.camUp)closeCams(false);
+  stopMusicBox();stopDrone();
+  gateLocks.forEach(l=>l.visible=false);if(gateChain)gateChain.visible=false;if(gateSign)gateSign.visible=false;gateOpenT=0;
+  [0,120,240,360].forEach((t,i)=>setTimeout(()=>beep(300+i*80,.1,'square',.2,500),t));
+  if(MODE==='host')mpBroadcast({type:'HOST_ESCAPE',name:who});
+  const reward=S.night*10+60;shopGiveTokens(reward);
+  setTimeout(()=>{
+    unlockMouse();jingle6AM();
+    document.getElementById('chase-vig').style.opacity=0;
+    S.downed=false;document.getElementById('downed-overlay').style.display='none';
+    document.getElementById('key-hud').style.display='none';
+    const me=!who||who===MY_NAME||who==='You';
+    document.getElementById('esc-who').textContent=me?"You found all 6 keys, unlocked the gate and escaped Keevy's Pizzeria!":`${who} unlocked the gate with all 6 keys. Your whole team escaped Keevy's Pizzeria!`;
+    document.getElementById('esc-amt').textContent=reward;
+    try{document.getElementById('esc-pic').src=deadAnimatronicsPic();}catch(e){console.warn(e);}
+    document.getElementById('escape-screen').style.display='flex';
+    mpUpdateHUD();
+  },1300);
+}
+// A snapshot of the gang lying broken on the floor, rendered with the game's own models
+function deadAnimatronicsPic(){
+  const sc=new THREE.Scene();sc.background=new THREE.Color(0x0a0505);
+  sc.add(new THREE.AmbientLight(0x664444,.6));
+  const spot=new THREE.SpotLight(0xffe0c0,2.2,30,Math.PI/4,.5,1);spot.position.set(0,9,3);spot.target.position.set(0,0,0);sc.add(spot,spot.target);
+  const red=new THREE.PointLight(0xff2200,1.2,14);red.position.set(-4,2,2);sc.add(red);
+  const fl=new THREE.Mesh(new THREE.PlaneGeometry(30,20),new THREE.MeshStandardMaterial({map:canvasTex(64,64,(g)=>{g.fillStyle='#16161a';g.fillRect(0,0,64,64);g.fillStyle='#5c5a54';g.fillRect(0,0,32,32);g.fillRect(32,32,32,32);},10,7),roughness:.7}));
+  fl.rotation.x=-Math.PI/2;sc.add(fl);
+  const ids=['cado','keevy','golden','poopy','lily'];
+  ids.forEach((id,i)=>{
+    const m=buildModel(id);
+    if(m.userData.eyeMat)m.userData.eyeMat.emissiveIntensity=0;
+    m.traverse(o=>{if(o.material&&o.material.emissive&&o.material!==m.userData.eyeMat)o.material=o.material.clone(),o.material.emissiveIntensity*=.15;});
+    const x=(i-2)*2.05;m.scale.multiplyScalar(1.15);
+    if(id==='poopy'){m.position.set(x,0,.2);m.scale.set(1.25,.55,1.25);m.rotation.set(0,.4,.15);} // squished flat
+    else{m.rotation.set(-Math.PI/2+.08,0,(i%2?.5:-.5));m.position.set(x,.35,-.6+(i%2)*.9);} // knocked flat on their backs
+    sc.add(m);
+    // oil puddle and sparks
+    const pud=new THREE.Mesh(new THREE.CircleGeometry(.45+Math.random()*.2,20),new THREE.MeshStandardMaterial({color:0x140806,roughness:.1,metalness:.5}));
+    pud.rotation.x=-Math.PI/2;pud.position.set(x+.5,.01,.75);sc.add(pud);
+    for(let k=0;k<4;k++){const s=new THREE.Mesh(new THREE.SphereGeometry(.05,6,6),new THREE.MeshBasicMaterial({color:k%2?0xffee55:0xffffff}));s.position.set(x+(Math.random()-.5)*1.4,.6+Math.random()*1.2,(Math.random()-.5)*1.2);sc.add(s);}
+  });
+  // the gang's broken parts scattered around
+  [[-5.5,1.6],[4.8,1.9],[1.2,2.3]].forEach(([x,z],i)=>{const p=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,.9,10),new THREE.MeshStandardMaterial({color:[0x8b5a2b,0x2288ff,0xffd700][i],roughness:.6}));p.rotation.set(Math.PI/2,0,i);p.position.set(x,.12,z);sc.add(p);});
+  const cam=new THREE.PerspectiveCamera(40,16/9,.1,60);cam.position.set(0,3.4,6.6);cam.lookAt(0,.25,0);
+  const W=960,H=540,prevSize=new THREE.Vector2();renderer.getSize(prevSize);const prevPR=renderer.getPixelRatio();
+  renderer.setPixelRatio(1);renderer.setSize(W,H,false);
+  renderer.render(sc,cam);
+  const url=renderer.domElement.toDataURL('image/jpeg',.88);
+  renderer.setPixelRatio(prevPR);renderer.setSize(prevSize.x,prevSize.y,false);
+  return url;
 }
 
 // ═══════════ WORLD ═══════════
@@ -2214,7 +2374,8 @@ function startGame(night){
   scene.fog.density=kidMode?.012:.04;
   document.querySelector('.go-title').textContent=kidMode?'TAG! YOU\'RE IT!':'GAME OVER';
   document.querySelector('.go-title').style.color=kidMode?'#ffaa33':'#cc0000';
-  ['go-screen','win-screen','js-overlay','tablet'].forEach(id=>document.getElementById(id).style.display='none');
+  ['go-screen','win-screen','escape-screen','js-overlay','tablet'].forEach(id=>document.getElementById(id).style.display='none');
+  keysReset();
   document.getElementById('golden-fx').style.display='none';
   document.getElementById('win-token-reward').classList.remove('show');
   document.getElementById('game').classList.remove('dead');
@@ -2262,7 +2423,7 @@ function update(dt){
   for(const s of['l','r']){const d=DOORS[s];d.mesh.position.y+=((d.closed?1.3:3.95)-d.mesh.position.y)*Math.min(1,dt*12);}
   if(!S.powerOut)fan.userData.blades.rotation.z+=dt*25;
   if(battery.visible){battery.rotation.y+=dt*2;battery.position.y=.45+Math.sin(t*3)*.08;}
-  extraRoomsTick();outsideTick(dt);
+  extraRoomsTick();outsideTick(dt);keysTick(dt);
   if(S.running){
     const net=coopClient();
     if(!net){
@@ -2766,7 +2927,7 @@ function toTitle(){
   if(gunPickups){gunPickups.forEach(g=>{try{scene&&scene.remove(g.mesh);}catch(e){}});gunPickups=[];}
   playerHP=100;gunHeld=false;gunAmmo=0;
   const jh=document.getElementById('tsJoinPanel').querySelector('h3');if(jh)jh.textContent='🔗 JOIN SERVER';
-  document.getElementById('mp-hud').textContent='';document.getElementById('game').style.display='none';document.getElementById('go-screen').style.display='none';document.getElementById('win-screen').style.display='none';lobbyHide();document.getElementById('tsMain').style.display='';document.getElementById('tsNightPanel').classList.remove('show');document.getElementById('tsHostPanel').classList.remove('show');document.getElementById('tsJoinPanel').classList.remove('show');pendingJoinCode='';document.getElementById('title-screen').style.display='flex';
+  document.getElementById('mp-hud').textContent='';document.getElementById('game').style.display='none';document.getElementById('go-screen').style.display='none';document.getElementById('win-screen').style.display='none';document.getElementById('escape-screen').style.display='none';document.getElementById('key-hud').style.display='none';lobbyHide();document.getElementById('tsMain').style.display='';document.getElementById('tsNightPanel').classList.remove('show');document.getElementById('tsHostPanel').classList.remove('show');document.getElementById('tsJoinPanel').classList.remove('show');pendingJoinCode='';document.getElementById('title-screen').style.display='flex';
 }
 function restartNight(){
   if(isAnimatronicPlayer){
@@ -3644,6 +3805,9 @@ function hostOpenPeer(code){
           ch.playerControlled=true;
           ch.mode='chase';
         }
+      } else if(d.type==='COOP_ESCAPE'){
+        // a teammate unlocked the gate with all six keys: the whole team escapes
+        if(S.running){const g=coopGuardsMap[conn.peer];escapeWin(g?g.name:'A guard');}
       } else if(d.type==='COOP_POS'){
         if(S.running)coopOnPos(conn.peer,d);
       } else if(d.type==='COOP_ACT'){
@@ -3789,6 +3953,7 @@ function tsDoJoin(){
       if(d.type==='NIGHT_WIN'&&S.running&&!isAnimatronicPlayer)toast('🎉 '+d.name+' survived Night '+d.night+'!',4000);
       if(d.type==='HOST_DEAD'&&S.running&&!isAnimatronicPlayer)toast('💀 The host was caught! You\'re on your own...',5000);
       if(d.type==='HOST_WIN'&&S.running&&!isAnimatronicPlayer){teamBonus=+d.bonus||0;win();}
+      if(d.type==='HOST_ESCAPE'&&S.running&&!isAnimatronicPlayer)escapeWin(String(d.name||'Your team').slice(0,16));
       if(d.type==='COOP_STATE'){
         // Missed the start (joined late or reconnected from the lobby): drop straight into the running night
         if(MODE==='client'&&!S.running&&lobbyActive&&d.night){
@@ -4564,7 +4729,7 @@ function gpVisible(el){
   const cs=getComputedStyle(el);return cs.display!=='none'&&cs.visibility!=='hidden';
 }
 function gpOverlay(){
-  for(const id of ['shop-overlay','anim-picker','go-screen','win-screen','cave-menu']){const el=document.getElementById(id);if(gpVisible(el))return el;}
+  for(const id of ['shop-overlay','anim-picker','go-screen','win-screen','escape-screen','cave-menu']){const el=document.getElementById(id);if(gpVisible(el))return el;}
   return null;
 }
 function gpScope(){
