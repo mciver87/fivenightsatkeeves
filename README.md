@@ -40,7 +40,7 @@ You're the night guard at **Keevy's Family Pizzeria**. Survive from 12 AM to 6 A
 - **Co-op multiplayer** for up to 20 guards, with revives, callouts and a team bonus. You can also join as an animatronic.
 - **Costume shop**: costumes, bundles, pets that follow you around, and one-night gear, all bought with Faz-Tokens you earn by surviving. Click a costume or pet's 3D preview to rotate it.
 - **My Inventory**: equip your costumes and pets, or sell them and unused gear for Faz-Tokens. Each sell button shows the refund before you confirm. Free rewards and your original guard uniform cannot be sold.
-- **Owner & content creators**: the owner can give friends the 🎬 Content Creator role, which unlocks the Creator Hoodie, the Camera Drone pet and bonus tokens. The owner can also press **8** to ride **Big Blue**, a giant three-headed bluebird.
+- **Owner & content creators**: the owner can give friends the 🎬 Content Creator role, which unlocks the Creator Hoodie, the Camera Drone pet and bonus tokens. The owner can also press **8** to ride **Big Blue**, a giant three-headed bluebird, and press **1** to turn invisible (teammates can't see the owner and the animatronics ignore them).
 - **The Owner's Cave**: a secret hangout full of art, with an arcade where you can watch other people's games live.
 
 ![The Owner's Cave, with statues, paintings and the Keevy Arcade in the middle](screenshots/owners-cave.jpg)
