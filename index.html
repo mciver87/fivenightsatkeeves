@@ -216,6 +216,14 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
 .shop-card.owned:hover{border-color:#33aa55}
 .shop-card.equipped{border-color:#00ff88;box-shadow:0 0 14px #00ff4433;background:#041208}
 .shop-card-emoji{font-size:2rem;line-height:1}
+.shop-preview{display:block;position:relative;width:100%;aspect-ratio:4/3;flex-shrink:0;overflow:hidden;border:1px solid #51425d;border-radius:8px;background:radial-gradient(ellipse at center,#30263c,#12101b);color:#eee;font:inherit;cursor:pointer}
+.shop-preview canvas{display:block;width:100%;height:100%}
+.shop-preview-hint{position:absolute;right:7px;bottom:5px;font-size:.75rem;font-weight:bold;color:#e1d3ee;pointer-events:none}
+.shop-preview-fallback{display:grid;place-items:center;position:absolute;inset:0;font-size:2.5rem;pointer-events:none}
+.shop-preview.rendered .shop-preview-fallback{display:none}
+.bundle-previews{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.bundle-previews figure{min-width:0}
+.bundle-previews figcaption{font-size:.85rem;text-align:center;color:#edb4cf;margin-top:4px}
 .shop-card-name{font-size:1.1rem;color:#ffd1e4;font-weight:bold;text-align:center}
 .shop-card-desc{font-size:1rem;color:#d9c4cf;text-align:center;line-height:1.5}
 .shop-card-price{font-size:1rem;font-weight:bold;color:#ffcc00;margin-top:auto;padding-top:4px;text-align:center}
@@ -1313,7 +1321,7 @@ function getLobbyAvatar(pid,name,costumeId){
   const g=buildGuardAvatar(pid,name,costumeId,LOBBY_AVATAR_COLS[Object.keys(lobbyAvatarMap).length%LOBBY_AVATAR_COLS.length]);
   lobbyScene.add(g);lobbyAvatarMap[pid]=g;return g;
 }
-function buildGuardAvatar(pid,name,costumeId,fallbackCol){
+function buildGuardAvatar(pid,name,costumeId,fallbackCol,preview=false){
   if(costumeId==='ownersuit'&&String(name||'').trim().toUpperCase()!=='KEEVE')costumeId=null;
   if(SHOP_ITEMS[costumeId]&&SHOP_ITEMS[costumeId].creatorOnly&&!creatorPerks(name||''))costumeId=null;
   const cid=costumeId&&SHOP_ITEMS[costumeId]?costumeId:null;
@@ -1401,6 +1409,7 @@ function buildGuardAvatar(pid,name,costumeId,fallbackCol){
       }
     }
   }
+  if(preview)return g;
   // Name tag
   const nTex=canvasTex(256,52,(gx,w,h)=>{gx.fillStyle='rgba(0,0,0,.75)';gx.fillRect(0,0,w,h);gx.strokeStyle='rgba(255,255,255,.2)';gx.lineWidth=2;gx.strokeRect(2,2,w-4,h-4);gx.fillStyle='#ffffff';gx.font='bold 26px Courier New';gx.textAlign='center';gx.textBaseline='middle';gx.fillText(roleIcon(name)+String(name||pid).slice(0,14),w/2,h/2);});
   const nTag=new THREE.Mesh(new THREE.PlaneGeometry(1.4,.36),new THREE.MeshBasicMaterial({map:nTex,transparent:true,depthWrite:false,side:THREE.DoubleSide}));nTag.position.y=1.75;g.add(nTag);g.userData.nTag=nTag;
@@ -4364,12 +4373,84 @@ shopLoad();
 // Draw after DOM is ready (costume loaded from localStorage)
 requestAnimationFrame(()=>drawMirror());
 
+// One shared renderer for every shop thumbnail, using the actual in-game models.
+// Thumbnails render only when visible or explicitly rotated; no extra animation loop.
+let shopPreviewRenderer=null,shopPreviewScene=null,shopPreviewCamera=null,shopPreviewObserver=null;
+const shopPreviewModels=new Map();
+function shopPreviewMarkup(kind,id,item){
+  return `<button type="button" class="shop-preview" data-kind="${kind}" data-item="${id}" aria-label="Rotate 3D preview of ${coopEsc(item.name)}" onclick="shopRotatePreview(this)">
+    <canvas width="400" height="300" aria-hidden="true"></canvas><span class="shop-preview-fallback">${item.emoji}</span><span class="shop-preview-hint">↻ ROTATE</span></button>`;
+}
+function shopInitPreviewRenderer(){
+  if(shopPreviewRenderer)return;
+  const r=new THREE.WebGLRenderer({antialias:true,alpha:true});
+  r.setSize(400,300,false);r.setClearColor(0x000000,0);r.outputEncoding=THREE.sRGBEncoding;
+  shopPreviewRenderer=r;
+  shopPreviewScene=new THREE.Scene();
+  shopPreviewScene.add(new THREE.HemisphereLight(0xffffff,0x776699,1.5));
+  const key=new THREE.DirectionalLight(0xffffff,2.2);key.position.set(-3,4,-5);shopPreviewScene.add(key);
+  const rim=new THREE.DirectionalLight(0x99bbff,1.5);rim.position.set(4,2,3);shopPreviewScene.add(rim);
+  shopPreviewCamera=new THREE.PerspectiveCamera(32,4/3,.01,100);
+}
+function shopRenderPreview(button){
+  try{
+    shopInitPreviewRenderer();
+    const kind=button.dataset.kind,id=button.dataset.item,key=kind+':'+id;
+    let entry=shopPreviewModels.get(key);
+    if(!entry){
+      // The display-only mannequin can show restricted outfits without granting them.
+      const model=kind==='pet'?buildPetModel(id):buildGuardAvatar('shop','KEEVE',id,0x334466,true);
+      const bounds=new THREE.Box3().setFromObject(model),center=bounds.getCenter(new THREE.Vector3());
+      const pivot=new THREE.Group();pivot.add(model);model.position.sub(center);
+      entry={pivot,radius:Math.max(.1,bounds.getSize(new THREE.Vector3()).length()/2)};
+      shopPreviewModels.set(key,entry);
+    }
+    entry.pivot.rotation.y=Number(button.dataset.angle)||0;
+    const d=entry.radius/Math.sin(THREE.MathUtils.degToRad(16))*1.08;
+    shopPreviewCamera.position.set(d*.42,d*.18,-d*.89);shopPreviewCamera.lookAt(0,0,0);
+    shopPreviewScene.add(entry.pivot);
+    shopPreviewRenderer.render(shopPreviewScene,shopPreviewCamera);
+    shopPreviewScene.remove(entry.pivot);
+    const canvas=button.querySelector('canvas'),ctx=canvas.getContext('2d');
+    ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(shopPreviewRenderer.domElement,0,0);
+    button.classList.add('rendered');
+  }catch(e){
+    button.querySelector('.shop-preview-hint').textContent='3D unavailable';
+    button.setAttribute('aria-label','3D preview unavailable');button.disabled=true;
+  }
+}
+function shopRotatePreview(button){
+  button.dataset.angle=(Number(button.dataset.angle)||0)+Math.PI/4;
+  shopRenderPreview(button);
+}
+function shopObservePreviews(){
+  if(shopPreviewObserver)shopPreviewObserver.disconnect();
+  const buttons=document.querySelectorAll('#shop-body .shop-preview');
+  if(!('IntersectionObserver' in window)){buttons.forEach(shopRenderPreview);return;}
+  shopPreviewObserver=new IntersectionObserver(entries=>{
+    entries.forEach(entry=>{if(entry.isIntersecting){shopRenderPreview(entry.target);shopPreviewObserver.unobserve(entry.target);}});
+  },{root:document.getElementById('shop-body'),rootMargin:'100px'});
+  buttons.forEach(button=>shopPreviewObserver.observe(button));
+}
+function shopDisposePreviews(){
+  if(shopPreviewObserver){shopPreviewObserver.disconnect();shopPreviewObserver=null;}
+  const geometries=new Set(),materials=new Set();
+  shopPreviewModels.forEach(({pivot})=>pivot.traverse(o=>{
+    if(o.geometry)geometries.add(o.geometry);
+    if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>materials.add(m));
+  }));
+  geometries.forEach(g=>g.dispose());materials.forEach(m=>{if(m.map)m.map.dispose();m.dispose();});
+  shopPreviewModels.clear();
+  if(shopPreviewRenderer){shopPreviewRenderer.dispose();shopPreviewRenderer.forceContextLoss();}
+  shopPreviewRenderer=null;shopPreviewScene=null;shopPreviewCamera=null;
+}
 function shopOpen(){
   document.getElementById('shop-overlay').classList.add('show');
   shopRefresh();
 }
 function shopClose(){
   document.getElementById('shop-overlay').classList.remove('show');
+  shopDisposePreviews();
   drawMirror();
 }
 function shopRefresh(){
@@ -4408,7 +4489,7 @@ function shopRefresh(){
       :`<button class="shop-card-btn${can?'':' cant-buy'}" onclick="shopBuyPet('${id}')">${can?'ADOPT':'CAN\'T AFFORD'}</button>`;
     card.innerHTML=`
       ${p.creatorOnly?'<span class="shop-exclusive-badge" style="background:#0d6e66;color:#bffff7">🎬 CREATOR ONLY</span>':''}
-      <div class="shop-card-emoji">${p.emoji}</div>
+      ${shopPreviewMarkup('pet',id,p)}
       <div class="shop-card-name">${p.name}</div>
       <div class="shop-card-desc">${p.desc}</div>
       <div class="shop-card-price">${owned?'ADOPTED ❤️':p.creatorOnly?'FREE FOR CREATORS 🎬':'💰 '+p.price}</div>
@@ -4442,6 +4523,7 @@ function shopRefresh(){
   const bgrid=document.createElement('div');bgrid.className='bundle-grid';
   SHOP_BUNDLES.forEach(b=>bgrid.appendChild(shopMakeBundle(b)));
   body.appendChild(bgrid);
+  shopObservePreviews();
 }
 
 function shopMakeCard(id,item){
@@ -4464,7 +4546,7 @@ function shopMakeCard(id,item){
     ${item.exclusive?'<span class="shop-exclusive-badge">EXCLUSIVE</span>':''}
     ${item.ownerOnly?'<span class="shop-exclusive-badge" style="background:#6622aa;color:#ffcc33">OWNER ONLY</span>':''}
     ${item.creatorOnly?'<span class="shop-exclusive-badge" style="background:#0d6e66;color:#bffff7">🎬 CREATOR ONLY</span>':''}
-    <div class="shop-card-emoji">${item.emoji}</div>
+    ${shopPreviewMarkup('costume',id,item)}
     <div class="shop-card-name">${item.name}</div>
     <div class="shop-card-desc">${item.desc}</div>
     <div class="shop-card-price${item.price===0?' free':''}">${item.ownerOnly?'FREE FOR THE OWNER 👑':item.creatorOnly?'FREE FOR CREATORS 🎬':item.price===0?'FREE WITH BUNDLE':'💰 '+item.price}</div>
@@ -4489,6 +4571,7 @@ function shopMakeBundle(b){
   card.innerHTML=`
     <div class="bundle-title">${b.emoji} ${b.name}</div>
     <div class="bundle-desc">${b.desc}</div>
+    <div class="bundle-previews">${b.items.map(id=>`<figure>${shopPreviewMarkup('costume',id,SHOP_ITEMS[id])}<figcaption>${SHOP_ITEMS[id].name}</figcaption></figure>`).join('')}</div>
     <div class="bundle-items">${chipsHtml}</div>
     <div class="bundle-row">
       <div>
