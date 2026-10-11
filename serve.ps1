@@ -1,0 +1,418 @@
+$port = 8080
+$root = $PSScriptRoot
+
+# Add-Type launches the C# compiler, which fails if this process inherited a huge environment.
+$keep = 'Path','PATHEXT','SystemRoot','windir','TEMP','TMP','USERPROFILE','SystemDrive','ComSpec'
+Get-ChildItem env: | Where-Object { $keep -notcontains $_.Name -and $_.Value.Length -gt 1000 } | ForEach-Object { Remove-Item "env:$($_.Name)" }
+
+Add-Type -Language CSharp -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+
+public class LanClient {
+  public string Id;
+  public string Token = "";
+  public string Name = "";
+  public string Ip = "";
+  public string Status = "lobby";
+  public readonly HashSet<string> Rooms = new HashSet<string>();
+  public long LastSeen = DateTime.UtcNow.Ticks;
+  public TcpClient Tcp;
+  public NetworkStream S;
+  public readonly object WriteLock = new object();
+  public readonly HashSet<string> Links = new HashSet<string>();
+}
+
+// Serves the game files and relays multiplayer messages between players over WebSockets.
+// Text protocol (client -> server): hello|<wantedId>|<token>|<name>  connect|<id>  msg|<id>|<json>  leave|<id>
+// (server -> client): welcome|<id>  taken  conn|<from>  accepted|<from>  nopeer|<id>  msg|<from>|<json>  leave|<from>
+// Shared rooms (e.g. the Owner's Cave): room|join|<room>  room|leave|<room>  rmsg|<room>|<json>  ->  rmsg|<room>|<from>|<json>  rleave|<room>|<id>
+public static class LanServer {
+  static readonly Dictionary<string, LanClient> clients = new Dictionary<string, LanClient>();
+  static readonly Dictionary<string, HashSet<LanClient>> RoomMembers = new Dictionary<string, HashSet<LanClient>>();
+  static readonly object L = new object();
+  static int nextId = 1;
+  static string Root;
+  static TcpListener listener;
+
+  public static void Start(string root, int port) {
+    Root = Path.GetFullPath(root).TrimEnd('\\');
+    LoadCreators();
+    listener = new TcpListener(IPAddress.Any, port);
+    listener.Start();
+    Thread t = new Thread(AcceptLoop);
+    t.IsBackground = true;
+    t.Start();
+    Thread hb = new Thread(Heartbeat);
+    hb.IsBackground = true;
+    hb.Start();
+  }
+
+  // Ping everyone every 5s; drop connections that have been silent for 20s (e.g. a laptop that lost Wi-Fi).
+  static void Heartbeat() {
+    while (true) {
+      Thread.Sleep(5000);
+      List<LanClient> all;
+      lock (L) { all = new List<LanClient>(clients.Values); }
+      long now = DateTime.UtcNow.Ticks;
+      foreach (LanClient c in all) {
+        if (now - Interlocked.Read(ref c.LastSeen) > TimeSpan.FromSeconds(20).Ticks) {
+          Console.WriteLine("  ! " + c.Id + " stopped responding");
+          try { c.Tcp.Close(); } catch { }
+        } else SendFrame(c, 9, new byte[0]);
+      }
+    }
+  }
+
+  static void AcceptLoop() {
+    while (true) {
+      TcpClient c = listener.AcceptTcpClient();
+      Thread t = new Thread(() => Handle(c));
+      t.IsBackground = true;
+      t.Start();
+    }
+  }
+
+  static string ReadHead(NetworkStream s) {
+    MemoryStream ms = new MemoryStream();
+    int last4 = 0;
+    while (ms.Length < 16384) {
+      int b = s.ReadByte();
+      if (b < 0) return null;
+      ms.WriteByte((byte)b);
+      last4 = (last4 << 8) | b;
+      if (last4 == 0x0D0A0D0A) return Encoding.ASCII.GetString(ms.ToArray());
+    }
+    return null;
+  }
+
+  static void Handle(TcpClient tcp) {
+    try {
+      tcp.NoDelay = true;
+      string ip = ((IPEndPoint)tcp.Client.RemoteEndPoint).Address.ToString();
+      NetworkStream s = tcp.GetStream();
+      string head = ReadHead(s);
+      if (head == null) { tcp.Close(); return; }
+      string[] lines = head.Split(new string[] { "\r\n" }, StringSplitOptions.None);
+      string[] parts = lines[0].Split(' ');
+      if (parts.Length < 2) { tcp.Close(); return; }
+      string path = Uri.UnescapeDataString(parts[1].Split('?')[0]);
+      Dictionary<string, string> hdr = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+      for (int i = 1; i < lines.Length; i++) {
+        int k = lines[i].IndexOf(':');
+        if (k > 0) hdr[lines[i].Substring(0, k).Trim()] = lines[i].Substring(k + 1).Trim();
+      }
+      if (path == "/lan-ws" && hdr.ContainsKey("Sec-WebSocket-Key")) { WsLoop(tcp, s, hdr["Sec-WebSocket-Key"], ip); return; }
+      if (path == "/lan-ws") Console.WriteLine("  ! " + ip + " tried to connect without WebSocket support (blocked by antivirus/proxy?)");
+      if (path == "/lan-hosts") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(HostsJson())); tcp.Close(); return; }
+      if (path == "/lan-creators") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(CreatorsRequest(parts[1]))); tcp.Close(); return; }
+      if (path == "/") path = "/index.html";
+      string full = Path.GetFullPath(Path.Combine(Root, path.TrimStart('/').Replace('/', '\\')));
+      if (full.StartsWith(Root + "\\", StringComparison.OrdinalIgnoreCase) && File.Exists(full)) {
+        Respond(s, "200 OK", ContentType(full), File.ReadAllBytes(full));
+        Console.WriteLine("  " + ip + " loaded " + path);
+      } else {
+        Respond(s, "404 Not Found", "text/plain", Encoding.UTF8.GetBytes("Not found"));
+      }
+      tcp.Close();
+    } catch { try { tcp.Close(); } catch { } }
+  }
+
+  static string ContentType(string f) {
+    switch (Path.GetExtension(f).ToLowerInvariant()) {
+      case ".html": return "text/html; charset=utf-8";
+      case ".js": return "application/javascript";
+      case ".css": return "text/css";
+      case ".json": return "application/json";
+      case ".png": return "image/png";
+      case ".jpg": case ".jpeg": return "image/jpeg";
+      case ".mp3": return "audio/mpeg";
+      case ".wav": return "audio/wav";
+      default: return "application/octet-stream";
+    }
+  }
+
+  static void Respond(NetworkStream s, string status, string type, byte[] body) {
+    byte[] h = Encoding.ASCII.GetBytes("HTTP/1.1 " + status + "\r\nContent-Type: " + type + "\r\nContent-Length: " + body.Length + "\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n");
+    s.Write(h, 0, h.Length);
+    s.Write(body, 0, body.Length);
+  }
+
+  static string Esc(string v) {
+    StringBuilder sb = new StringBuilder();
+    foreach (char ch in v) {
+      if (ch == '"' || ch == '\\') { sb.Append('\\'); sb.Append(ch); }
+      else if (ch < 32) sb.Append(' ');
+      else sb.Append(ch);
+    }
+    return sb.ToString();
+  }
+
+  // Content creators chosen by the owner (KEEVE), saved to creators.txt next to the game
+  static readonly List<string> Creators = new List<string>();
+  static string CreatorsFile;
+
+  static void LoadCreators() {
+    CreatorsFile = Path.Combine(Root, "creators.txt");
+    try { if (File.Exists(CreatorsFile)) foreach (string l in File.ReadAllLines(CreatorsFile)) { string n = CleanName(l); if (n != "") Creators.Add(n); } } catch { }
+  }
+
+  static string CleanName(string n) {
+    StringBuilder sb = new StringBuilder();
+    foreach (char ch in (n ?? "").Trim()) if (ch >= 32 && ch != '|' && ch != '"' && ch != '\\' && ch != '<' && ch != '>') sb.Append(ch);
+    string r = sb.ToString().Trim();
+    return r.Length > 16 ? r.Substring(0, 16) : r;
+  }
+
+  static Dictionary<string, string> Query(string target) {
+    Dictionary<string, string> d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    int q = target.IndexOf('?');
+    if (q < 0) return d;
+    foreach (string kv in target.Substring(q + 1).Split('&')) {
+      int e = kv.IndexOf('=');
+      if (e > 0) d[kv.Substring(0, e)] = Uri.UnescapeDataString(kv.Substring(e + 1).Replace('+', ' '));
+    }
+    return d;
+  }
+
+  static string CreatorsRequest(string target) {
+    Dictionary<string, string> q = Query(target);
+    string owner;
+    bool isOwner = q.TryGetValue("owner", out owner) && owner.Trim().ToUpperInvariant() == "KEEVE";
+    lock (L) {
+      string nm;
+      bool changed = false;
+      if (isOwner && q.TryGetValue("add", out nm)) {
+        nm = CleanName(nm);
+        if (nm != "" && nm.ToUpperInvariant() != "KEEVE" && !Creators.Exists(x => x.Equals(nm, StringComparison.OrdinalIgnoreCase))) {
+          Creators.Add(nm); changed = true;
+          Console.WriteLine("  * " + nm + " is now a CONTENT CREATOR");
+        }
+      }
+      if (isOwner && q.TryGetValue("remove", out nm)) {
+        nm = nm.Trim();
+        if (Creators.RemoveAll(x => x.Equals(nm, StringComparison.OrdinalIgnoreCase)) > 0) { changed = true; Console.WriteLine("  * " + nm + " is no longer a content creator"); }
+      }
+      if (changed) { try { File.WriteAllLines(CreatorsFile, Creators.ToArray()); } catch { } }
+      StringBuilder sb = new StringBuilder("[");
+      for (int i = 0; i < Creators.Count; i++) { if (i > 0) sb.Append(','); sb.Append("\"" + Esc(Creators[i]) + "\""); }
+      return sb.Append("]").ToString();
+    }
+  }
+
+  static string HostsJson() {
+    StringBuilder sb = new StringBuilder("[");
+    lock (L) {
+      bool first = true;
+      foreach (LanClient c in clients.Values) {
+        if (c.Id == null || !c.Id.StartsWith("keevys-")) continue;
+        if (!first) sb.Append(',');
+        first = false;
+        sb.Append("{\"id\":\"" + Esc(c.Id) + "\",\"name\":\"" + Esc(c.Name) + "\",\"players\":" + (c.Links.Count + 1) + ",\"status\":\"" + c.Status + "\"}");
+      }
+    }
+    return sb.Append("]").ToString();
+  }
+
+  static byte[] ReadN(NetworkStream s, int n) {
+    byte[] b = new byte[n];
+    int got = 0;
+    while (got < n) {
+      int r = s.Read(b, got, n - got);
+      if (r <= 0) throw new IOException("closed");
+      got += r;
+    }
+    return b;
+  }
+
+  static void WsLoop(TcpClient tcp, NetworkStream s, string key, string ip) {
+    string accept = Convert.ToBase64String(SHA1.Create().ComputeHash(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+    byte[] h = Encoding.ASCII.GetBytes("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n");
+    s.Write(h, 0, h.Length);
+    LanClient me = new LanClient();
+    me.Tcp = tcp;
+    me.S = s;
+    me.Ip = ip;
+    try {
+      MemoryStream msg = new MemoryStream();
+      while (true) {
+        byte[] h2 = ReadN(s, 2);
+        Interlocked.Exchange(ref me.LastSeen, DateTime.UtcNow.Ticks);
+        bool fin = (h2[0] & 0x80) != 0;
+        int op = h2[0] & 0x0F;
+        bool masked = (h2[1] & 0x80) != 0;
+        long len = h2[1] & 0x7F;
+        if (len == 126) { byte[] e = ReadN(s, 2); len = (e[0] << 8) | e[1]; }
+        else if (len == 127) { byte[] e = ReadN(s, 8); len = 0; for (int i = 0; i < 8; i++) len = (len << 8) | e[i]; }
+        if (len > (1 << 22)) break;
+        byte[] mask = masked ? ReadN(s, 4) : null;
+        byte[] data = ReadN(s, (int)len);
+        if (masked) for (int i = 0; i < data.Length; i++) data[i] ^= mask[i % 4];
+        if (op == 8) break;
+        if (op == 9) { SendFrame(me, 10, data); continue; }
+        if (op == 10) continue;
+        msg.Write(data, 0, data.Length);
+        if (fin) {
+          string text = Encoding.UTF8.GetString(msg.ToArray());
+          msg.SetLength(0);
+          OnMessage(me, text);
+        }
+      }
+    } catch { }
+    Drop(me);
+  }
+
+  static void SendFrame(LanClient c, int op, byte[] payload) {
+    MemoryStream f = new MemoryStream();
+    f.WriteByte((byte)(0x80 | op));
+    if (payload.Length < 126) f.WriteByte((byte)payload.Length);
+    else if (payload.Length <= 65535) { f.WriteByte(126); f.WriteByte((byte)(payload.Length >> 8)); f.WriteByte((byte)payload.Length); }
+    else { f.WriteByte(127); for (int i = 7; i >= 0; i--) f.WriteByte((byte)((long)payload.Length >> (8 * i))); }
+    f.Write(payload, 0, payload.Length);
+    byte[] all = f.ToArray();
+    try { lock (c.WriteLock) { c.S.Write(all, 0, all.Length); } } catch { }
+  }
+
+  static void Send(LanClient c, string text) { if (c != null) SendFrame(c, 1, Encoding.UTF8.GetBytes(text)); }
+
+  static string p0(string m) { int i = m.IndexOf('|'); return i < 0 ? m : m.Substring(0, i); }
+
+  static void OnMessage(LanClient me, string m) {
+    string[] p = m.Split(new char[] { '|' }, p0(m) == "hello" ? 4 : 3);
+    LanClient t = null;
+    switch (p[0]) {
+      case "hello": {
+        string want = p.Length > 1 ? p[1] : "";
+        string token = p.Length > 2 ? p[2] : "";
+        LanClient old = null;
+        bool rejoin = false;
+        lock (L) {
+          if (me.Id != null) return;
+          if (want != "" && clients.TryGetValue(want, out old)) {
+            // Same player reconnecting (matching secret token) replaces their stale connection.
+            if (token == "" || old.Token != token) { Send(me, "taken"); return; }
+            clients.Remove(want);
+            rejoin = true;
+          } else old = null;
+          me.Id = want != "" ? want : "p" + (nextId++);
+          me.Token = token;
+          me.Name = p.Length > 3 ? p[3] : "";
+          if (me.Name.Length > 24) me.Name = me.Name.Substring(0, 24);
+          if (old != null) { foreach (string l in old.Links) me.Links.Add(l); old.Links.Clear(); }
+          clients[me.Id] = me;
+        }
+        if (old != null) { old.Id = null; try { old.Tcp.Close(); } catch { } }
+        Send(me, "welcome|" + me.Id);
+        Console.WriteLine("  + " + me.Id + " [" + me.Name + " @ " + me.Ip + "]" + (rejoin ? " reconnected" : me.Id.StartsWith("keevys-") ? " is HOSTING" : " connected"));
+        break;
+      }
+      case "connect": {
+        if (me.Id == null || p.Length < 2) return;
+        lock (L) {
+          clients.TryGetValue(p[1], out t);
+          if (t != null && t != me) { me.Links.Add(t.Id); t.Links.Add(me.Id); } else t = null;
+        }
+        if (t == null) { Send(me, "nopeer|" + p[1]); return; }
+        Send(t, "conn|" + me.Id);
+        Send(me, "accepted|" + t.Id);
+        Console.WriteLine("  " + me.Id + " joined " + t.Name + "'s game");
+        break;
+      }
+      case "msg": {
+        if (me.Id == null || p.Length < 3) return;
+        lock (L) { if (me.Links.Contains(p[1])) clients.TryGetValue(p[1], out t); }
+        if (t != null) Send(t, "msg|" + me.Id + "|" + p[2]);
+        break;
+      }
+      case "room": {
+        if (me.Id == null || p.Length < 3 || p[2].Length == 0 || p[2].Length > 16) return;
+        string rn = p[2];
+        List<LanClient> others = null;
+        lock (L) {
+          HashSet<LanClient> set;
+          if (!RoomMembers.TryGetValue(rn, out set)) { set = new HashSet<LanClient>(); RoomMembers[rn] = set; }
+          if (p[1] == "join") { if (set.Add(me)) { me.Rooms.Add(rn); Console.WriteLine("  " + me.Id + " [" + me.Name + "] entered the " + rn); } }
+          else if (p[1] == "leave" && set.Remove(me)) { me.Rooms.Remove(rn); others = new List<LanClient>(set); }
+        }
+        if (others != null) foreach (LanClient o in others) Send(o, "rleave|" + rn + "|" + me.Id);
+        break;
+      }
+      case "rmsg": {
+        if (me.Id == null || p.Length < 3) return;
+        List<LanClient> targets;
+        lock (L) {
+          HashSet<LanClient> set;
+          if (!RoomMembers.TryGetValue(p[1], out set) || !set.Contains(me)) return;
+          targets = new List<LanClient>(set);
+        }
+        string fwd = "rmsg|" + p[1] + "|" + me.Id + "|" + p[2];
+        foreach (LanClient o in targets) if (o != me) Send(o, fwd);
+        break;
+      }
+      case "meta": {
+        if (p.Length > 1 && (p[1] == "lobby" || p[1] == "playing")) me.Status = p[1];
+        break;
+      }
+      case "leave": {
+        if (me.Id == null || p.Length < 2) return;
+        lock (L) {
+          if (me.Links.Remove(p[1]) && clients.TryGetValue(p[1], out t)) t.Links.Remove(me.Id); else t = null;
+        }
+        if (t != null) Send(t, "leave|" + me.Id);
+        break;
+      }
+    }
+  }
+
+  static void Drop(LanClient me) {
+    List<LanClient> notify = new List<LanClient>();
+    List<KeyValuePair<string, LanClient>> roomNotify = new List<KeyValuePair<string, LanClient>>();
+    lock (L) {
+      foreach (string rn in me.Rooms) {
+        HashSet<LanClient> set;
+        if (RoomMembers.TryGetValue(rn, out set) && set.Remove(me) && me.Id != null)
+          foreach (LanClient o in set) roomNotify.Add(new KeyValuePair<string, LanClient>(rn, o));
+      }
+      me.Rooms.Clear();
+      if (me.Id != null) {
+        LanClient cur;
+        if (clients.TryGetValue(me.Id, out cur) && cur == me) clients.Remove(me.Id);
+        foreach (string id in me.Links) {
+          LanClient o;
+          if (clients.TryGetValue(id, out o)) { o.Links.Remove(me.Id); notify.Add(o); }
+        }
+        me.Links.Clear();
+      }
+    }
+    foreach (LanClient o in notify) Send(o, "leave|" + me.Id);
+    foreach (KeyValuePair<string, LanClient> kv in roomNotify) Send(kv.Value, "rleave|" + kv.Key + "|" + me.Id);
+    if (me.Id != null) Console.WriteLine("  - " + me.Id + " left");
+    try { me.Tcp.Close(); } catch { }
+  }
+}
+'@
+
+try {
+  [LanServer]::Start($root, $port)
+} catch {
+  Write-Host ""
+  Write-Host "  Could not start on port $port. Is the server already running in another window?" -ForegroundColor Red
+  Write-Host "  $_"
+  exit 1
+}
+
+$ips = Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.*' } | ForEach-Object { $_.IPAddress }
+Write-Host ""
+Write-Host "  FIVE NIGHTS AT KEEVY'S - LAN SERVER" -ForegroundColor Red
+Write-Host "  This computer:   http://localhost:$port" -ForegroundColor Green
+foreach ($ip in $ips) { Write-Host "  Other devices:   http://${ip}:$port" -ForegroundColor Yellow }
+Write-Host "  LAN multiplayer is ON - no codes needed. Close this window to stop the server."
+Write-Host ""
+
+while ($true) { Start-Sleep -Seconds 1 }

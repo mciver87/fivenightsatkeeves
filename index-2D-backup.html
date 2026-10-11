@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Five Nights at Keevy's</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Courier New',monospace;user-select:none}
+
+/* ─── TITLE ─── */
+#title-screen{position:fixed;inset:0;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:1000;cursor:pointer}
+.title-logo h1{font-size:clamp(2rem,5vw,4.5rem);color:#cc0000;text-shadow:0 0 30px #ff0000,0 0 60px #880000;letter-spacing:6px;line-height:1.1;text-align:center}
+.title-logo h2{font-size:clamp(.8rem,2vw,1.6rem);color:#ff6600;text-shadow:0 0 15px #ff4400;letter-spacing:8px;text-align:center;margin-top:6px}
+.title-stars{font-size:1.8rem;color:#ff6600;text-align:center;margin:8px 0}
+.char-lineup{display:flex;gap:28px;margin:18px 0}
+.char-card{text-align:center}
+.char-card .emoji{font-size:2.4rem}
+.char-card .lbl{font-size:.55rem;color:#555;letter-spacing:2px;margin-top:4px}
+.night-row{display:flex;gap:10px;margin-bottom:18px}
+.night-btn{padding:9px 18px;background:#1a0000;border:2px solid #8B0000;color:#ff4444;font-family:inherit;font-size:.9rem;cursor:pointer;transition:all .2s}
+.night-btn:hover,.night-btn.sel{background:#8B0000;color:#fff;box-shadow:0 0 12px #ff0000}
+.click-start{color:#777;font-size:1.1rem;animation:blink 1s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+
+/* ─── GAME ─── */
+#game{position:fixed;inset:0;display:none}
+
+/* ══ OFFICE — 3D PERSPECTIVE ══ */
+#office{position:absolute;inset:0;background:#000;overflow:hidden;perspective:780px;perspective-origin:50% 42%}
+.wall-back{position:absolute;left:20%;right:20%;top:5%;bottom:17%;background:linear-gradient(180deg,#1c1408,#0f0d08);border-left:3px solid #28190a;border-right:3px solid #28190a;z-index:2}
+.wall-left{position:absolute;top:0;left:0;width:56%;height:100%;background:linear-gradient(to right,#030201,#120f08);transform-origin:right center;transform:rotateY(-70deg);z-index:1}
+.wall-right{position:absolute;top:0;right:0;width:56%;height:100%;background:linear-gradient(to left,#030201,#120f08);transform-origin:left center;transform:rotateY(70deg);z-index:1}
+.floor3d{position:absolute;bottom:0;left:0;right:0;height:62%;background:repeating-linear-gradient(90deg,#0a0805 0,#0a0805 60px,#070604 60px,#070604 120px);transform-origin:bottom center;transform:rotateX(54deg);z-index:1}
+.ceil3d{position:absolute;top:0;left:0;right:0;height:50%;background:linear-gradient(180deg,#030201,#0d0b07);transform-origin:top center;transform:rotateX(-47deg);z-index:1}
+.vignette3d{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 45%,transparent 25%,rgba(0,0,0,.65) 100%);z-index:3;pointer-events:none}
+.fan{position:absolute;top:3%;left:50%;transform:translateX(-50%);font-size:1.8rem;animation:spin .45s linear infinite;opacity:.18;z-index:4}
+@keyframes spin{from{transform:translateX(-50%) rotate(0deg)}to{transform:translateX(-50%) rotate(360deg)}}
+
+/* 3D Swinging Doors */
+.door{position:absolute;top:0;height:100%;z-index:6;transition:transform .35s ease}
+.door::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(180deg,transparent 0,transparent 58px,rgba(0,0,0,.25) 58px,rgba(0,0,0,.25) 60px)}
+.door.left{left:0;width:22%;background:linear-gradient(to right,#4a3018,#2a1a08 60%,#1a1008);transform-origin:right center;transform:rotateY(-88deg);border-right:5px solid #5a3a18;box-shadow:inset -6px 0 20px rgba(0,0,0,.7)}
+.door.left.shut{transform:rotateY(0deg)}
+.door.right{right:0;width:22%;background:linear-gradient(to left,#4a3018,#2a1a08 60%,#1a1008);transform-origin:left center;transform:rotateY(88deg);border-left:5px solid #5a3a18;box-shadow:inset 6px 0 20px rgba(0,0,0,.7)}
+.door.right.shut{transform:rotateY(0deg)}
+
+/* Door panels */
+.dpanel{position:absolute;bottom:14%;display:flex;flex-direction:column;gap:10px;z-index:10}
+.dpanel.left{left:23%}
+.dpanel.right{right:23%}
+.dbtn{width:68px;padding:9px 4px;background:#1a1a2e;border:2px solid #333;color:#999;font-family:inherit;font-size:.6rem;cursor:pointer;letter-spacing:1px;text-align:center;transition:all .1s}
+.dbtn:hover{filter:brightness(1.4)}
+.dbtn.on{background:#003300;border-color:#00cc00;color:#00ff00;box-shadow:0 0 8px #00ff00}
+.lbtn{width:68px;padding:9px 4px;background:#1a1a0a;border:2px solid #333;color:#999;font-family:inherit;font-size:.6rem;cursor:pointer;letter-spacing:1px;text-align:center;transition:all .1s}
+.lbtn:hover{filter:brightness(1.4)}
+.lbtn.on{background:#1a1a00;border-color:#cccc00;color:#ffff00;box-shadow:0 0 8px #ffff00}
+
+/* Light effects */
+.clf{position:absolute;top:0;height:100%;width:24%;pointer-events:none;opacity:0;transition:opacity .08s;z-index:5}
+.clf.left{left:0;background:linear-gradient(to right,rgba(255,220,100,.18),rgba(255,220,100,.04) 80%,transparent)}
+.clf.right{right:0;background:linear-gradient(to left,rgba(255,220,100,.18),rgba(255,220,100,.04) 80%,transparent)}
+.clf.on{opacity:1}
+
+/* Peeking character */
+.peek-char{position:absolute;bottom:0;display:none;z-index:7;pointer-events:none}
+.peek-char.left{left:22%}
+.peek-char.right{right:22%}
+
+/* Desk */
+.desk{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:68%;height:17%;background:linear-gradient(180deg,#3d2b1f,#2a1a0e);border-top:4px solid #5a3a20;z-index:8}
+.desk::before{content:'';position:absolute;top:8px;left:10%;right:10%;height:58%;background:#1a1008;border:2px solid #2a2010;border-radius:4px}
+
+/* HUD */
+#power-hud{position:absolute;bottom:19%;left:2.5%;z-index:20;color:#00ff41;font-size:.75rem;text-shadow:0 0 5px #00ff41}
+#pbar-wrap{width:96px;height:11px;background:#111;border:1px solid #333;margin-top:3px}
+#pbar{height:100%;background:#00ff41;transition:width .5s,background .5s}
+#usage-txt{font-size:.55rem;color:#007a20;margin-top:2px}
+#time-hud{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:20;text-align:center;color:#888;font-size:.75rem}
+#time-hud .time{font-size:1.4rem;color:#aaa}
+#cam-btn{position:absolute;bottom:2.5%;left:50%;transform:translateX(-50%);z-index:20;padding:7px 22px;background:#111;border:2px solid #555;color:#888;font-family:inherit;font-size:.85rem;cursor:pointer;letter-spacing:2px;transition:all .2s}
+#cam-btn:hover{border-color:#00ff41;color:#00ff41;box-shadow:0 0 8px #00ff41}
+
+/* Power out */
+#power-out{position:absolute;inset:0;background:#000;z-index:30;display:none;align-items:center;justify-content:center}
+#keevy-hall{position:absolute;bottom:20%;left:50%;transform:translateX(-50%);z-index:35;display:none;transition:left 5s ease}
+
+/* ─── CAMERA TABLET ─── */
+#tablet{position:absolute;inset:0;background:rgba(0,0,0,.92);z-index:50;display:none;flex-direction:column}
+.tab-hdr{padding:7px;text-align:center;font-size:.65rem;color:#00ff41;letter-spacing:3px;background:#030e03;border-bottom:1px solid #1a3a1a}
+.tab-body{display:flex;flex:1;overflow:hidden}
+#cam-feed{flex:1;position:relative;background:#050f05;overflow:hidden;display:flex;align-items:center;justify-content:center}
+#cam-feed::before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,255,65,.015) 2px,rgba(0,255,65,.015) 4px);pointer-events:none;z-index:10}
+.cam-lbl{position:absolute;top:9px;left:9px;color:#00ff41;font-size:.7rem;letter-spacing:2px;z-index:15;text-shadow:0 0 5px #00ff41}
+.cam-room{position:absolute;top:9px;right:9px;color:#00ff41;font-size:.7rem;letter-spacing:2px;z-index:15}
+#cam-scene{width:100%;height:100%;position:relative;display:flex;align-items:flex-end;justify-content:center;overflow:hidden}
+.noise{position:absolute;inset:0;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.04'/%3E%3C/svg%3E");opacity:.6;pointer-events:none;z-index:12}
+#cam-map{width:210px;background:#030e03;border-left:1px solid #1a3a1a;padding:9px;overflow-y:auto}
+.map-ttl{color:#00ff41;font-size:.6rem;letter-spacing:2px;margin-bottom:9px;text-align:center}
+.cbtn{display:block;width:100%;padding:6px 9px;margin-bottom:4px;background:#050f05;border:1px solid #1a3a1a;color:#00aa30;font-family:inherit;font-size:.6rem;cursor:pointer;text-align:left;letter-spacing:1px;transition:all .1s;position:relative}
+.cbtn:hover{background:#0a1f0a;color:#00ff41}
+.cbtn.sel{background:#0a2a0a;border-color:#00ff41;color:#00ff41;box-shadow:0 0 4px rgba(0,255,65,.3)}
+.cdot{position:absolute;right:7px;top:50%;transform:translateY(-50%);width:7px;height:7px;border-radius:50%;background:#ff4444;box-shadow:0 0 5px red;animation:pulse 1s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.2}}
+.close-tab{display:block;width:calc(100% - 16px);margin:8px;padding:7px;background:#050f05;border:1px solid #003300;color:#00aa30;font-family:inherit;font-size:.65rem;cursor:pointer;letter-spacing:2px;text-align:center;transition:all .2s}
+.close-tab:hover{background:#0a1f0a;border-color:#00ff41;color:#00ff41}
+
+/* ─── JUMPSCARES ─── */
+#js-overlay{position:fixed;inset:0;z-index:900;display:none;align-items:center;justify-content:center;background:#000}
+#js-overlay.flash{animation:jsflash .12s}
+@keyframes jsflash{0%{background:#fff}100%{background:#000}}
+#js-overlay.shake{animation:jsflash .12s,jshake .4s}
+@keyframes jshake{0%,100%{transform:translate(0)}20%{transform:translate(-8px,4px)}40%{transform:translate(8px,-4px)}60%{transform:translate(-6px,2px)}80%{transform:translate(6px,-2px)}}
+#js-face{width:min(80vw,80vh);height:min(80vw,80vh)}
+.js-msg{position:absolute;bottom:8%;left:50%;transform:translateX(-50%);color:#cc0000;font-size:clamp(1rem,3vw,2.5rem);letter-spacing:6px;text-shadow:0 0 20px red;animation:jstxt .5s ease-out}
+@keyframes jstxt{0%{opacity:0;transform:translateX(-50%) scale(2)}100%{opacity:1;transform:translateX(-50%) scale(1)}}
+
+/* ─── SCREENS ─── */
+#go-screen,#win-screen{position:fixed;inset:0;z-index:800;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#go-screen{background:radial-gradient(ellipse at center,#1a0000,#000)}
+#win-screen{background:radial-gradient(ellipse at center,#001a00,#000)}
+.go-title{font-size:clamp(2.5rem,8vw,5rem);color:#cc0000;text-shadow:0 0 30px #ff0000;animation:wobble .5s infinite}
+@keyframes wobble{0%,100%{transform:translateX(0)}30%{transform:translateX(-4px) rotate(-.5deg)}70%{transform:translateX(4px) rotate(.5deg)}}
+.win-title{font-size:clamp(2rem,7vw,4.5rem);color:#00cc00;text-shadow:0 0 30px #00ff00}
+.scr-sub{font-size:1.1rem;color:#777;margin:8px 0 24px}
+.sbtn{padding:13px 36px;background:transparent;border:2px solid #cc4444;color:#cc4444;font-family:inherit;font-size:.95rem;cursor:pointer;letter-spacing:3px;transition:all .2s;margin:8px}
+.sbtn:hover{background:#cc4444;color:#fff;box-shadow:0 0 16px #cc4444}
+.sbtn.grn{border-color:#00cc44;color:#00cc44}
+.sbtn.grn:hover{background:#00cc44;color:#000;box-shadow:0 0 16px #00cc44}
+
+/* Golden Keevy hallucination */
+#golden-hal{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.85);z-index:40;pointer-events:none}
+</style>
+</head>
+<body>
+
+<!-- TITLE -->
+<div id="title-screen">
+  <div class="title-logo">
+    <div class="title-stars">★ ★ ★ ★ ★</div>
+    <h1>FIVE NIGHTS</h1><h1>AT KEEVY'S</h1>
+    <h2>H O R R O R</h2>
+  </div>
+  <div class="char-lineup">
+    <div class="char-card"><div class="emoji">🤖</div><div class="lbl">KEEVY</div></div>
+    <div class="char-card"><div class="emoji">🤖</div><div class="lbl">CADO</div></div>
+    <div class="char-card"><div class="emoji">🤖</div><div class="lbl">JAYBIRD</div></div>
+    <div class="char-card"><div class="emoji">🤖</div><div class="lbl">LILY</div></div>
+    <div class="char-card"><div class="emoji" style="color:#ffd700">👾</div><div class="lbl" style="color:#aa8800">GOLDEN KEEVY</div></div>
+  </div>
+  <div style="margin-bottom:18px">
+    <div style="color:#444;font-size:.65rem;letter-spacing:3px;margin-bottom:9px">SELECT NIGHT</div>
+    <div class="night-row" id="night-row">
+      <button class="night-btn sel" data-n="1">N1</button>
+      <button class="night-btn" data-n="2">N2</button>
+      <button class="night-btn" data-n="3">N3</button>
+      <button class="night-btn" data-n="4">N4</button>
+      <button class="night-btn" data-n="5">N5</button>
+    </div>
+  </div>
+  <div class="click-start">[ CLICK TO START ]</div>
+  <div style="color:#222;font-size:.55rem;margin-top:12px;letter-spacing:2px">Z/X=DOORS &nbsp; ARROWS=LIGHTS &nbsp; SPACE=CAMERAS</div>
+</div>
+
+<!-- GAME -->
+<div id="game">
+  <div id="office">
+    <div class="wall-left"></div>
+    <div class="wall-right"></div>
+    <div class="wall-back"></div>
+    <div class="floor3d"></div>
+    <div class="ceil3d"></div>
+    <div class="vignette3d"></div>
+    <div class="fan" id="fan">⚙</div>
+    <div class="clf left" id="llight-fx"></div>
+    <div class="clf right" id="rlight-fx"></div>
+    <div class="door left" id="ldoor"></div>
+    <div class="door right" id="rdoor"></div>
+    <div class="peek-char left" id="lpeek"></div>
+    <div class="peek-char right" id="rpeek"></div>
+    <div class="dpanel left">
+      <button class="lbtn" id="llbtn" onclick="toggleLight('l')">LIGHT</button>
+      <button class="dbtn" id="ldbtn" onclick="toggleDoor('l')">DOOR</button>
+    </div>
+    <div class="dpanel right">
+      <button class="lbtn" id="rlbtn" onclick="toggleLight('r')">LIGHT</button>
+      <button class="dbtn" id="rdbtn" onclick="toggleDoor('r')">DOOR</button>
+    </div>
+    <div class="desk"></div>
+    <div id="power-hud">
+      <div>POWER</div><div id="ppct">100%</div>
+      <div id="pbar-wrap"><div id="pbar" style="width:100%"></div></div>
+      <div id="usage-txt">Usage: ■□□□□</div>
+    </div>
+    <div id="time-hud">
+      <div style="font-size:.65rem;letter-spacing:2px" id="night-lbl">NIGHT 1</div>
+      <div class="time" id="time-txt">12 AM</div>
+    </div>
+    <button id="cam-btn" onclick="toggleCams()">▲ CAMERAS ▲</button>
+    <div id="power-out" style="display:none;position:absolute;inset:0;background:#000;z-index:30;align-items:center;justify-content:center">
+      <div style="text-align:center;color:#2a2a2a;font-size:.8rem;letter-spacing:3px">
+        <div style="font-size:2.5rem;margin-bottom:10px">⚡</div>POWER OUT<br>
+        <span style="font-size:.6rem;color:#1a1a1a">keevy is coming...</span>
+      </div>
+    </div>
+    <div id="keevy-hall"></div>
+    <div id="golden-hal"><div id="golden-svg"></div></div>
+  </div>
+
+  <!-- TABLET -->
+  <div id="tablet">
+    <div class="tab-hdr">● REC &nbsp;&nbsp; KEEVY'S FAMILY PIZZERIA — SECURITY SYSTEM &nbsp;&nbsp; ●</div>
+    <div class="tab-body">
+      <div id="cam-feed">
+        <div class="noise"></div>
+        <div class="cam-lbl" id="cid-lbl">CAM 1A</div>
+        <div class="cam-room" id="croom-lbl">SHOW STAGE</div>
+        <div id="cam-scene"></div>
+      </div>
+      <div id="cam-map">
+        <div class="map-ttl">— CAMERAS —</div>
+        <button class="cbtn sel" data-c="1A" onclick="selCam('1A')">CAM 1A — Show Stage</button>
+        <button class="cbtn" data-c="1B" onclick="selCam('1B')">CAM 1B — Dining Hall</button>
+        <button class="cbtn" data-c="1C" onclick="selCam('1C')">CAM 1C — Supply Room</button>
+        <button class="cbtn" data-c="2A" onclick="selCam('2A')">CAM 2A — West Hall</button>
+        <button class="cbtn" data-c="2B" onclick="selCam('2B')">CAM 2B — West Corner</button>
+        <button class="cbtn" data-c="3"  onclick="selCam('3')">CAM 3 — East Hall</button>
+        <button class="cbtn" data-c="4A" onclick="selCam('4A')">CAM 4A — East Corner</button>
+        <button class="cbtn" data-c="5"  onclick="selCam('5')">CAM 5 — Pirate Cove</button>
+        <button class="cbtn" data-c="6"  onclick="selCam('6')">CAM 6 — Kitchen ♪</button>
+        <br>
+        <button class="close-tab" onclick="toggleCams()">▼ LOWER TABLET ▼</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- JUMPSCARE -->
+  <div id="js-overlay">
+    <svg id="js-face" viewBox="0 0 200 200"></svg>
+    <div class="js-msg" id="js-msg">IT'S ME</div>
+  </div>
+
+  <!-- GAME OVER -->
+  <div id="go-screen">
+    <div class="go-title">GAME OVER</div>
+    <div class="scr-sub" id="go-sub">You didn't survive...</div>
+    <div style="font-size:6rem;margin:10px 0" id="go-emoji">🤖</div>
+    <button class="sbtn" onclick="restartNight()">TRY AGAIN</button>
+    <button class="sbtn" onclick="toTitle()">MAIN MENU</button>
+  </div>
+
+  <!-- WIN -->
+  <div id="win-screen">
+    <div class="win-title">6 AM!</div>
+    <div class="scr-sub">You survived Night <span id="win-n">1</span>!</div>
+    <div style="font-size:2.5rem;margin-bottom:18px">⭐⭐⭐⭐⭐</div>
+    <button class="sbtn grn" onclick="nextNight()">NEXT NIGHT ▶</button>
+    <button class="sbtn grn" onclick="toTitle()">MAIN MENU</button>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════
+//  FIVE NIGHTS AT KEEVY'S
+// ═══════════════════════════════════════
+
+const CAM_NAMES={'1A':'Show Stage','1B':'Dining Hall','1C':'Supply Room','2A':'West Hall','2B':'West Corner','3':'East Hall','4A':'East Corner','5':'Pirate Cove','6':'Kitchen'};
+const PATHS={keevy:['1A','1B','2A','2B','L'],cado:['1A','1B','1C','2A','2B','L'],jaybird:['1A','1B','3','4A','R'],lily:['5','3','4A','R']};
+const AI_LEVELS={keevy:[0,3,6,9,13],cado:[3,5,8,11,15],jaybird:[0,2,5,8,12],lily:[1,3,6,9,14]};
+const CHARS={keevy:{name:'Keevy',emoji:'🤖',color:'#ff3333',msg:"IT'S ME"},cado:{name:'Cado',emoji:'🤖',color:'#bb44ff',msg:'JOIN US'},jaybird:{name:'Jaybird',emoji:'🤖',color:'#ff8800',msg:'CHIRP CHIRP'},lily:{name:'Lily',emoji:'🤖',color:'#2288ff',msg:'ARRR'},golden:{name:'Golden Keevy',emoji:'👾',color:'#FFD700',msg:"I'M STILL HERE"}};
+
+let S={},gLoop=null,tick=0,selectedNight=1,audioCtx=null;
+
+function initState(night){
+  S={night,hour:12,power:100,running:false,lDoor:false,rDoor:false,lLight:false,rLight:false,camUp:false,activeCam:'1A',powerOut:false,keevyPhase:0,keevyTimer:0,goldenTimer:0,goldenVisible:false,goldenGrace:0,
+    chars:{keevy:{room:'1A',idx:0,ai:AI_LEVELS.keevy[night-1],timer:0},cado:{room:'1A',idx:0,ai:AI_LEVELS.cado[night-1],timer:0},jaybird:{room:'1A',idx:0,ai:AI_LEVELS.jaybird[night-1],timer:0},lily:{room:'5',idx:0,ai:AI_LEVELS.lily[night-1],timer:0,peeks:0,peekTimer:0}}};
+}
+
+// ── Audio ──
+function getAC(){if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();return audioCtx;}
+function beep(freq,dur,type='sine',vol=.3){try{const ac=getAC(),o=ac.createOscillator(),g=ac.createGain();o.connect(g);g.connect(ac.destination);o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(vol,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+dur);o.start();o.stop(ac.currentTime+dur);}catch(e){}}
+function doorSound(c){if(c){beep(140,.15,'square',.45);setTimeout(()=>beep(110,.2,'square',.45),110);}else{beep(220,.15,'square',.3);setTimeout(()=>beep(280,.2,'square',.3),110);}}
+function scream(){try{const ac=getAC(),buf=ac.createBuffer(1,ac.sampleRate*2.5,ac.sampleRate),d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,.4);const src=ac.createBufferSource(),g=ac.createGain();src.buffer=buf;src.connect(g);g.connect(ac.destination);g.gain.value=2;src.start();const o=ac.createOscillator(),g2=ac.createGain();o.type='sawtooth';o.connect(g2);g2.connect(ac.destination);o.frequency.setValueAtTime(600,ac.currentTime);o.frequency.exponentialRampToValueAtTime(4000,ac.currentTime+1.5);g2.gain.setValueAtTime(.9,ac.currentTime);g2.gain.exponentialRampToValueAtTime(.001,ac.currentTime+2.5);o.start();o.stop(ac.currentTime+2.5);}catch(e){}}
+function jingle6AM(){[523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.35,'sine',.5),i*220));}
+function powerDownSound(){beep(440,.3,'sine',.4);setTimeout(()=>beep(330,.3,'sine',.4),220);setTimeout(()=>beep(220,.5,'sine',.4),440);}
+
+// ── Robot SVG Jumpscare Faces (viewBox 0 0 200 200) ──
+function jsface(id){
+  switch(id){
+    case 'keevy': return `
+      <rect width="200" height="200" fill="#080808"/>
+      <circle cx="100" cy="102" r="80" fill="#181818" stroke="#303030" stroke-width="2"/>
+      <path d="M25 102 Q100 62 175 102" stroke="#222" stroke-width="2" fill="none"/>
+      <path d="M30 126 Q100 148 170 126" stroke="#222" stroke-width="1.5" fill="none"/>
+      <circle cx="28" cy="36" r="26" fill="#141414" stroke="#303030" stroke-width="2"/>
+      <circle cx="172" cy="36" r="26" fill="#141414" stroke="#303030" stroke-width="2"/>
+      <circle cx="28" cy="36" r="12" fill="#0d0d0d"/>
+      <line x1="22" y1="32" x2="34" y2="32" stroke="#1e1e1e" stroke-width="1.5"/>
+      <line x1="22" y1="36" x2="34" y2="36" stroke="#1e1e1e" stroke-width="1.5"/>
+      <line x1="22" y1="40" x2="34" y2="40" stroke="#1e1e1e" stroke-width="1.5"/>
+      <circle cx="172" cy="36" r="12" fill="#0d0d0d"/>
+      <line x1="166" y1="32" x2="178" y2="32" stroke="#1e1e1e" stroke-width="1.5"/>
+      <line x1="166" y1="36" x2="178" y2="36" stroke="#1e1e1e" stroke-width="1.5"/>
+      <line x1="166" y1="40" x2="178" y2="40" stroke="#1e1e1e" stroke-width="1.5"/>
+      <circle cx="18" cy="22" r="4" fill="#181818" stroke="#2a2a2a" stroke-width="1.5"/>
+      <circle cx="38" cy="22" r="4" fill="#181818" stroke="#2a2a2a" stroke-width="1.5"/>
+      <circle cx="162" cy="22" r="4" fill="#181818" stroke="#2a2a2a" stroke-width="1.5"/>
+      <circle cx="182" cy="22" r="4" fill="#181818" stroke="#2a2a2a" stroke-width="1.5"/>
+      <rect x="54" y="5" width="92" height="44" fill="#080808" rx="2"/>
+      <rect x="38" y="47" width="124" height="10" fill="#080808" rx="2"/>
+      <rect x="64" y="5" width="72" height="9" fill="#8B0000" rx="2"/>
+      <circle cx="60" cy="10" r="3.5" fill="#141414" stroke="#252525" stroke-width="1"/>
+      <circle cx="140" cy="10" r="3.5" fill="#141414" stroke="#252525" stroke-width="1"/>
+      <rect x="30" y="74" width="52" height="30" fill="#0d0000" rx="4" stroke="#2a2a2a" stroke-width="2"/>
+      <rect x="118" y="74" width="52" height="30" fill="#0d0000" rx="4" stroke="#2a2a2a" stroke-width="2"/>
+      <rect x="33" y="77" width="46" height="24" fill="#aa0000" rx="3" opacity=".92"/>
+      <rect x="121" y="77" width="46" height="24" fill="#aa0000" rx="3" opacity=".92"/>
+      <rect x="35" y="79" width="16" height="20" fill="#ff4444" opacity=".5" rx="2"/>
+      <rect x="123" y="79" width="16" height="20" fill="#ff4444" opacity=".5" rx="2"/>
+      <rect x="30" y="74" width="52" height="30" fill="none" rx="4" stroke="#cc0000" stroke-width="1.5" opacity=".5"/>
+      <rect x="118" y="74" width="52" height="30" fill="none" rx="4" stroke="#cc0000" stroke-width="1.5" opacity=".5"/>
+      <rect x="58" y="113" width="84" height="42" fill="#111" rx="5" stroke="#2a2a2a" stroke-width="2"/>
+      <line x1="61" y1="134" x2="139" y2="134" stroke="#333" stroke-width="3"/>
+      <rect x="80" y="116" width="40" height="14" fill="#0d0d0d" rx="2" stroke="#1e1e1e" stroke-width="1"/>
+      <circle cx="100" cy="123" r="5" fill="#141414" stroke="#252525" stroke-width="1.5"/>
+      <circle cx="28" cy="76" r="4.5" fill="#141414" stroke="#2a2a2a" stroke-width="1.5"/>
+      <circle cx="172" cy="76" r="4.5" fill="#141414" stroke="#2a2a2a" stroke-width="1.5"/>
+      <circle cx="28" cy="122" r="4.5" fill="#141414" stroke="#2a2a2a" stroke-width="1.5"/>
+      <circle cx="172" cy="122" r="4.5" fill="#141414" stroke="#2a2a2a" stroke-width="1.5"/>
+      <rect x="64" y="134" width="10" height="18" fill="#888" rx="1.5"/>
+      <rect x="78" y="134" width="10" height="22" fill="#888" rx="1.5"/>
+      <rect x="92" y="134" width="10" height="25" fill="#999" rx="1.5"/>
+      <rect x="106" y="134" width="10" height="25" fill="#999" rx="1.5"/>
+      <rect x="120" y="134" width="10" height="22" fill="#888" rx="1.5"/>
+      <rect x="134" y="134" width="10" height="18" fill="#888" rx="1.5"/>
+      <polygon points="82,162 100,173 118,162 100,151" fill="#8B0000"/>
+      <circle cx="100" cy="162" r="5" fill="#141414" stroke="#2a2a2a" stroke-width="1"/>
+      <!-- Left arm reaching toward viewer -->
+      <rect x="-15" y="160" width="60" height="20" fill="#151515" stroke="#252525" stroke-width="1.5" rx="3" transform="rotate(-20,15,170)"/>
+      <rect x="-12" y="178" width="55" height="18" fill="#1c1c1c" stroke="#222" stroke-width="1" rx="2" transform="rotate(-25,16,187)"/>
+      <rect x="-5" y="193" width="8" height="14" fill="#141414" rx="1" stroke="#252525" stroke-width=".5"/>
+      <rect x="4" y="191" width="8" height="16" fill="#141414" rx="1" stroke="#252525" stroke-width=".5"/>
+      <rect x="13" y="193" width="8" height="14" fill="#141414" rx="1" stroke="#252525" stroke-width=".5"/>
+      <!-- Right arm reaching toward viewer -->
+      <rect x="155" y="160" width="60" height="20" fill="#151515" stroke="#252525" stroke-width="1.5" rx="3" transform="rotate(20,185,170)"/>
+      <rect x="157" y="178" width="55" height="18" fill="#1c1c1c" stroke="#222" stroke-width="1" rx="2" transform="rotate(25,184,187)"/>
+      <rect x="179" y="193" width="8" height="14" fill="#141414" rx="1" stroke="#252525" stroke-width=".5"/>
+      <rect x="188" y="191" width="8" height="16" fill="#141414" rx="1" stroke="#252525" stroke-width=".5"/>
+      <rect x="197" y="193" width="8" height="14" fill="#141414" rx="1" stroke="#252525" stroke-width=".5"/>`;
+    case 'cado': return `
+      <rect width="200" height="200" fill="#080810"/>
+      <rect x="16" y="1" width="42" height="130" fill="#141422" rx="4" stroke="#2a2a44" stroke-width="2"/>
+      <rect x="21" y="5" width="32" height="120" fill="#0e0e1e" rx="3"/>
+      <line x1="37" y1="8" x2="37" y2="122" stroke="#5522aa" stroke-width="2" opacity=".8"/>
+      <line x1="27" y1="20" x2="47" y2="20" stroke="#5522aa" stroke-width="1.5" opacity=".55"/>
+      <line x1="27" y1="40" x2="47" y2="40" stroke="#5522aa" stroke-width="1.5" opacity=".55"/>
+      <line x1="27" y1="60" x2="47" y2="60" stroke="#5522aa" stroke-width="1.5" opacity=".55"/>
+      <line x1="27" y1="80" x2="47" y2="80" stroke="#5522aa" stroke-width="1.5" opacity=".55"/>
+      <line x1="27" y1="100" x2="47" y2="100" stroke="#5522aa" stroke-width="1.5" opacity=".55"/>
+      <line x1="27" y1="120" x2="47" y2="120" stroke="#5522aa" stroke-width="1.5" opacity=".55"/>
+      <rect x="35" y="6" width="6" height="118" fill="#7733bb" opacity=".28" rx="2"/>
+      <rect x="142" y="1" width="42" height="130" fill="#141422" rx="4" stroke="#2a2a44" stroke-width="2"/>
+      <rect x="147" y="5" width="32" height="120" fill="#0e0e1e" rx="3"/>
+      <line x1="163" y1="8" x2="163" y2="122" stroke="#5522aa" stroke-width="2" opacity=".8"/>
+      <line x1="153" y1="20" x2="173" y2="20" stroke="#5522aa" stroke-width="1.5" opacity=".55"/>
+      <line x1="153" y1="40" x2="173" y2="40" stroke="#5522aa" stroke-width="1.5" opacity=".55"/>
+      <line x1="153" y1="60" x2="173" y2="60" stroke="#5522aa" stroke-width="1.5" opacity=".55"/>
+      <line x1="153" y1="80" x2="173" y2="80" stroke="#5522aa" stroke-width="1.5" opacity=".55"/>
+      <line x1="153" y1="100" x2="173" y2="100" stroke="#5522aa" stroke-width="1.5" opacity=".55"/>
+      <line x1="153" y1="120" x2="173" y2="120" stroke="#5522aa" stroke-width="1.5" opacity=".55"/>
+      <rect x="159" y="6" width="6" height="118" fill="#7733bb" opacity=".28" rx="2"/>
+      <circle cx="100" cy="118" r="70" fill="#18182a" stroke="#2a2a42" stroke-width="2"/>
+      <path d="M34 118 Q100 80 166 118" stroke="#222238" stroke-width="2" fill="none"/>
+      <circle cx="70" cy="112" r="24" fill="#0d0015" stroke="#282840" stroke-width="2"/>
+      <circle cx="130" cy="112" r="24" fill="#0d0015" stroke="#282840" stroke-width="2"/>
+      <circle cx="70" cy="112" r="20" fill="#8822dd" opacity=".92"/>
+      <circle cx="130" cy="112" r="20" fill="#8822dd" opacity=".92"/>
+      <circle cx="70" cy="112" r="11" fill="#cc55ff" opacity=".84"/>
+      <circle cx="130" cy="112" r="11" fill="#cc55ff" opacity=".84"/>
+      <circle cx="65" cy="106" r="5" fill="rgba(255,255,255,.5)"/>
+      <circle cx="125" cy="106" r="5" fill="rgba(255,255,255,.5)"/>
+      <circle cx="70" cy="112" r="24" fill="none" stroke="#9922ee" stroke-width="2" opacity=".45"/>
+      <circle cx="130" cy="112" r="24" fill="none" stroke="#9922ee" stroke-width="2" opacity=".45"/>
+      <rect x="64" y="143" width="72" height="36" fill="#101020" rx="4" stroke="#262640" stroke-width="1.5"/>
+      <line x1="67" y1="161" x2="133" y2="161" stroke="#2a2a44" stroke-width="2.5"/>
+      <circle cx="100" cy="150" r="6" fill="#5500aa" opacity=".8" stroke="#7733bb" stroke-width="1"/>
+      <line x1="24" y1="155" x2="65" y2="160" stroke="#363650" stroke-width="2.5" stroke-linecap="round"/>
+      <line x1="24" y1="165" x2="65" y2="165" stroke="#363650" stroke-width="2.5" stroke-linecap="round"/>
+      <line x1="176" y1="155" x2="135" y2="160" stroke="#363650" stroke-width="2.5" stroke-linecap="round"/>
+      <line x1="176" y1="165" x2="135" y2="165" stroke="#363650" stroke-width="2.5" stroke-linecap="round"/>
+      <rect x="70" y="161" width="9" height="16" fill="#888" rx="1.5"/>
+      <rect x="83" y="161" width="9" height="20" fill="#888" rx="1.5"/>
+      <rect x="96" y="161" width="8" height="22" fill="#999" rx="1.5"/>
+      <rect x="109" y="161" width="9" height="20" fill="#888" rx="1.5"/>
+      <rect x="122" y="161" width="9" height="16" fill="#888" rx="1.5"/>
+      <!-- Left arm reaching toward viewer -->
+      <rect x="-15" y="158" width="62" height="20" fill="#0e0e20" stroke="#1c1c38" stroke-width="1.5" rx="3" transform="rotate(-18,16,168)"/>
+      <rect x="-10" y="176" width="56" height="18" fill="#141428" stroke="#1c1c38" stroke-width="1" rx="2" transform="rotate(-22,18,185)"/>
+      <rect x="-4" y="192" width="8" height="14" fill="#0e0e1e" rx="1" stroke="#28284a" stroke-width=".5"/>
+      <rect x="5" y="190" width="8" height="16" fill="#0e0e1e" rx="1" stroke="#28284a" stroke-width=".5"/>
+      <rect x="14" y="192" width="8" height="14" fill="#0e0e1e" rx="1" stroke="#28284a" stroke-width=".5"/>
+      <!-- Right arm reaching toward viewer -->
+      <rect x="153" y="158" width="62" height="20" fill="#0e0e20" stroke="#1c1c38" stroke-width="1.5" rx="3" transform="rotate(18,184,168)"/>
+      <rect x="154" y="176" width="56" height="18" fill="#141428" stroke="#1c1c38" stroke-width="1" rx="2" transform="rotate(22,182,185)"/>
+      <rect x="178" y="192" width="8" height="14" fill="#0e0e1e" rx="1" stroke="#28284a" stroke-width=".5"/>
+      <rect x="187" y="190" width="8" height="16" fill="#0e0e1e" rx="1" stroke="#28284a" stroke-width=".5"/>
+      <rect x="196" y="192" width="8" height="14" fill="#0e0e1e" rx="1" stroke="#28284a" stroke-width=".5"/>`;
+    case 'jaybird': return `
+      <rect width="200" height="200" fill="#0a0700"/>
+      <polygon points="100,3 94,36 100,28 106,36" fill="#181408" stroke="#aa6600" stroke-width="1.5"/>
+      <polygon points="80,8 75,32 81,28 83,38" fill="#181408" stroke="#884400" stroke-width="1.2"/>
+      <polygon points="120,8 125,32 119,28 117,38" fill="#181408" stroke="#884400" stroke-width="1.2"/>
+      <polygon points="62,16 60,34 65,32 65,42" fill="#181408" stroke="#663300" stroke-width="1"/>
+      <polygon points="138,16 140,34 135,32 135,42" fill="#181408" stroke="#663300" stroke-width="1"/>
+      <line x1="100" y1="5" x2="100" y2="27" stroke="#ff8800" stroke-width="1.5" opacity=".7"/>
+      <line x1="80" y1="10" x2="81" y2="27" stroke="#ff6600" stroke-width="1.2" opacity=".6"/>
+      <line x1="120" y1="10" x2="119" y2="27" stroke="#ff6600" stroke-width="1.2" opacity=".6"/>
+      <ellipse cx="18" cy="108" rx="22" ry="52" fill="#181408" stroke="#2a2010" stroke-width="1.5" transform="rotate(-15,18,108)"/>
+      <line x1="8" y1="90" x2="28" y2="102" stroke="#2a2010" stroke-width="1.5" transform="rotate(-15,18,108)"/>
+      <line x1="8" y1="110" x2="28" y2="116" stroke="#2a2010" stroke-width="1.5" transform="rotate(-15,18,108)"/>
+      <ellipse cx="182" cy="108" rx="22" ry="52" fill="#181408" stroke="#2a2010" stroke-width="1.5" transform="rotate(15,182,108)"/>
+      <line x1="172" y1="90" x2="192" y2="102" stroke="#2a2010" stroke-width="1.5" transform="rotate(15,182,108)"/>
+      <line x1="172" y1="110" x2="192" y2="116" stroke="#2a2010" stroke-width="1.5" transform="rotate(15,182,108)"/>
+      <circle cx="100" cy="108" r="72" fill="#202010" stroke="#2e2e18" stroke-width="2"/>
+      <path d="M32 108 Q100 70 168 108" stroke="#282810" stroke-width="2" fill="none"/>
+      <circle cx="68" cy="100" r="22" fill="#0a0500" stroke="#282010" stroke-width="2"/>
+      <circle cx="132" cy="100" r="22" fill="#0a0500" stroke="#282010" stroke-width="2"/>
+      <circle cx="68" cy="100" r="18" fill="#bb6600" opacity=".9"/>
+      <circle cx="132" cy="100" r="18" fill="#bb6600" opacity=".9"/>
+      <circle cx="68" cy="100" r="10" fill="#ffaa00" opacity=".85"/>
+      <circle cx="132" cy="100" r="10" fill="#ffaa00" opacity=".85"/>
+      <circle cx="62" cy="94" r="5" fill="rgba(255,255,255,.5)"/>
+      <circle cx="126" cy="94" r="5" fill="rgba(255,255,255,.5)"/>
+      <circle cx="68" cy="100" r="22" fill="none" stroke="#cc6600" stroke-width="1.5" opacity=".5"/>
+      <circle cx="132" cy="100" r="22" fill="none" stroke="#cc6600" stroke-width="1.5" opacity=".5"/>
+      <polygon points="68,130 100,172 132,130" fill="#161008" stroke="#282010" stroke-width="1.5"/>
+      <polygon points="68,130 100,148 132,130" fill="#242010" stroke="#302818" stroke-width="1"/>
+      <line x1="68" y1="144" x2="132" y2="144" stroke="#282810" stroke-width="2.5"/>
+      <rect x="73" y="144" width="9" height="20" fill="#888" rx="1.5"/>
+      <rect x="86" y="144" width="9" height="24" fill="#888" rx="1.5"/>
+      <rect x="99" y="144" width="8" height="26" fill="#999" rx="1.5"/>
+      <rect x="112" y="144" width="9" height="24" fill="#888" rx="1.5"/>
+      <rect x="125" y="144" width="9" height="20" fill="#888" rx="1.5"/>
+      <circle cx="26" cy="120" r="5.5" fill="#181808" stroke="#2a2a18" stroke-width="1.5"/>
+      <circle cx="174" cy="120" r="5.5" fill="#181808" stroke="#2a2a18" stroke-width="1.5"/>
+      <!-- Left wing-arm reaching out -->
+      <ellipse cx="-8" cy="170" rx="35" ry="18" fill="#181408" stroke="#2a2010" stroke-width="1.5" transform="rotate(-30,-8,170)"/>
+      <rect x="-5" y="185" width="8" height="14" fill="#1a1408" rx="1" stroke="#ff8800" stroke-width=".5"/>
+      <rect x="4" y="183" width="8" height="16" fill="#1a1408" rx="1" stroke="#ff8800" stroke-width=".5"/>
+      <rect x="13" y="185" width="8" height="14" fill="#1a1408" rx="1" stroke="#ff8800" stroke-width=".5"/>
+      <!-- Right wing-arm reaching out -->
+      <ellipse cx="208" cy="170" rx="35" ry="18" fill="#181408" stroke="#2a2010" stroke-width="1.5" transform="rotate(30,208,170)"/>
+      <rect x="179" y="185" width="8" height="14" fill="#1a1408" rx="1" stroke="#ff8800" stroke-width=".5"/>
+      <rect x="188" y="183" width="8" height="16" fill="#1a1408" rx="1" stroke="#ff8800" stroke-width=".5"/>
+      <rect x="197" y="185" width="8" height="14" fill="#1a1408" rx="1" stroke="#ff8800" stroke-width=".5"/>`;
+    case 'lily': return `
+      <rect width="200" height="200" fill="#050810"/>
+      <ellipse cx="100" cy="192" rx="60" ry="28" fill="#101820" stroke="#182434" stroke-width="1.5"/>
+      <polygon points="40,80 28,6 58,54" fill="#101820" stroke="#1e3040" stroke-width="2"/>
+      <polygon points="160,80 172,6 142,54" fill="#101820" stroke="#1e3040" stroke-width="2"/>
+      <line x1="38" y1="72" x2="32" y2="14" stroke="#0055cc" stroke-width="1.5" opacity=".7"/>
+      <line x1="160" y1="72" x2="166" y2="14" stroke="#0055cc" stroke-width="1.5" opacity=".7"/>
+      <path d="M14 80 L100 22 L186 80 Z" fill="#070a18" stroke="#101838" stroke-width="2"/>
+      <rect x="10" y="78" width="180" height="14" fill="#0d1028" rx="3" stroke="#18203a" stroke-width="1.5"/>
+      <circle cx="100" cy="56" r="12" fill="#bbb"/>
+      <circle cx="95" cy="53" r="4" fill="#111"/><circle cx="105" cy="53" r="4" fill="#111"/>
+      <rect x="92" y="59" width="16" height="5" fill="#111" rx="2"/>
+      <circle cx="100" cy="120" r="74" fill="#14202e" stroke="#1e303e" stroke-width="2"/>
+      <path d="M30 120 Q100 82 170 120" stroke="#1a2c3a" stroke-width="2" fill="none"/>
+      <rect x="108" y="90" width="56" height="44" fill="#060810" rx="4" stroke="#10182a" stroke-width="2"/>
+      <circle cx="116" cy="97" r="4" fill="#141a28" stroke="#1c2840" stroke-width="1"/>
+      <circle cx="156" cy="97" r="4" fill="#141a28" stroke="#1c2840" stroke-width="1"/>
+      <circle cx="116" cy="127" r="4" fill="#141a28" stroke="#1c2840" stroke-width="1"/>
+      <circle cx="156" cy="127" r="4" fill="#141a28" stroke="#1c2840" stroke-width="1"/>
+      <line x1="98" y1="90" x2="164" y2="90" stroke="#101828" stroke-width="2"/>
+      <circle cx="60" cy="110" r="26" fill="#000d1a" stroke="#182030" stroke-width="2"/>
+      <circle cx="60" cy="110" r="22" fill="#0044cc" opacity=".9"/>
+      <circle cx="60" cy="110" r="13" fill="#2288ff" opacity=".88"/>
+      <circle cx="52" cy="102" r="6" fill="rgba(255,255,255,.55)"/>
+      <circle cx="60" cy="110" r="26" fill="none" stroke="#0066ff" stroke-width="2" opacity=".45"/>
+      <polygon points="45,142 100,168 155,142 140,130 60,130" fill="#0e1828" stroke="#182434" stroke-width="1.5"/>
+      <line x1="52" y1="152" x2="148" y2="152" stroke="#1c2e3c" stroke-width="2.5"/>
+      <path d="M54 152 L62 164 L70 152 L78 164 L86 152 L94 164 L102 152 L110 164 L118 152 L126 164 L134 152 L142 164 L148 152" stroke="#bbb" stroke-width="2.5" fill="none"/>
+      <!-- Left arm (hook) already emerging -->
+      <line x1="26" y1="158" x2="8" y2="188" stroke="#3a5060" stroke-width="10" stroke-linecap="round"/>
+      <path d="M8 188 Q-4 192 -2 178" stroke="#aaa" stroke-width="8" fill="none" stroke-linecap="round"/>
+      <line x1="22" y1="166" x2="14" y2="177" stroke="#0055cc" stroke-width="2" opacity=".7"/>
+      <!-- Right arm reaching -->
+      <line x1="174" y1="158" x2="192" y2="188" stroke="#2a4050" stroke-width="10" stroke-linecap="round"/>
+      <line x1="192" y1="188" x2="200" y2="198" stroke="#3a5060" stroke-width="8" stroke-linecap="round"/>
+      <rect x="193" y="186" width="8" height="12" fill="#0e1828" rx="1"/>
+      <rect x="193" y="192" width="8" height="12" fill="#0e1828" rx="1"/>
+      <rect x="193" y="198" width="8" height="12" fill="#0e1828" rx="1"/>
+      <!-- Leg bottoms -->
+      <rect x="72" y="184" width="22" height="18" fill="#0a1420" stroke="#1e3040" stroke-width="1.5" rx="2"/>
+      <rect x="68" y="196" width="30" height="6" fill="#162030" rx="1"/>
+      <rect x="106" y="184" width="22" height="18" fill="#0a1420" stroke="#1e3040" stroke-width="1.5" rx="2"/>
+      <rect x="102" y="196" width="30" height="6" fill="#162030" rx="1"/>`;
+    case 'golden': return `
+      <rect width="200" height="200" fill="#080700"/>
+      <circle cx="100" cy="105" r="82" fill="#201e04" stroke="#3a3600" stroke-width="2" opacity=".9"/>
+      <path d="M36 86 L56 110 L48 130" stroke="#6a5a00" stroke-width="2" fill="none" opacity=".55"/>
+      <path d="M152 78 L134 102" stroke="#6a5a00" stroke-width="1.5" fill="none" opacity=".4"/>
+      <circle cx="28" cy="36" r="25" fill="#1e1c00" stroke="#383400" stroke-width="2" opacity=".8"/>
+      <circle cx="172" cy="36" r="25" fill="#1e1c00" stroke="#383400" stroke-width="2" opacity=".8"/>
+      <circle cx="28" cy="36" r="11" fill="#141200" opacity=".8"/>
+      <path d="M18 24 L28 38 L24 50" stroke="#6a5a00" stroke-width="2" fill="none" opacity=".6"/>
+      <circle cx="172" cy="36" r="11" fill="#141200" opacity=".8"/>
+      <rect x="55" y="5" width="90" height="42" fill="#0a0900" rx="2"/>
+      <rect x="38" y="45" width="124" height="10" fill="#0a0900" rx="2"/>
+      <rect x="66" y="5" width="68" height="9" fill="#4a4000" rx="2"/>
+      <path d="M100 5 Q108 16 100 26 Q92 16 100 5" fill="#080700" opacity=".9"/>
+      <path d="M120 45 Q130 58 124 70 Q118 82 128 90" stroke="#FFD700" stroke-width="2" fill="none" opacity=".5"/>
+      <rect x="30" y="76" width="50" height="28" fill="#0a0800" rx="4" stroke="#222200" stroke-width="1.5"/>
+      <rect x="33" y="79" width="44" height="22" fill="#282200" rx="3" opacity=".4"/>
+      <line x1="32" y1="78" x2="78" y2="102" stroke="#3a3400" stroke-width="2" opacity=".6"/>
+      <rect x="120" y="76" width="50" height="28" fill="#0a0800" rx="4" stroke="#3a3400" stroke-width="1.5"/>
+      <rect x="123" y="79" width="44" height="22" fill="#cc9900" rx="3" opacity=".92"/>
+      <rect x="125" y="81" width="16" height="18" fill="#ffcc00" opacity=".6" rx="2"/>
+      <rect x="120" y="76" width="50" height="28" fill="none" rx="4" stroke="#FFD700" stroke-width="1.5" opacity=".45"/>
+      <rect x="60" y="115" width="80" height="40" fill="#141200" rx="5" stroke="#2a2600" stroke-width="1.5"/>
+      <line x1="63" y1="136" x2="137" y2="136" stroke="#302c00" stroke-width="2.5"/>
+      <path d="M68 120 Q74 116 80 120 Q86 116 92 120" stroke="#999" stroke-width="1.5" fill="none" opacity=".4"/>
+      <rect x="66" y="136" width="9" height="16" fill="#777" rx="1.5" opacity=".7"/>
+      <rect x="80" y="136" width="9" height="20" fill="#777" rx="1.5"/>
+      <rect x="94" y="136" width="9" height="23" fill="#888" rx="1.5"/>
+      <rect x="108" y="136" width="9" height="20" fill="#777" rx="1.5"/>
+      <rect x="122" y="136" width="9" height="14" fill="#777" rx="1.5" opacity=".6"/>
+      <circle cx="27" cy="78" r="4" fill="#1c1a00" stroke="#2a2800" stroke-width="1.5"/>
+      <circle cx="173" cy="78" r="4" fill="#1c1a00" stroke="#2a2800" stroke-width="1.5"/>
+      <circle cx="27" cy="122" r="4" fill="#1c1a00" stroke="#2a2800" stroke-width="1.5"/>
+      <circle cx="173" cy="122" r="4" fill="#1c1a00" stroke="#2a2800" stroke-width="1.5"/>
+      <circle cx="100" cy="100" r="95" fill="none" stroke="#FFD700" stroke-width="1.5" stroke-dasharray="8 6" opacity=".3"/>
+      <!-- Left arm (worn golden, reaching) -->
+      <rect x="-15" y="158" width="62" height="20" fill="#1e1c00" stroke="#3e3a00" stroke-width="1.5" rx="3" transform="rotate(-18,16,168)" opacity=".85"/>
+      <rect x="-10" y="176" width="56" height="18" fill="#2a2600" stroke="#3a3600" stroke-width="1" rx="2" transform="rotate(-22,18,185)" opacity=".85"/>
+      <rect x="-4" y="192" width="8" height="14" fill="#1c1a00" rx="1" stroke="#3a3600" stroke-width=".5"/>
+      <rect x="5" y="190" width="8" height="16" fill="#1c1a00" rx="1" stroke="#3a3600" stroke-width=".5"/>
+      <rect x="14" y="192" width="8" height="14" fill="#1c1a00" rx="1" stroke="#3a3600" stroke-width=".5"/>
+      <!-- Right arm (worn golden, reaching) -->
+      <rect x="153" y="158" width="62" height="20" fill="#1e1c00" stroke="#3e3a00" stroke-width="1.5" rx="3" transform="rotate(18,184,168)" opacity=".85"/>
+      <rect x="154" y="176" width="56" height="18" fill="#2a2600" stroke="#3a3600" stroke-width="1" rx="2" transform="rotate(22,182,185)" opacity=".85"/>
+      <rect x="178" y="192" width="8" height="14" fill="#1c1a00" rx="1" stroke="#3a3600" stroke-width=".5"/>
+      <rect x="187" y="190" width="8" height="16" fill="#1c1a00" rx="1" stroke="#3a3600" stroke-width=".5"/>
+      <rect x="196" y="192" width="8" height="14" fill="#1c1a00" rx="1" stroke="#3a3600" stroke-width=".5"/>`;
+    default: return `<rect width="200" height="200" fill="#111"/><text x="100" y="115" text-anchor="middle" font-size="80" fill="#fff">?</text>`;
+  }
+}
+
+// ── Robot SVG camera sprites (viewBox 0 0 100 100) ──
+function charSprite(id,size=110){
+  const s=size,h=Math.round(s*.95);
+  switch(id){
+    case 'keevy': return `<svg width="${s}" height="${h}" viewBox="0 0 100 100" style="filter:drop-shadow(0 0 7px rgba(255,40,40,.5))">
+      <ellipse cx="50" cy="76" rx="20" ry="26" fill="#1e1e1e" stroke="#363636" stroke-width="1.5"/>
+      <line x1="50" y1="51" x2="50" y2="101" stroke="#2a2a2a" stroke-width="1"/>
+      <line x1="31" y1="66" x2="69" y2="66" stroke="#2a2a2a" stroke-width="1"/>
+      <rect x="44" y="69" width="12" height="6" fill="#8b0000" rx="1.5" stroke="#cc0000" stroke-width=".5"/>
+      <circle cx="39" cy="68" r="2.5" fill="#1a1a1a" stroke="#3a3a3a" stroke-width="1"/>
+      <circle cx="61" cy="68" r="2.5" fill="#1a1a1a" stroke="#3a3a3a" stroke-width="1"/>
+      <circle cx="50" cy="43" r="25" fill="#222222" stroke="#363636" stroke-width="1.5"/>
+      <path d="M26 43 Q50 29 74 43" stroke="#2e2e2e" stroke-width="1" fill="none"/>
+      <circle cx="26" cy="22" r="11" fill="#1a1a1a" stroke="#363636" stroke-width="1.5"/>
+      <circle cx="74" cy="22" r="11" fill="#1a1a1a" stroke="#363636" stroke-width="1.5"/>
+      <circle cx="26" cy="22" r="5.5" fill="#111"/>
+      <line x1="23" y1="20" x2="29" y2="20" stroke="#252525" stroke-width="1"/>
+      <line x1="23" y1="22" x2="29" y2="22" stroke="#252525" stroke-width="1"/>
+      <line x1="23" y1="24" x2="29" y2="24" stroke="#252525" stroke-width="1"/>
+      <circle cx="74" cy="22" r="5.5" fill="#111"/>
+      <line x1="71" y1="20" x2="77" y2="20" stroke="#252525" stroke-width="1"/>
+      <line x1="71" y1="22" x2="77" y2="22" stroke="#252525" stroke-width="1"/>
+      <line x1="71" y1="24" x2="77" y2="24" stroke="#252525" stroke-width="1"/>
+      <rect x="31" y="8" width="38" height="21" fill="#0d0d0d" rx="1"/>
+      <rect x="23" y="27" width="54" height="5" fill="#0d0d0d" rx="1"/>
+      <rect x="35" y="8" width="30" height="4" fill="#8b0000" rx="1"/>
+      <circle cx="34" cy="12" r="1.5" fill="#1a1a1a"/><circle cx="66" cy="12" r="1.5" fill="#1a1a1a"/>
+      <rect x="32" y="37" width="15" height="9" fill="#0d0000" rx="2" stroke="#252525" stroke-width="1"/>
+      <rect x="53" y="37" width="15" height="9" fill="#0d0000" rx="2" stroke="#252525" stroke-width="1"/>
+      <rect x="33.5" y="38" width="12" height="7" fill="#bb0000" rx="1" opacity=".9"/>
+      <rect x="54.5" y="38" width="12" height="7" fill="#bb0000" rx="1" opacity=".9"/>
+      <rect x="35" y="39" width="4" height="5" fill="#ff5555" opacity=".55" rx=".5"/>
+      <rect x="56" y="39" width="4" height="5" fill="#ff5555" opacity=".55" rx=".5"/>
+      <rect x="38" y="49" width="24" height="13" fill="#1a1a1a" rx="3" stroke="#303030" stroke-width="1"/>
+      <line x1="40" y1="55.5" x2="60" y2="55.5" stroke="#303030" stroke-width="1.5"/>
+      <rect x="45" y="50.5" width="10" height="4" fill="#222" rx="1"/>
+      <line x1="42" y1="55.5" x2="42" y2="61" stroke="#888" stroke-width="1.5"/>
+      <line x1="46" y1="55.5" x2="46" y2="62" stroke="#888" stroke-width="2"/>
+      <line x1="50" y1="55.5" x2="50" y2="62" stroke="#888" stroke-width="2"/>
+      <line x1="54" y1="55.5" x2="54" y2="62" stroke="#888" stroke-width="2"/>
+      <line x1="58" y1="55.5" x2="58" y2="61" stroke="#888" stroke-width="1.5"/>
+      <polygon points="42,65 50,71 58,65 50,59" fill="#8b0000"/>
+      <circle cx="50" cy="65" r="2" fill="#1a1a1a" stroke="#303030" stroke-width=".5"/>
+      <!-- Left Arm -->
+      <rect x="16" y="63" width="15" height="8" fill="#1e1e1e" stroke="#303030" stroke-width="1" rx="1"/>
+      <rect x="4" y="67" width="15" height="8" fill="#232323" stroke="#303030" stroke-width="1" rx="1"/>
+      <rect x="2" y="73" width="5" height="4" fill="#181818" rx=".5" stroke="#2a2a2a" stroke-width=".5"/>
+      <rect x="2" y="77" width="5" height="4" fill="#181818" rx=".5" stroke="#2a2a2a" stroke-width=".5"/>
+      <rect x="2" y="81" width="5" height="4" fill="#181818" rx=".5" stroke="#2a2a2a" stroke-width=".5"/>
+      <circle cx="18" cy="67" r="1.5" fill="#8b0000" opacity=".7"/>
+      <!-- Right Arm -->
+      <rect x="69" y="63" width="15" height="8" fill="#1e1e1e" stroke="#303030" stroke-width="1" rx="1"/>
+      <rect x="81" y="67" width="15" height="8" fill="#232323" stroke="#303030" stroke-width="1" rx="1"/>
+      <rect x="93" y="73" width="5" height="4" fill="#181818" rx=".5" stroke="#2a2a2a" stroke-width=".5"/>
+      <rect x="93" y="77" width="5" height="4" fill="#181818" rx=".5" stroke="#2a2a2a" stroke-width=".5"/>
+      <rect x="93" y="81" width="5" height="4" fill="#181818" rx=".5" stroke="#2a2a2a" stroke-width=".5"/>
+      <circle cx="82" cy="67" r="1.5" fill="#8b0000" opacity=".7"/>
+      <!-- Legs -->
+      <rect x="33" y="93" width="12" height="8" fill="#1e1e1e" stroke="#303030" stroke-width="1" rx="1"/>
+      <rect x="31" y="98" width="15" height="3" fill="#252525" rx="1" stroke="#2a2a2a" stroke-width=".5"/>
+      <rect x="55" y="93" width="12" height="8" fill="#1e1e1e" stroke="#303030" stroke-width="1" rx="1"/>
+      <rect x="54" y="98" width="15" height="3" fill="#252525" rx="1" stroke="#2a2a2a" stroke-width=".5"/>
+    </svg>`;
+    case 'cado': return `<svg width="${s}" height="${h}" viewBox="0 0 100 100" style="filter:drop-shadow(0 0 7px rgba(170,60,255,.5))">
+      <ellipse cx="50" cy="76" rx="19" ry="26" fill="#1a1a2a" stroke="#30304a" stroke-width="1.5"/>
+      <line x1="50" y1="51" x2="50" y2="101" stroke="#242438" stroke-width="1"/>
+      <rect x="44" y="70" width="12" height="6" fill="#5500aa" rx="1.5" stroke="#8833dd" stroke-width=".5"/>
+      <circle cx="40" cy="68" r="2.5" fill="#1a1a2a" stroke="#30304a" stroke-width="1"/>
+      <circle cx="60" cy="68" r="2.5" fill="#1a1a2a" stroke="#30304a" stroke-width="1"/>
+      <rect x="27" y="2" width="15" height="44" fill="#1a1a2a" rx="3" stroke="#30304a" stroke-width="1.5"/>
+      <rect x="29" y="4" width="11" height="40" fill="#10101e" rx="2"/>
+      <line x1="34.5" y1="6" x2="34.5" y2="42" stroke="#5522aa" stroke-width="1" opacity=".8"/>
+      <line x1="31" y1="14" x2="37" y2="14" stroke="#5522aa" stroke-width="1" opacity=".5"/>
+      <line x1="31" y1="24" x2="37" y2="24" stroke="#5522aa" stroke-width="1" opacity=".5"/>
+      <line x1="31" y1="34" x2="37" y2="34" stroke="#5522aa" stroke-width="1" opacity=".5"/>
+      <rect x="32.5" y="5" width="4" height="38" fill="#6622aa" opacity=".25" rx="1"/>
+      <rect x="58" y="2" width="15" height="44" fill="#1a1a2a" rx="3" stroke="#30304a" stroke-width="1.5"/>
+      <rect x="60" y="4" width="11" height="40" fill="#10101e" rx="2"/>
+      <line x1="65.5" y1="6" x2="65.5" y2="42" stroke="#5522aa" stroke-width="1" opacity=".8"/>
+      <line x1="62" y1="14" x2="68" y2="14" stroke="#5522aa" stroke-width="1" opacity=".5"/>
+      <line x1="62" y1="24" x2="68" y2="24" stroke="#5522aa" stroke-width="1" opacity=".5"/>
+      <line x1="62" y1="34" x2="68" y2="34" stroke="#5522aa" stroke-width="1" opacity=".5"/>
+      <rect x="63.5" y="5" width="4" height="38" fill="#6622aa" opacity=".25" rx="1"/>
+      <circle cx="50" cy="47" r="22" fill="#1e1e30" stroke="#30304a" stroke-width="1.5"/>
+      <path d="M29 47 Q50 34 71 47" stroke="#28283e" stroke-width="1" fill="none"/>
+      <circle cx="40" cy="46" r="6.5" fill="#0d0015" stroke="#252540" stroke-width="1"/>
+      <circle cx="60" cy="46" r="6.5" fill="#0d0015" stroke="#252540" stroke-width="1"/>
+      <circle cx="40" cy="46" r="5" fill="#9922ee" opacity=".9"/>
+      <circle cx="60" cy="46" r="5" fill="#9922ee" opacity=".9"/>
+      <circle cx="40" cy="46" r="2.5" fill="#cc55ff" opacity=".8"/>
+      <circle cx="60" cy="46" r="2.5" fill="#cc55ff" opacity=".8"/>
+      <circle cx="39" cy="44.5" r="1.2" fill="rgba(255,255,255,.5)"/>
+      <circle cx="59" cy="44.5" r="1.2" fill="rgba(255,255,255,.5)"/>
+      <rect x="38" y="53" width="24" height="11" fill="#141424" rx="3" stroke="#28283e" stroke-width="1"/>
+      <line x1="40" y1="58.5" x2="60" y2="58.5" stroke="#28283e" stroke-width="1.5"/>
+      <circle cx="50" cy="55.5" r="2.5" fill="#5500aa" opacity=".8"/>
+      <line x1="27" y1="55" x2="39" y2="57" stroke="#2e2e46" stroke-width="1.5" stroke-linecap="round"/>
+      <line x1="27" y1="59" x2="39" y2="59" stroke="#2e2e46" stroke-width="1.5" stroke-linecap="round"/>
+      <line x1="73" y1="55" x2="61" y2="57" stroke="#2e2e46" stroke-width="1.5" stroke-linecap="round"/>
+      <line x1="73" y1="59" x2="61" y2="59" stroke="#2e2e46" stroke-width="1.5" stroke-linecap="round"/>
+      <rect x="70" y="56" width="3" height="27" fill="#141424" rx="1"/>
+      <ellipse cx="72" cy="78" rx="6.5" ry="8" fill="#1a1a2a" stroke="#30304a" stroke-width="1"/>
+      <ellipse cx="72" cy="70" rx="3.5" ry="4.5" fill="#1a1a2a" stroke="#30304a" stroke-width="1"/>
+      <line x1="70" y1="68" x2="74" y2="68" stroke="#5522aa" stroke-width=".8"/>
+      <line x1="70" y1="71" x2="74" y2="71" stroke="#5522aa" stroke-width=".8"/>
+      <line x1="70" y1="74" x2="74" y2="74" stroke="#5522aa" stroke-width=".8"/>
+      <!-- Left Arm -->
+      <rect x="16" y="63" width="14" height="8" fill="#1a1a2a" stroke="#2e2e44" stroke-width="1" rx="1"/>
+      <rect x="4" y="67" width="15" height="8" fill="#1e1e32" stroke="#2e2e44" stroke-width="1" rx="1"/>
+      <rect x="2" y="73" width="5" height="4" fill="#141422" rx=".5" stroke="#28284a" stroke-width=".5"/>
+      <rect x="2" y="77" width="5" height="4" fill="#141422" rx=".5" stroke="#28284a" stroke-width=".5"/>
+      <rect x="2" y="81" width="5" height="4" fill="#141422" rx=".5" stroke="#28284a" stroke-width=".5"/>
+      <circle cx="18" cy="67" r="1.5" fill="#8822dd" opacity=".7"/>
+      <!-- Right Arm -->
+      <rect x="70" y="63" width="14" height="8" fill="#1a1a2a" stroke="#2e2e44" stroke-width="1" rx="1"/>
+      <rect x="81" y="67" width="15" height="8" fill="#1e1e32" stroke="#2e2e44" stroke-width="1" rx="1"/>
+      <rect x="93" y="73" width="5" height="4" fill="#141422" rx=".5" stroke="#28284a" stroke-width=".5"/>
+      <rect x="93" y="77" width="5" height="4" fill="#141422" rx=".5" stroke="#28284a" stroke-width=".5"/>
+      <rect x="93" y="81" width="5" height="4" fill="#141422" rx=".5" stroke="#28284a" stroke-width=".5"/>
+      <circle cx="82" cy="67" r="1.5" fill="#8822dd" opacity=".7"/>
+      <!-- Legs -->
+      <rect x="34" y="93" width="11" height="8" fill="#1a1a2a" stroke="#2e2e44" stroke-width="1" rx="1"/>
+      <rect x="32" y="98" width="14" height="3" fill="#1e1e32" rx="1" stroke="#28284a" stroke-width=".5"/>
+      <rect x="55" y="93" width="11" height="8" fill="#1a1a2a" stroke="#2e2e44" stroke-width="1" rx="1"/>
+      <rect x="54" y="98" width="14" height="3" fill="#1e1e32" rx="1" stroke="#28284a" stroke-width=".5"/>
+    </svg>`;
+    case 'jaybird': return `<svg width="${s}" height="${h}" viewBox="0 0 100 100" style="filter:drop-shadow(0 0 7px rgba(255,160,0,.5))">
+      <ellipse cx="50" cy="76" rx="20" ry="24" fill="#1e1808" stroke="#302818" stroke-width="1.5"/>
+      <line x1="50" y1="53" x2="50" y2="99" stroke="#262010" stroke-width="1"/>
+      <line x1="31" y1="67" x2="69" y2="67" stroke="#262010" stroke-width="1"/>
+      <rect x="44" y="70" width="12" height="6" fill="#aa5500" rx="1.5" stroke="#ff8800" stroke-width=".5"/>
+      <ellipse cx="28" cy="74" rx="11" ry="15" fill="#161008" stroke="#262018" stroke-width="1.5" transform="rotate(-18,28,74)"/>
+      <line x1="22" y1="70" x2="34" y2="78" stroke="#222010" stroke-width="1" transform="rotate(-18,28,74)"/>
+      <line x1="22" y1="76" x2="34" y2="76" stroke="#222010" stroke-width="1" transform="rotate(-18,28,74)"/>
+      <ellipse cx="72" cy="74" rx="11" ry="15" fill="#161008" stroke="#262018" stroke-width="1.5" transform="rotate(18,72,74)"/>
+      <circle cx="50" cy="44" r="23" fill="#222010" stroke="#302818" stroke-width="1.5"/>
+      <path d="M28 44 Q50 30 72 44" stroke="#28280e" stroke-width="1" fill="none"/>
+      <polygon points="50,5 46.5,21 50,17 53.5,21" fill="#1a1408" stroke="#aa6600" stroke-width="1.2"/>
+      <polygon points="41,8 38.5,20 41.5,18 43,24" fill="#1a1408" stroke="#884400" stroke-width="1"/>
+      <polygon points="59,8 61.5,20 58.5,18 57,24" fill="#1a1408" stroke="#884400" stroke-width="1"/>
+      <line x1="50" y1="7" x2="50" y2="17" stroke="#ff8800" stroke-width="1" opacity=".6"/>
+      <circle cx="39" cy="43" r="6.5" fill="#080400" stroke="#1e1808" stroke-width="1"/>
+      <circle cx="61" cy="43" r="6.5" fill="#080400" stroke="#1e1808" stroke-width="1"/>
+      <circle cx="39" cy="43" r="5" fill="#cc6600" opacity=".9"/>
+      <circle cx="61" cy="43" r="5" fill="#cc6600" opacity=".9"/>
+      <circle cx="39" cy="43" r="2.5" fill="#ffaa00" opacity=".8"/>
+      <circle cx="61" cy="43" r="2.5" fill="#ffaa00" opacity=".8"/>
+      <circle cx="38" cy="41.5" r="1.2" fill="rgba(255,255,255,.5)"/>
+      <circle cx="60" cy="41.5" r="1.2" fill="rgba(255,255,255,.5)"/>
+      <polygon points="43,52 50,63 57,52" fill="#141008" stroke="#2a2010" stroke-width="1"/>
+      <polygon points="43,52 50,57 57,52" fill="#222010"/>
+      <line x1="43" y1="56" x2="57" y2="56" stroke="#2e2818" stroke-width="1.5"/>
+      <line x1="45" y1="56" x2="45" y2="61" stroke="#888" stroke-width="1.5"/>
+      <line x1="49" y1="56" x2="49" y2="63" stroke="#888" stroke-width="1.5"/>
+      <line x1="51" y1="56" x2="51" y2="63" stroke="#888" stroke-width="1.5"/>
+      <line x1="55" y1="56" x2="55" y2="61" stroke="#888" stroke-width="1.5"/>
+      <circle cx="40" cy="67" r="2.5" fill="#1a1408" stroke="#2e2818" stroke-width="1"/>
+      <circle cx="60" cy="67" r="2.5" fill="#1a1408" stroke="#2e2818" stroke-width="1"/>
+      <polygon points="42,66 50,73 58,66 50,59" fill="#aa5500"/>
+      <rect x="24" y="72" width="14" height="10" fill="#181408" rx="2" stroke="#262018" stroke-width="1"/>
+      <path d="M24 72 Q31 63 38 72" fill="#6a1832" stroke="#8a2244" stroke-width="1"/>
+      <line x1="31" y1="61" x2="31" y2="57" stroke="#8a2244" stroke-width="1.5"/>
+      <circle cx="31" cy="56" r="2" fill="#ffaa00"/>
+      <!-- Left Wing-Arm (mechanical extension) -->
+      <rect x="13" y="67" width="8" height="14" fill="#1e1808" stroke="#2a2010" stroke-width="1" rx="1"/>
+      <rect x="10" y="78" width="7" height="5" fill="#aa5500" rx=".5"/>
+      <rect x="10" y="83" width="7" height="5" fill="#aa5500" rx=".5"/>
+      <rect x="10" y="88" width="7" height="5" fill="#aa5500" rx=".5"/>
+      <!-- Right Wing-Arm (mechanical extension) -->
+      <rect x="79" y="67" width="8" height="14" fill="#1e1808" stroke="#2a2010" stroke-width="1" rx="1"/>
+      <rect x="83" y="78" width="7" height="5" fill="#aa5500" rx=".5"/>
+      <rect x="83" y="83" width="7" height="5" fill="#aa5500" rx=".5"/>
+      <rect x="83" y="88" width="7" height="5" fill="#aa5500" rx=".5"/>
+      <!-- Legs with talons -->
+      <rect x="33" y="93" width="12" height="7" fill="#1e1808" stroke="#2a2010" stroke-width="1" rx="1"/>
+      <rect x="30" y="98" width="5" height="3" fill="#cc6600" rx=".5"/>
+      <rect x="35" y="98" width="5" height="3" fill="#cc6600" rx=".5"/>
+      <rect x="40" y="98" width="5" height="3" fill="#cc6600" rx=".5"/>
+      <rect x="55" y="93" width="12" height="7" fill="#1e1808" stroke="#2a2010" stroke-width="1" rx="1"/>
+      <rect x="52" y="98" width="5" height="3" fill="#cc6600" rx=".5"/>
+      <rect x="57" y="98" width="5" height="3" fill="#cc6600" rx=".5"/>
+      <rect x="62" y="98" width="5" height="3" fill="#cc6600" rx=".5"/>
+    </svg>`;
+    case 'lily': return `<svg width="${s}" height="${h}" viewBox="0 0 100 100" style="filter:drop-shadow(0 0 7px rgba(30,144,255,.6))">
+      <ellipse cx="50" cy="77" rx="19" ry="25" fill="#111c28" stroke="#1e3040" stroke-width="1.5"/>
+      <line x1="50" y1="53" x2="50" y2="101" stroke="#162030" stroke-width="1"/>
+      <line x1="32" y1="70" x2="68" y2="70" stroke="#162030" stroke-width="1"/>
+      <rect x="44" y="72" width="12" height="6" fill="#003388" rx="1.5" stroke="#0055cc" stroke-width=".5"/>
+      <path d="M34 66 L34 97 L50 97 L66 97 L66 66" fill="#0c1622" stroke="#162030" stroke-width="1"/>
+      <line x1="50" y1="66" x2="50" y2="97" stroke="#162030" stroke-width="1"/>
+      <circle cx="40" cy="68" r="2.5" fill="#111c28" stroke="#1e3040" stroke-width="1"/>
+      <circle cx="60" cy="68" r="2.5" fill="#111c28" stroke="#1e3040" stroke-width="1"/>
+      <ellipse cx="76" cy="83" rx="10" ry="5.5" fill="#162030" stroke="#1e3040" stroke-width="1" transform="rotate(22,76,83)"/>
+      <circle cx="50" cy="43" r="22" fill="#162232" stroke="#20303e" stroke-width="1.5"/>
+      <path d="M29 43 Q50 30 71 43" stroke="#1a2c3a" stroke-width="1" fill="none"/>
+      <polygon points="30,29 22,5 38,19" fill="#111c28" stroke="#1e3040" stroke-width="1.5"/>
+      <polygon points="70,29 78,5 62,19" fill="#111c28" stroke="#1e3040" stroke-width="1.5"/>
+      <line x1="30" y1="25" x2="26" y2="10" stroke="#0055cc" stroke-width="1" opacity=".7"/>
+      <line x1="70" y1="25" x2="74" y2="10" stroke="#0055cc" stroke-width="1" opacity=".7"/>
+      <path d="M20 33 L50 10 L80 33 Z" fill="#080a14" stroke="#12182a" stroke-width="1.5"/>
+      <rect x="16" y="31" width="68" height="7" fill="#0e1020" rx="2" stroke="#181a2e" stroke-width="1"/>
+      <circle cx="50" cy="24" r="5" fill="#bbb"/>
+      <circle cx="47.5" cy="23" r="1.5" fill="#111"/><circle cx="52.5" cy="23" r="1.5" fill="#111"/>
+      <rect x="46" y="26" width="8" height="2" fill="#111" rx="1"/>
+      <rect x="54" y="35" width="18" height="14" fill="#06080e" rx="2" stroke="#121828" stroke-width="1.5"/>
+      <circle cx="57" cy="37" r="1.5" fill="#1a1a26"/><circle cx="69" cy="37" r="1.5" fill="#1a1a26"/>
+      <circle cx="57" cy="47" r="1.5" fill="#1a1a26"/><circle cx="69" cy="47" r="1.5" fill="#1a1a26"/>
+      <line x1="52" y1="37" x2="72" y2="37" stroke="#121828" stroke-width="1.5"/>
+      <circle cx="37" cy="42" r="7" fill="#000d1a" stroke="#162030" stroke-width="1"/>
+      <circle cx="37" cy="42" r="5.5" fill="#0044cc" opacity=".9"/>
+      <circle cx="37" cy="42" r="3" fill="#2288ff" opacity=".9"/>
+      <circle cx="35.5" cy="40.5" r="1.5" fill="rgba(255,255,255,.6)"/>
+      <polygon points="37,52 50,63 63,52 58,48 42,48" fill="#0e1828" stroke="#1a2e3e" stroke-width="1"/>
+      <line x1="39" y1="56" x2="61" y2="56" stroke="#162030" stroke-width="1.5"/>
+      <path d="M39 56 L43 62 L47 56 L51 62 L55 56 L59 62 L62 56" stroke="#999" stroke-width="1.5" fill="none"/>
+      <!-- Left Arm (pirate hook arm) -->
+      <line x1="30" y1="72" x2="14" y2="84" stroke="#2a4858" stroke-width="6" stroke-linecap="round"/>
+      <line x1="14" y1="84" x2="6" y2="94" stroke="#3a5868" stroke-width="5" stroke-linecap="round"/>
+      <path d="M6 94 Q-2 96 0 86" stroke="#aaa" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <line x1="10" y1="89" x2="5" y2="94" stroke="#0055cc" stroke-width="1.5" opacity=".7"/>
+      <!-- Right Arm -->
+      <line x1="70" y1="72" x2="86" y2="84" stroke="#2a4858" stroke-width="6" stroke-linecap="round"/>
+      <line x1="86" y1="84" x2="94" y2="94" stroke="#3a5868" stroke-width="5" stroke-linecap="round"/>
+      <rect x="91" y="88" width="5" height="4" fill="#111c28" rx=".5"/>
+      <rect x="91" y="92" width="5" height="4" fill="#111c28" rx=".5"/>
+      <rect x="91" y="96" width="5" height="4" fill="#111c28" rx=".5"/>
+      <!-- Legs -->
+      <rect x="33" y="93" width="12" height="8" fill="#111c28" stroke="#1e3040" stroke-width="1" rx="1"/>
+      <rect x="31" y="98" width="15" height="3" fill="#162030" rx="1" stroke="#1e3040" stroke-width=".5"/>
+      <rect x="55" y="93" width="12" height="8" fill="#111c28" stroke="#1e3040" stroke-width="1" rx="1"/>
+      <rect x="54" y="98" width="15" height="3" fill="#162030" rx="1" stroke="#1e3040" stroke-width=".5"/>
+    </svg>`;
+    case 'golden': return `<svg width="${s}" height="${h}" viewBox="0 0 100 100" style="filter:drop-shadow(0 0 10px rgba(255,215,0,.8))">
+      <ellipse cx="50" cy="76" rx="20" ry="26" fill="#242000" stroke="#3e3a00" stroke-width="1.5" opacity=".85"/>
+      <line x1="50" y1="51" x2="50" y2="101" stroke="#302c00" stroke-width="1"/>
+      <line x1="31" y1="66" x2="69" y2="66" stroke="#302c00" stroke-width="1"/>
+      <rect x="44" y="69" width="12" height="6" fill="#302800" rx="1.5" stroke="#5a5000" stroke-width=".5"/>
+      <path d="M38 60 Q44 57 42 65" stroke="#8B6914" stroke-width="2" fill="none" opacity=".7"/>
+      <path d="M44 74 Q46 70 50 72 Q54 70 56 74" stroke="#aaa" stroke-width="1" fill="none" opacity=".35"/>
+      <path d="M42 65 Q44 61 46 64 Q48 67 50 63" stroke="#FFD700" stroke-width="1.5" fill="none" opacity=".55"/>
+      <circle cx="39" cy="68" r="2.5" fill="#242000" stroke="#3e3a00" stroke-width="1"/>
+      <circle cx="61" cy="68" r="2.5" fill="#242000" stroke="#3e3a00" stroke-width="1"/>
+      <circle cx="50" cy="43" r="25" fill="#222000" stroke="#3e3a00" stroke-width="1.5"/>
+      <path d="M26 43 Q50 29 74 43" stroke="#2e2c00" stroke-width="1" fill="none"/>
+      <line x1="32" y1="36" x2="40" y2="48" stroke="#6a5a00" stroke-width="1" opacity=".45"/>
+      <circle cx="26" cy="22" r="11" fill="#1e1c00" stroke="#323000" stroke-width="1.5"/>
+      <circle cx="74" cy="22" r="11" fill="#1e1c00" stroke="#323000" stroke-width="1.5"/>
+      <circle cx="26" cy="22" r="5.5" fill="#141200"/>
+      <circle cx="74" cy="22" r="5.5" fill="#141200"/>
+      <path d="M21 17 L27 24 L25 29" stroke="#6a5a00" stroke-width="1.5" fill="none" opacity=".6"/>
+      <rect x="31" y="8" width="38" height="21" fill="#0c0a00" rx="1"/>
+      <rect x="23" y="27" width="54" height="5" fill="#0c0a00" rx="1"/>
+      <rect x="35" y="8" width="30" height="4" fill="#3e3600" rx="1"/>
+      <path d="M50 8 Q54 14 50 20 Q46 14 50 8" fill="#080700" opacity=".8"/>
+      <rect x="32" y="37" width="15" height="9" fill="#0a0800" rx="2" stroke="#1e1c00" stroke-width="1"/>
+      <rect x="33.5" y="38" width="12" height="7" fill="#2e2800" rx="1" opacity=".55"/>
+      <rect x="53" y="37" width="15" height="9" fill="#0a0800" rx="2" stroke="#1e1c00" stroke-width="1"/>
+      <rect x="54.5" y="38" width="12" height="7" fill="#cc9900" rx="1" opacity=".9"/>
+      <rect x="56" y="39" width="4" height="5" fill="#ffcc00" opacity=".65" rx=".5"/>
+      <rect x="38" y="49" width="24" height="13" fill="#181400" rx="3" stroke="#282400" stroke-width="1"/>
+      <line x1="40" y1="55.5" x2="60" y2="55.5" stroke="#282400" stroke-width="1.5"/>
+      <line x1="42" y1="55.5" x2="42" y2="61" stroke="#888" stroke-width="1.5" opacity=".7"/>
+      <line x1="46" y1="55.5" x2="46" y2="59" stroke="#888" stroke-width="1.5" opacity=".4"/>
+      <line x1="50" y1="55.5" x2="50" y2="62" stroke="#888" stroke-width="1.5"/>
+      <line x1="58" y1="55.5" x2="58" y2="61" stroke="#888" stroke-width="1.5" opacity=".7"/>
+      <polygon points="42,65 50,71 58,65 50,59" fill="#3e3600" opacity=".8"/>
+      <circle cx="50" cy="65" r="2" fill="#141200" stroke="#282400" stroke-width=".5"/>
+      <circle cx="50" cy="50" r="47" fill="none" stroke="#FFD700" stroke-width="1.5" stroke-dasharray="6 5" opacity=".35"/>
+      <!-- Left Arm (worn/tattered golden) -->
+      <rect x="16" y="63" width="15" height="8" fill="#242000" stroke="#3e3a00" stroke-width="1" rx="1" opacity=".85"/>
+      <rect x="4" y="67" width="15" height="8" fill="#2a2600" stroke="#3e3a00" stroke-width="1" rx="1" opacity=".85"/>
+      <rect x="2" y="73" width="5" height="4" fill="#1e1c00" rx=".5"/>
+      <rect x="2" y="77" width="5" height="4" fill="#1e1c00" rx=".5"/>
+      <path d="M16 64 L20 70" stroke="#6a5a00" stroke-width="1" opacity=".5"/>
+      <!-- Right Arm (worn/tattered golden) -->
+      <rect x="69" y="63" width="15" height="8" fill="#242000" stroke="#3e3a00" stroke-width="1" rx="1" opacity=".85"/>
+      <rect x="81" y="67" width="15" height="8" fill="#2a2600" stroke="#3e3a00" stroke-width="1" rx="1" opacity=".85"/>
+      <rect x="93" y="73" width="5" height="4" fill="#1e1c00" rx=".5"/>
+      <rect x="93" y="77" width="5" height="4" fill="#1e1c00" rx=".5"/>
+      <rect x="54" y="38" width="12" height="7" fill="#cc9900" rx="1" opacity=".9"/>
+      <path d="M80 64 L76 70" stroke="#6a5a00" stroke-width="1" opacity=".5"/>
+      <!-- Legs (worn golden) -->
+      <rect x="33" y="93" width="12" height="8" fill="#242000" stroke="#3e3a00" stroke-width="1" rx="1" opacity=".85"/>
+      <rect x="31" y="98" width="15" height="3" fill="#302c00" rx="1"/>
+      <rect x="55" y="93" width="12" height="8" fill="#242000" stroke="#3e3a00" stroke-width="1" rx="1" opacity=".85"/>
+      <rect x="54" y="98" width="15" height="3" fill="#302c00" rx="1"/>
+    </svg>`;
+    default: return '';
+  }
+}
+
+// ── Room backgrounds ──
+function roomBG(cam){
+  const b={
+    '1A':`<div style="position:absolute;inset:0;background:linear-gradient(180deg,#0a0806,#141008 60%,#1a1408)"><div style="position:absolute;top:8%;left:8%;right:8%;height:3px;background:#2a1e0a;opacity:.6"></div><div style="position:absolute;top:8%;left:0;width:14%;height:80%;background:linear-gradient(to right,#0e0500,transparent)"></div><div style="position:absolute;top:8%;right:0;width:14%;height:80%;background:linear-gradient(to left,#0e0500,transparent)"></div></div>`,
+    '1B':`<div style="position:absolute;inset:0;background:#0d0d0a"><div style="position:absolute;bottom:28%;left:12%;width:22%;height:14%;background:#151208;border-top:2px solid #201a08"></div><div style="position:absolute;bottom:28%;right:16%;width:22%;height:14%;background:#151208;border-top:2px solid #201a08"></div><div style="position:absolute;bottom:28%;left:40%;width:22%;height:14%;background:#151208;border-top:2px solid #201a08"></div></div>`,
+    '1C':`<div style="position:absolute;inset:0;background:#090908"><div style="position:absolute;top:18%;left:4%;right:4%;height:2px;background:#201a08"></div><div style="position:absolute;top:42%;left:4%;right:4%;height:2px;background:#201a08"></div><div style="position:absolute;top:66%;left:4%;right:4%;height:2px;background:#201a08"></div></div>`,
+    '2A':`<div style="position:absolute;inset:0;background:linear-gradient(180deg,#050504,#0a0805)"><div style="position:absolute;inset:12%;background:linear-gradient(180deg,#080706,#0d0b08)"></div><div style="position:absolute;inset:28%;background:#0a0908"></div></div>`,
+    '2B':`<div style="position:absolute;inset:0;background:#030302"><div style="position:absolute;top:0;left:28%;width:44%;bottom:0;background:#070605"></div></div>`,
+    '3': `<div style="position:absolute;inset:0;background:linear-gradient(180deg,#050504,#0a0805)"><div style="position:absolute;inset:12%;background:linear-gradient(180deg,#080706,#0d0b08)"></div><div style="position:absolute;inset:28%;background:#0a0908"></div></div>`,
+    '4A':`<div style="position:absolute;inset:0;background:#030302"><div style="position:absolute;top:0;left:28%;width:44%;bottom:0;background:#070605"></div></div>`,
+    '5': `<div style="position:absolute;inset:0;background:linear-gradient(180deg,#05050a,#0a0a16)"><div style="position:absolute;top:0;left:0;right:0;height:88%;background:#0a0a1e"></div><div style="position:absolute;top:0;left:0;width:44%;height:88%;background:#060610"></div><div style="position:absolute;top:0;right:0;width:44%;height:88%;background:#060610"></div><div style="position:absolute;top:6%;left:50%;transform:translateX(-50%);color:#14143a;font-size:.55rem;letter-spacing:3px;white-space:nowrap">★ PIRATE COVE ★</div></div>`,
+    '6': `<div style="position:absolute;inset:0;background:#040404"><div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#111;font-size:.65rem;letter-spacing:3px;text-align:center">AUDIO ONLY<br><br>♪ ♪ ♪</div></div>`,
+  };
+  return b[cam]||'<div style="position:absolute;inset:0;background:#050505"></div>';
+}
+
+// ── Render camera ──
+function renderCam(cam){
+  const scene=document.getElementById('cam-scene');
+  const here=[];
+  for(const[id,cs]of Object.entries(S.chars))if(cs.room===cam)here.push(id);
+  let html=`<div style="position:absolute;inset:0;overflow:hidden">${roomBG(cam)}</div>`;
+  if(cam==='6'){html+=`<div style="position:absolute;inset:0;background:rgba(0,0,0,.85)"></div>`;}
+  else{
+    const px=['50%','28%','72%'];
+    here.forEach((id,i)=>{
+      if(id==='lily'&&cam==='5'){
+        const p=S.chars.lily.peeks;
+        html+=`<div style="position:absolute;bottom:0;left:${p*18}%;opacity:.65;transition:left .8s">${charSprite('lily',90)}</div>`;
+      }else{
+        html+=`<div style="position:absolute;bottom:0;left:${px[i]||'50%'};transform:translateX(-50%)">${charSprite(id,110)}</div>`;
+      }
+    });
+    if(cam==='5'&&!here.includes('lily')&&S.chars.lily.room==='5'){
+      html+=`<div style="position:absolute;bottom:0;left:${S.chars.lily.peeks*18}%;opacity:.5;transition:left .8s">${charSprite('lily',85)}</div>`;
+    }
+    html+=`<div style="position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 35%,rgba(0,0,0,.75) 100%);pointer-events:none"></div>`;
+  }
+  scene.innerHTML=html;
+  document.getElementById('cid-lbl').textContent='CAM '+cam;
+  document.getElementById('croom-lbl').textContent=(CAM_NAMES[cam]||cam).toUpperCase();
+  document.querySelectorAll('.cbtn').forEach(b=>{
+    b.classList.toggle('sel',b.dataset.c===cam);
+    const old=b.querySelector('.cdot');if(old)old.remove();
+    if(Object.values(S.chars).some(c=>c.room===b.dataset.c)){const d=document.createElement('span');d.className='cdot';b.appendChild(d);}
+  });
+}
+
+// ── Start ──
+function startGame(night){
+  initState(night);S.running=true;tick=0;
+  document.getElementById('ldoor').classList.remove('shut');
+  document.getElementById('rdoor').classList.remove('shut');
+  document.getElementById('ldbtn').classList.remove('on');
+  document.getElementById('rdbtn').classList.remove('on');
+  document.getElementById('llbtn').classList.remove('on');
+  document.getElementById('rlbtn').classList.remove('on');
+  document.getElementById('llight-fx').classList.remove('on');
+  document.getElementById('rlight-fx').classList.remove('on');
+  document.getElementById('lpeek').style.display='none';
+  document.getElementById('rpeek').style.display='none';
+  document.getElementById('power-out').style.display='none';
+  document.getElementById('keevy-hall').style.display='none';
+  document.getElementById('golden-hal').style.display='none';
+  document.getElementById('js-overlay').style.display='none';
+  document.getElementById('go-screen').style.display='none';
+  document.getElementById('win-screen').style.display='none';
+  document.getElementById('tablet').style.display='none';
+  document.getElementById('cam-btn').style.display='';
+  document.getElementById('night-lbl').textContent='NIGHT '+night;
+  document.getElementById('title-screen').style.display='none';
+  document.getElementById('game').style.display='block';
+  updateHUD();
+  if(gLoop)clearInterval(gLoop);
+  gLoop=setInterval(gameTick,100);
+}
+
+// ── Game tick ──
+function gameTick(){
+  if(!S.running)return;
+  tick++;
+  const TPH=450;
+  if(tick%TPH===0){
+    S.hour=S.hour===12?1:S.hour+1;
+    if(S.hour===6){win();return;}
+    updateHUD();
+    for(const cs of Object.values(S.chars))cs.ai=Math.min(20,cs.ai+(Math.random()<.5?1:0));
+  }
+  if(!S.powerOut){
+    let drain=.0015;
+    if(S.camUp)drain+=.0012;if(S.lDoor)drain+=.0022;if(S.rDoor)drain+=.0022;
+    if(S.lLight)drain+=.001;if(S.rLight)drain+=.001;
+    drain*=(1+(S.night-1)*.12);
+    S.power=Math.max(0,S.power-drain);
+    if(S.power<=0){triggerPowerOut();return;}
+    updatePower();
+    moveAll();
+  }
+  if(S.powerOut)keevyPowerOut();
+  checkAttacks();
+  if(!S.powerOut&&S.night>=3)goldenKeevy();
+  if(S.camUp&&tick%6===0)renderCam(S.activeCam);
+  revealLights();
+}
+
+function moveAll(){
+  for(const[id,cs]of Object.entries(S.chars)){
+    if(id==='lily'){moveLily(cs);continue;}
+    cs.timer++;
+    const period=Math.max(18,190-cs.ai*9);
+    if(cs.timer>=period){cs.timer=0;if(Math.random()<cs.ai/20)advanceChar(id,cs);}
+  }
+}
+function advanceChar(id,cs){
+  const path=PATHS[id];
+  if(cs.idx>=path.length-1)return;
+  cs.idx++;
+  const next=path[cs.idx];
+  if(next!=='L'&&next!=='R')cs.room=next;
+  if(Math.random()<.15)beep(80,.08,'square',.15);
+}
+function moveLily(cs){
+  cs.peekTimer++;
+  const ri=Math.max(25,130-cs.ai*5);
+  if(cs.peekTimer<ri)return;
+  cs.peekTimer=0;
+  if(cs.room==='5'){
+    cs.peeks++;
+    if(cs.peeks>=4){cs.peeks=0;cs.room='3';cs.idx=1;beep(180,.25,'sawtooth',.45);}
+  }else{
+    const lp=['5','3','4A','R'],i=lp.indexOf(cs.room);
+    if(i>=0&&i<3){const n=lp[i+1];if(n!=='R'){cs.room=n;cs.idx=i+1;}else cs.idx=3;}
+  }
+  if(S.camUp&&S.activeCam==='5')cs.peeks=Math.max(0,cs.peeks-1);
+}
+function checkAttacks(){
+  for(const[id,cs]of Object.entries(S.chars)){
+    const path=id==='lily'?['5','3','4A','R']:PATHS[id];
+    if(cs.idx<path.length-1)continue;
+    const side=path[path.length-1]==='L'?'l':'r';
+    const closed=side==='l'?S.lDoor:S.rDoor;
+    if(closed){cs.timer++;if(cs.timer>220&&Math.random()<.012){cs.idx=Math.max(0,cs.idx-1);cs.room=path[cs.idx]!=='L'&&path[cs.idx]!=='R'?path[cs.idx]:cs.room;cs.timer=0;}}
+    else{cs.timer++;if(cs.timer>28&&Math.random()<.06){jumpscare(id);return;}}
+  }
+}
+function goldenKeevy(){
+  if(S.goldenVisible){S.goldenGrace--;if(S.goldenGrace<=0){S.goldenVisible=false;document.getElementById('golden-hal').style.display='none';jumpscare('golden');}return;}
+  S.goldenTimer++;
+  if(S.goldenTimer>600&&Math.random()<.0002*S.night){S.goldenTimer=0;S.goldenVisible=true;S.goldenGrace=35;document.getElementById('golden-svg').innerHTML=charSprite('golden',260);document.getElementById('golden-hal').style.display='flex';beep(60,.8,'sine',.6);setTimeout(()=>beep(55,1,'sine',.4),400);}
+}
+function triggerPowerOut(){
+  S.powerOut=true;S.lDoor=false;S.rDoor=false;
+  document.getElementById('power-out').style.display='flex';
+  document.getElementById('cam-btn').style.display='none';
+  if(S.camUp){S.camUp=false;document.getElementById('tablet').style.display='none';}
+  powerDownSound();S.keevyPhase=1;S.keevyTimer=0;
+  const el=document.getElementById('keevy-hall');
+  el.style.display='block';
+  el.innerHTML=`<div style="font-size:7rem;opacity:0;transition:opacity 2s" id="keevy-glow">${charSprite('keevy',160)}</div>`;
+  setTimeout(()=>{const g=document.getElementById('keevy-glow');if(g)g.style.opacity='1';},3500);
+}
+function keevyPowerOut(){
+  S.keevyTimer++;
+  if(S.keevyPhase===1&&S.keevyTimer>55){S.keevyPhase=2;S.keevyTimer=0;}
+  if(S.keevyPhase===2&&S.keevyTimer>110)jumpscare('keevy');
+}
+function jumpscare(id){
+  if(!S.running)return;
+  S.running=false;clearInterval(gLoop);
+  scream();
+  const def=CHARS[id]||CHARS.keevy;
+  const el=document.getElementById('js-overlay');
+  document.getElementById('js-face').innerHTML=jsface(id);
+  document.getElementById('js-msg').textContent=def.msg;
+  document.getElementById('js-msg').style.color=def.color;
+  el.style.display='flex';el.className='shake';
+  setTimeout(()=>{el.style.display='none';const go=document.getElementById('go-screen');document.getElementById('go-emoji').textContent=def.emoji;document.getElementById('go-sub').textContent=`${def.name} got you on Night ${S.night}...`;go.style.display='flex';},3800);
+}
+function win(){
+  if(!S.running)return;S.running=false;clearInterval(gLoop);
+  jingle6AM();document.getElementById('win-n').textContent=S.night;document.getElementById('win-screen').style.display='flex';
+}
+function updateHUD(){
+  const labels=['12 AM','1 AM','2 AM','3 AM','4 AM','5 AM','6 AM'];
+  document.getElementById('time-txt').textContent=S.hour===12?'12 AM':(labels[S.hour]||S.hour+' AM');
+}
+function updatePower(){
+  const p=Math.round(S.power);
+  document.getElementById('ppct').textContent=p+'%';
+  const bar=document.getElementById('pbar');bar.style.width=p+'%';
+  bar.style.background=p>50?'#00ff41':p>25?'#ffaa00':'#ff4400';
+  let u=1;if(S.camUp)u++;if(S.lDoor)u++;if(S.rDoor)u++;if(S.lLight)u++;if(S.rLight)u++;
+  document.getElementById('usage-txt').textContent='Usage: '+'■'.repeat(u)+'□'.repeat(Math.max(0,6-u));
+}
+function revealLights(){
+  let lc=null,rc=null;
+  for(const[id,cs]of Object.entries(S.chars)){
+    const path=id==='lily'?['5','3','4A','R']:PATHS[id];
+    const door=path[path.length-1];
+    const corner=path[path.length-2];
+    const near=cs.room===corner||cs.idx>=path.length-1;
+    if(door==='L'&&near)lc=id;
+    if(door==='R'&&near)rc=id;
+  }
+  const lp=document.getElementById('lpeek'),rp=document.getElementById('rpeek');
+  if(S.lLight&&lc){lp.style.display='block';lp.innerHTML=charSprite(lc,58);}else lp.style.display='none';
+  if(S.rLight&&rc){rp.style.display='block';rp.innerHTML=charSprite(rc,58);}else rp.style.display='none';
+}
+function toggleDoor(side){
+  if(!S.running||S.powerOut)return;
+  if(side==='l'){S.lDoor=!S.lDoor;doorSound(S.lDoor);document.getElementById('ldoor').classList.toggle('shut',S.lDoor);document.getElementById('ldbtn').classList.toggle('on',S.lDoor);}
+  else{S.rDoor=!S.rDoor;doorSound(S.rDoor);document.getElementById('rdoor').classList.toggle('shut',S.rDoor);document.getElementById('rdbtn').classList.toggle('on',S.rDoor);}
+}
+function toggleLight(side){
+  if(!S.running||S.powerOut)return;
+  beep(900,.04,'sine',.15);
+  if(side==='l'){S.lLight=!S.lLight;document.getElementById('llight-fx').classList.toggle('on',S.lLight);document.getElementById('llbtn').classList.toggle('on',S.lLight);}
+  else{S.rLight=!S.rLight;document.getElementById('rlight-fx').classList.toggle('on',S.rLight);document.getElementById('rlbtn').classList.toggle('on',S.rLight);}
+}
+function toggleCams(){
+  if(!S.running||S.powerOut)return;
+  S.camUp=!S.camUp;
+  document.getElementById('tablet').style.display=S.camUp?'flex':'none';
+  beep(S.camUp?650:420,.09,'sine',.18);
+  if(S.camUp)renderCam(S.activeCam);
+  if(S.camUp&&S.goldenVisible){S.goldenVisible=false;document.getElementById('golden-hal').style.display='none';}
+}
+function selCam(cam){
+  S.activeCam=cam;renderCam(cam);
+  if(cam==='5')S.chars.lily.peeks=Math.max(0,S.chars.lily.peeks-1);
+  if(S.goldenVisible){S.goldenVisible=false;document.getElementById('golden-hal').style.display='none';}
+}
+function toTitle(){if(gLoop)clearInterval(gLoop);S.running=false;document.getElementById('game').style.display='none';document.getElementById('go-screen').style.display='none';document.getElementById('win-screen').style.display='none';document.getElementById('title-screen').style.display='flex';}
+function restartNight(){startGame(S.night);}
+function nextNight(){if(S.night<5)startGame(S.night+1);else toTitle();}
+
+document.querySelectorAll('.night-btn').forEach(btn=>{
+  btn.addEventListener('click',e=>{e.stopPropagation();selectedNight=parseInt(btn.dataset.n);document.querySelectorAll('.night-btn').forEach(b=>b.classList.remove('sel'));btn.classList.add('sel');});
+});
+document.getElementById('title-screen').addEventListener('click',()=>startGame(selectedNight));
+document.addEventListener('keydown',e=>{
+  if(!S.running)return;
+  switch(e.key){
+    case 'ArrowLeft':toggleLight('l');break;case 'ArrowRight':toggleLight('r');break;
+    case 'z':case 'Z':toggleDoor('l');break;case 'x':case 'X':toggleDoor('r');break;
+    case ' ':case 'c':case 'C':e.preventDefault();toggleCams();break;
+  }
+});
+</script>
+</body>
+</html>
