@@ -573,6 +573,9 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
         <button class="cbtn" data-c="7"  onclick="selCam('7')">CAM 7 — Arcade</button>
         <button class="cbtn" data-c="8"  onclick="selCam('8')">CAM 8 — Party Room</button>
         <button class="cbtn" data-c="9"  onclick="selCam('9')">CAM 9 — Ball Pit</button>
+        <button class="cbtn" data-c="10" onclick="selCam('10')">CAM 10 — Prize Corner</button>
+        <button class="cbtn" data-c="11" onclick="selCam('11')">CAM 11 — Laser Tag</button>
+        <button class="cbtn" data-c="12" onclick="selCam('12')">CAM 12 — Basement</button>
         <br>
         <button class="close-tab" onclick="closeCams(true)">▼ LOWER TABLET ▼</button>
       </div>
@@ -628,6 +631,7 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
   <div id="hit-vignette"></div>
   <div id="kill-flash"></div>
   <div id="fps-hud"></div>
+  <div id="stairs-fade" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:26"></div>
   <!-- OWNER'S CAVE -->
   <div id="cave-hud">
     <div class="cave-title">👑 KEEVE'S CAVE 👑</div>
@@ -707,14 +711,14 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
 //  FIVE NIGHTS AT KEEVY'S — 3D
 // ═══════════════════════════════════════
 
-const CAM_NAMES={'1A':'Show Stage','1B':'Dining Hall','1C':'Supply Room','2A':'West Hall','2B':'West Corner','3':'East Hall','4A':'East Corner','5':'Pirate Cove','6':'Kitchen','7':'Arcade','8':'Party Room','9':'Ball Pit'};
+const CAM_NAMES={'1A':'Show Stage','1B':'Dining Hall','1C':'Supply Room','2A':'West Hall','2B':'West Corner','3':'East Hall','4A':'East Corner','5':'Pirate Cove','6':'Kitchen','7':'Arcade','8':'Party Room','9':'Ball Pit','10':'Prize Corner','11':'Laser Tag','12':'Basement'};
 const ROUTES={keevy:['1A','1B','2A','2B','L'],cado:['1A','1B','1C','2A','2B','L'],poopy:['1A','1B','6','3','4A','R'],lily:['5','3','4A','R']};
 const AI_LEVELS={keevy:[0,3,6,9,13],cado:[3,5,8,11,15],poopy:[0,2,5,8,12],lily:[1,3,6,9,14]};
 const CHARS={keevy:{name:'Keevy',emoji:'🤖',color:'#ff3333',msg:"IT'S ME"},cado:{name:'Balloon Boy',emoji:'🎈',color:'#44aaff',msg:"HA HA HA! I'M SO HAPPY!"},poopy:{name:'Poopy',emoji:'💩',color:'#8B4513',msg:'YOU STEPPED IN IT'},lily:{name:'Lily',emoji:'🤖',color:'#2288ff',msg:'ARRR'},golden:{name:'Golden Keevy',emoji:'👾',color:'#FFD700',msg:"I'M STILL HERE"}};
 const HOUR_LEN=45; // seconds per in-game hour
 
 // ── MAP (grid of 2m cells) ── 0 floor · 1 wall · 2 window · 3 door · 4 table · 5 solid prop (drawn separately)
-const C=2,WALL_H=3,GW=25,GH=21;
+const C=2,WALL_H=3,GW=35,GH=31; // grown to the east and south; every original room keeps its coordinates
 const grid=[];for(let r=0;r<GH;r++)grid.push(new Array(GW).fill(1));
 function carve(c0,r0,c1,r1){for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)grid[r][c]=0;}
 carve(9,1,15,2);   // show stage
@@ -734,6 +738,17 @@ carve(18,11,23,16);grid[12][17]=0;        // party room (off the east hall)
 carve(1,15,6,19);grid[14][3]=0;grid[14][4]=0; // ball pit (through the back of the arcade)
 for(let c=19;c<=22;c++)grid[14][c]=5;     // the long party table
 [[2,9],[3,9],[5,9],[2,13],[3,13],[5,13],[4,11]].forEach(([c,r])=>grid[r][c]=5); // arcade cabinets are solid
+// Second expansion: more rooms east and south
+carve(25,11,30,14);grid[13][24]=0;        // prize corner (off the party room)
+carve(25,16,33,24);grid[15][27]=0;grid[15][28]=0; // laser tag arena (through the prize corner)
+[[27,18],[31,18],[29,21],[27,23],[31,23]].forEach(([c,r])=>grid[r][c]=1); // laser tag pillars
+carve(1,21,7,26);grid[20][3]=0;           // maintenance hall (past the ball pit)
+carve(10,23,18,29);                       // basement: only reachable by the stairs in the office
+// Secret rooms hide behind walls that slide open (6 = secret wall)
+carve(17,1,19,1);grid[1][16]=6;           // backstage corridor, behind the show stage (row 2 stays wall so the dining hall can't see in)
+carve(25,7,28,9);grid[8][24]=6;           // the freezer, behind the kitchen
+carve(20,23,22,27);grid[25][19]=6;        // Keevy's secret lab, inside the basement
+carve(27,26,31,28);grid[25][29]=6;        // the treasure vault, behind laser tag
 
 const DOORS={l:{c:9,r:16,closed:false,mesh:null},r:{c:15,r:16,closed:false,mesh:null}};
 const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
@@ -746,7 +761,9 @@ function seeThrough(c,r){const g=cell(c,r);if(g===0||g===2||g===4||g===5)return 
 const isStage=(c,r)=>r>=1&&r<=2&&c>=9&&c<=15;
 const isOfficeCell=(c,r)=>c>=10&&c<=14&&r>=15&&r<=18;
 const inOffice=(x,z)=>isOfficeCell(cellOf(x),cellOf(z));
-const floorH=(x,z)=>isStage(cellOf(x),cellOf(z))?.4:0;
+// The office stairwell (cell 10,18) slopes down toward the basement
+const isStairDown=(c,r)=>c===10&&r===18;
+const floorH=(x,z)=>{const c=cellOf(x),r=cellOf(z);if(isStage(c,r))return .4;if(isStairDown(c,r))return -Math.min(1,Math.max(0,(z-36.2)/1.5))*2.4;return 0;};
 function roomAt(x,z){
   const c=cellOf(x),r=cellOf(z);
   if(isStage(c,r))return'1A';
@@ -760,8 +777,11 @@ function roomAt(x,z){
   if(c===9&&r===16)return'2B';
   if(c===15&&r===16)return'4A';
   if((c<=6&&r>=9&&r<=13)||(c===7&&r===11))return'7';
-  if(c>=17&&r>=11&&r<=16)return'8';
-  if(c<=6&&r>=14)return'9';
+  if((c>=25&&c<=30&&r>=11&&r<=14)||(c===24&&r===13))return'10';
+  if(c>=25&&r>=15&&r<=24)return'11';
+  if(c>=10&&c<=18&&r>=23)return'12';
+  if(c>=17&&c<=23&&r>=11&&r<=16)return'8';
+  if(c<=6&&r>=14&&r<=19)return'9';
   return'?';
 }
 
@@ -787,9 +807,12 @@ const CAMS={
   '6': {p:[44,2.7,15],t:[44,1,18]},
   '7': {p:[13.2,2.7,18.8],t:[4,.6,26]},
   '8': {p:[47.2,2.7,22.8],t:[39,.6,31]},
-  '9': {p:[13.2,2.7,30.8],t:[5,.3,38]}
+  '9': {p:[13.2,2.7,30.8],t:[5,.3,38]},
+  '10':{p:[61.2,2.7,22.8],t:[52,.6,28]},
+  '11':{p:[67.2,2.7,32.8],t:[55,.6,45]},
+  '12':{p:[37.2,2.7,46.8],t:[25,.6,57]}
 };
-const BAT_SPOTS=[[4,8,'Supply Room'],[46,18,'Kitchen'],[13,7,'Dining Hall'],[37,17,'Dining Hall'],[17,19,'West Hall'],[33,19,'East Hall'],[31,4.5,'Show Stage'],[3,13,'Supply Room'],[3.5,22,'Arcade'],[46,25,'Party Room'],[3,38.5,'Ball Pit']];
+const BAT_SPOTS=[[4,8,'Supply Room'],[46,18,'Kitchen'],[13,7,'Dining Hall'],[37,17,'Dining Hall'],[17,19,'West Hall'],[33,19,'East Hall'],[31,4.5,'Show Stage'],[3,13,'Supply Room'],[3.5,22,'Arcade'],[46,25,'Party Room'],[3,38.5,'Ball Pit'],[55,25,'Prize Corner'],[61,41,'Laser Tag'],[9,48,'Maintenance Hall']];
 
 // ── STATE ──
 const kidMode=true; // always on — keeps the game friendly for kids
@@ -1087,7 +1110,7 @@ const GFX_GPU=(()=>{
 })();
 // 0 = full, 1 = lower resolution, 2 = also fewer lights, 3 = lowest resolution
 let gfxLevel=GFX_GPU.software?3:0;
-const GFX_MINOR_LIGHTS=['supply','cove','kitchen','doorLfill','doorRfill','js','arcade','party','ballpit'];
+const GFX_MINOR_LIGHTS=['supply','cove','kitchen','doorLfill','doorRfill','js','arcade','party','ballpit','prize','basement'];
 function gfxPixelRatio(){
   const dpr=window.devicePixelRatio||1;
   if(gfxMode==='high')return Math.min(dpr,1.5);
@@ -1213,6 +1236,7 @@ function buildExtraRooms(){
   Lt.ballpit=new THREE.PointLight(0xffeecc,.8,12,1.4);Lt.ballpit.position.set(8,2.6,35);scene.add(Lt.ballpit);
 }
 function extraRoomLights(po){
+  moreRoomLights(po);
   if(!Lt.arcade)return;
   Lt.arcade.intensity=po?0:.75+Math.random()*.25;
   Lt.party.intensity=po?0:.9;Lt.ballpit.intensity=po?0:.8;
@@ -1228,6 +1252,174 @@ function arcadeTry(){
     return true;
   }
   return false;
+}
+
+// ═══════════ SECOND EXPANSION: PRIZES, LASER TAG, MAINTENANCE, BASEMENT, SECRETS ═══════════
+let wallMesh=null;const wallIndex={};
+// Secret walls: the face the player can see (x/z of the face, which way it faces) and the room behind it
+const SECRETS=[
+  {id:'backstage',name:'Backstage',      c:16,r:1, fx:32,  fz:3,   ry:-Math.PI/2},
+  {id:'freezer',  name:'The Freezer',    c:24,r:8, fx:48,  fz:17,  ry:-Math.PI/2},
+  {id:'lab',      name:'Keevy\'s Secret Lab',c:19,r:25,fx:38,fz:51, ry:-Math.PI/2},
+  {id:'vault',    name:'The Treasure Vault',c:29,r:25,fx:59,fz:50, ry:Math.PI},
+];
+const SECRET_REWARD=25;
+let secretsFound=new Set();try{secretsFound=new Set(JSON.parse(localStorage.getItem('keevys_secrets')||'[]'));}catch(e){}
+let stairCooldown=0,basementVisited=false;
+function buildMoreRooms(){
+  const hatCols=[0xff3355,0x33cc66,0x3388ff,0xffcc00,0xaa44ff,0xff8833];
+  // ── Prize Corner (x 50-62, z 22-30) ──
+  mesh(G.box(1,1,4),M(0x7a1a3a,{roughness:.5}),60.8,.5,24.8,scene);
+  mesh(G.box(1.1,.06,4.1),M(0xffcc33,{metalness:.6,roughness:.3}),60.8,1.02,24.8,scene);
+  for(let row=0;row<3;row++){
+    mesh(G.box(9,.06,.5),M(0x5a3a20),56,.9+row*.65,22.4,scene);
+    for(let i=0;i<9;i++){const x=52+i,y=1.05+row*.65;
+      if((i+row)%3===0){mesh(G.sph(.18,10),M(0x8b5a2b),x,y+.08,22.45,scene);[-1,1].forEach(s=>mesh(G.sph(.07,8),M(0x8b5a2b),x+s*.12,y+.24,22.45,scene));}
+      else if((i+row)%3===1)mesh(G.box(.28,.28,.28),M(hatCols[(i+row)%6]),x,y+.14,22.45,scene);
+      else mesh(G.sph(.15,10),M(hatCols[(i*2+row)%6],{roughness:.3}),x,y+.15,22.45,scene);}
+  }
+  const ticket=new THREE.Group();ticket.position.set(61.2,0,28.6);scene.add(ticket);
+  mesh(G.box(.8,1.6,.6),M(0xdd2244),0,.8,0,ticket);mesh(G.box(.5,.3,.02),E(0xffdd33,1.2),-.41,1.2,0,ticket).rotation.y=-Math.PI/2;
+  const ps=textPlane(4,.7,'🎟️ PRIZE CORNER 🎟️',{bg:'#3a0a22',color:'#ffd700',border:'#ff66aa',glow:true});ps.position.set(56,2.5,22.1);scene.add(ps);
+  Lt.prize=new THREE.PointLight(0xffd9a0,.8,12,1.4);Lt.prize.position.set(56,2.6,26);scene.add(Lt.prize);
+
+  // ── Laser tag arena (x 50-68, z 32-50): neon pillars and targets ──
+  [[27,18],[31,18],[29,21],[27,23],[31,23]].forEach(([c,r],i)=>{
+    const x=cc(c),z=cc(r),col=[0x22ffee,0xff44cc,0x44ff66][i%3];
+    [[0,-1.01,0],[0,1.01,0],[-1.01,0,Math.PI/2],[1.01,0,Math.PI/2]].forEach(([dx,dz,ry])=>{const s=mesh(G.box(1.6,.08,.04),E(col,1.6),x+dx,1.4,z+dz,scene);s.rotation.y=ry;});
+  });
+  for(let i=0;i<6;i++){const tgt=mesh(G.cyl(.35,.35,.04,20),E(i%2?0xff3355:0x22ffee,1.4),66+1.95,1.6,34+i*2.6,scene);tgt.rotation.z=Math.PI/2;}
+  const lt=textPlane(5,.8,'⚡ LASER TAG ⚡',{bg:'#05001a',color:'#44ff66',border:'#22ffee',glow:true});lt.position.set(59,2.5,32.1);scene.add(lt);
+  const ltFloor=mesh(new THREE.PlaneGeometry(18,18),M(0x15102a,{roughness:.9}),59,.01,41,scene);ltFloor.rotation.x=-Math.PI/2;
+
+  // ── Maintenance hall (x 2-16, z 42-54): pipes, a mop and a fuse box ──
+  [44.6,45.2].forEach((z,i)=>mesh(G.cyl(.09,.09,14,8),M(i?0x8a6a3a:0x666e76,{metalness:.6,roughness:.4}),9,2.6-i*.25,z,scene).rotation.z=Math.PI/2);
+  mesh(G.cyl(.25,.22,.4,14),M(0xffcc00),3,.2,52.8,scene);mesh(G.cyl(.02,.02,1.4,6),M(0x8a6a3a),3.1,.9,52.7,scene).rotation.z=.15;
+  const fuse=mesh(G.box(.8,1,.15),M(0x556066,{metalness:.5}),15.9,1.5,48,scene);fuse.rotation.y=Math.PI/2;
+  const staff=textPlane(2.6,.5,'STAFF ONLY',{bg:'#222',color:'#ffcc00',border:'#ffcc00'});staff.position.set(9,2.3,42.1);scene.add(staff);
+
+  // ── Basement (x 20-38, z 46-60): boiler, crates, spare parts, flickering bulb ──
+  const bFloor=mesh(new THREE.PlaneGeometry(18,14),M(0x3a3a3e,{roughness:1}),29,.01,53,scene);bFloor.rotation.x=-Math.PI/2;
+  const boiler=new THREE.Group();boiler.position.set(35,0,57);scene.add(boiler);
+  mesh(G.cyl(1,1,2.4,20),M(0x5a4a3a,{metalness:.6,roughness:.5}),0,1.2,0,boiler);
+  mesh(G.cyl(.25,.25,.1,12),E(0xff5500,2),0,.6,1.01,boiler).rotation.x=Math.PI/2;
+  mesh(G.cyl(.12,.12,1.2,8),M(0x666e76,{metalness:.6}),0,2.8,0,boiler);
+  [[24,58,1.1],[25.4,58.5,.8],[24.4,56.8,.9],[33,48.5,1],[34.3,48.4,.7]].forEach(([x,z,s])=>mesh(G.box(s,s,s),M(0x7a5a32,{roughness:.9}),x,s/2,z,scene));
+  // a shelf of spare animatronic heads with glowing eyes
+  mesh(G.box(4,.08,.6),M(0x3a2a1a),29,1.4,59.6,scene);
+  [[27.6,0x8b5a2b],[29,0xb8c0c8],[30.4,0x2288ff]].forEach(([x,col])=>{
+    mesh(G.sph(.32,14),M(col,{roughness:.6}),x,1.76,59.5,scene);
+    [-1,1].forEach(s=>mesh(G.sph(.05,8),E(0xff2200,2.5),x+s*.11,1.82,59.2,scene));
+  });
+  const bsign=textPlane(3,.5,'B A S E M E N T',{bg:'#111',color:'#aa2222'});bsign.position.set(29,2.5,46.1);scene.add(bsign);
+  const scrawl=textPlane(2.4,.6,"DON'T LET\nTHEM SEE YOU",{bg:'#3a3a3e',color:'#661111',size:26});scrawl.position.set(37.9,1.6,53);scrawl.rotation.y=-Math.PI/2;scene.add(scrawl);
+  Lt.basement=new THREE.PointLight(0xffaa66,.7,12,1.5);Lt.basement.position.set(29,2.6,52);scene.add(Lt.basement);
+  mesh(G.sph(.1,10),E(0xffcc88,2),29,2.85,52,scene);
+
+  // ── Stairs: office stairwell going down, and the basement stairs going back up ──
+  const concrete=M(0x6a6a72,{roughness:1});
+  for(let i=0;i<6;i++){const top=-(i+.5)*.4;mesh(G.box(1.95,.4,.34),concrete,21,top-.2,36.17+i*.333,scene);}
+  mesh(G.box(.1,2.7,2),concrete,20.05,-1.35,37,scene);mesh(G.box(.1,2.7,2),concrete,21.95,-1.35,37,scene);mesh(G.box(2,2.7,.1),concrete,21,-1.35,37.95,scene);
+  mesh(G.box(2,.1,2),concrete,21,-2.7,37,scene);
+  mesh(G.box(.06,.9,1.7),M(0xffcc33,{metalness:.7,roughness:.3}),22,.45,37.1,scene);
+  const down=textPlane(1.6,.4,'⬇ BASEMENT',{bg:'#111',color:'#ffcc33',size:44});down.position.set(20.06,2.2,37);down.rotation.y=Math.PI/2;scene.add(down);
+  for(let i=0;i<6;i++){const top=(i+1)*.4;mesh(G.box(1.95,top,.34),concrete,23,top/2,47.83-i*.333,scene);}
+  const up=textPlane(1.4,.4,'⬆ OFFICE',{bg:'#111',color:'#ffcc33',size:44});up.position.set(23,2.75,46.06);scene.add(up);
+
+  // ── The office EXIT door (locked until 6 AM) ──
+  mesh(G.box(1.5,2.4,.12),M(0x4a1010,{roughness:.6,metalness:.2}),25,1.2,37.94,scene);
+  mesh(G.box(1.2,.08,.08),M(0xc0c8d0,{metalness:.9,roughness:.2}),25,1.1,37.83,scene);
+  const exit=textPlane(1,.32,'EXIT',{bg:'#063',color:'#9f9',size:110,glow:true});exit.position.set(25,2.62,37.86);exit.rotation.y=Math.PI;scene.add(exit);
+
+  // ── Secret rooms ──
+  // backstage: costume rack, an empty Keevy suit and a creepy mirror
+  mesh(G.box(2,.06,.06),M(0x888888,{metalness:.8}),37,1.8,2.3,scene);
+  [35.4,36.6,37.8].forEach((x,i)=>mesh(G.box(.5,1,.15),M(hatCols[i]),x,1.25,2.3,scene));
+  const suit=buildModel('keevy');suit.scale.setScalar(.75);suit.position.set(38.9,0,3.2);suit.rotation.y=-Math.PI/2-.4;scene.add(suit);suit.userData.eyeMat.emissiveIntensity=0;
+  mesh(G.box(.06,1.8,.9),M(0xccd6e0,{metalness:1,roughness:.05}),39.9,1.1,3,scene);
+  const dne=textPlane(2,.45,'DO NOT ENTER',{bg:'#300',color:'#f44',size:40});dne.position.set(37,2.4,2.06);scene.add(dne);
+  // the freezer: ice blocks and Golden Keevy frozen solid
+  const ice=new THREE.MeshStandardMaterial({color:0xaee8ff,transparent:true,opacity:.45,roughness:.1,metalness:.1,emissive:0x113344});
+  [[51,15],[51.2,18.6],[56.5,15]].forEach(([x,z])=>mesh(G.box(1,1,1),ice,x,.5,z,scene));
+  const frozen=buildModel('golden');frozen.scale.setScalar(.75);frozen.position.set(55,0,17.5);frozen.rotation.y=-1.2;scene.add(frozen);
+  mesh(G.box(1.8,2.6,1.6),ice,55,1.3,17.5,scene);
+  // the lab: glowing tubes and a blueprint
+  [[41,47.5],[43,47.5],[41,54.5],[43,54.5]].forEach(([x,z])=>{
+    mesh(G.cyl(.35,.35,2.2,16),new THREE.MeshStandardMaterial({color:0x66ff99,transparent:true,opacity:.35,emissive:0x22aa55,emissiveIntensity:1.2}),x,1.1,z,scene);
+    mesh(G.cyl(.4,.4,.15,16),M(0x333333,{metalness:.8}),x,.08,z,scene);
+  });
+  const bp=new THREE.Mesh(new THREE.PlaneGeometry(2.4,1.6),new THREE.MeshBasicMaterial({map:canvasTex(256,170,(g,W,H)=>{
+    g.fillStyle='#0b3a8a';g.fillRect(0,0,W,H);g.strokeStyle='#cfe3ff';g.lineWidth=2;
+    g.strokeRect(8,8,W-16,H-16);g.beginPath();g.arc(W/2,H*.38,28,0,Math.PI*2);g.stroke();g.strokeRect(W/2-22,H*.55,44,52);
+    [[-12,-4],[12,-4]].forEach(([dx,dy])=>{g.beginPath();g.arc(W/2+dx,H*.38+dy,5,0,Math.PI*2);g.stroke();});
+    g.fillStyle='#cfe3ff';g.font='bold 18px Courier New';g.textAlign='center';g.fillText('KEEVY 2.0',W/2,24);
+  })}));
+  bp.position.set(44.9,1.6,51);bp.rotation.y=-Math.PI/2;scene.add(bp);
+  // the vault: piles of gold and a treasure chest
+  const gold=M(0xffcc33,{metalness:.9,roughness:.25,emissive:0x332200});
+  [[56,54.5],[60,55.5],[62,53]].forEach(([x,z])=>{for(let k=0;k<5;k++)mesh(G.cyl(.5-k*.09,.5-k*.09,.12,18),gold,x,.06+k*.12,z,scene);});
+  const chest=new THREE.Group();chest.position.set(59,0,53);scene.add(chest);
+  mesh(G.box(1.2,.7,.8),M(0x6b3a1a),0,.35,0,chest);mesh(G.box(1.25,.12,.85),gold,0,.72,0,chest);mesh(G.box(.15,.2,.05),gold,0,.5,-.42,chest);
+  const vs=textPlane(3,.5,"👑 KEEVE'S VAULT 👑",{bg:'#2a1a00',color:'#ffd700',size:40});vs.position.set(56,2.4,52.06);scene.add(vs);
+  // a faint clue on the room side of every secret wall
+  for(const s of SECRETS){
+    const clue=new THREE.Mesh(new THREE.PlaneGeometry(.55,.55),new THREE.MeshBasicMaterial({transparent:true,opacity:.55,depthWrite:false,map:canvasTex(64,64,(g,W,H)=>{g.clearRect(0,0,W,H);g.font='44px serif';g.textAlign='center';g.textBaseline='middle';g.globalAlpha=.8;g.fillText('✋',W/2,H/2);})}));
+    clue.position.set(s.fx+(s.ry===Math.PI?0:-.02),1.3,s.fz+(s.ry===Math.PI?-.02:0));clue.rotation.y=s.ry;scene.add(clue);s.clue=clue;
+  }
+}
+function moreRoomLights(po){
+  if(!Lt.prize)return;
+  Lt.prize.intensity=po?0:.8;
+  Lt.basement.intensity=po?0:(Math.random()<.06?.1:.7);
+}
+// Is the player near this point and looking roughly at it?
+function nearAndFacing(x,z,dist){
+  const dx=x-P.x,dz=z-P.z,d=Math.hypot(dx,dz);
+  if(d>dist)return false;
+  return d<.6||(-Math.sin(P.yaw)*dx-Math.cos(P.yaw)*dz)/d>.5;
+}
+function secretAt(){for(const s of SECRETS)if(grid[s.r][s.c]===6&&nearAndFacing(s.fx,s.fz,2))return s;return null;}
+function secretTry(){
+  const s=secretAt();if(!s)return false;
+  // slide the wall away
+  grid[s.r][s.c]=0;
+  const i=wallIndex[s.r*GW+s.c];
+  if(wallMesh&&i!==undefined){wallMesh.setMatrixAt(i,new THREE.Matrix4().makeScale(0,0,0));wallMesh.instanceMatrix.needsUpdate=true;}
+  if(s.clue)s.clue.visible=false;
+  beep(70,.6,'sawtooth',.25,40);setTimeout(()=>[523,659,784,1047].forEach((f,k)=>setTimeout(()=>beep(f,.12,'triangle',.25),k*90)),400);
+  if(!secretsFound.has(s.id)){
+    secretsFound.add(s.id);try{localStorage.setItem('keevys_secrets',JSON.stringify([...secretsFound]));}catch(e){}
+    shopGiveTokens(SECRET_REWARD);
+    toast(`🔍 SECRET ROOM FOUND: ${s.name}! +${SECRET_REWARD} Faz-Tokens (${secretsFound.size}/${SECRETS.length} found)`,4500);
+  } else toast(`🔍 The wall slides open: ${s.name}`,2500);
+  return true;
+}
+function exitTry(){
+  if(!nearAndFacing(25,37.9,2.2))return false;
+  toast('🚪 The EXIT is locked tight. Nobody leaves before 6 AM...',2800);
+  [0,120,240].forEach(t=>setTimeout(()=>beep(110,.08,'square',.3,80),t));
+  return true;
+}
+// Walking down the office stairs or up the basement stairs moves you between floors
+function stairsTick(dt){
+  if(stairCooldown>0){stairCooldown-=dt;return;}
+  const c=cellOf(P.x),r=cellOf(P.z);
+  if(isStairDown(c,r)&&P.z>37.45)stairsGo(23,49.2,Math.PI,"⬇ You crept down into the BASEMENT... it's cold down here.");
+  else if(c===11&&r===23&&P.z<46.7)stairsGo(21,35.2,0,'⬆ Back up in the security office.');
+}
+function stairsGo(x,z,yaw,msg){
+  const f=document.getElementById('stairs-fade');f.style.transition='none';f.style.opacity=1;
+  P.x=x;P.z=z;P.yaw=yaw;P.ey=(S.mounted?2.35:1.6)+floorH(x,z);stairCooldown=1;
+  [0,180,360,540].forEach(t=>setTimeout(()=>beep(140,.06,'triangle',.15),t));
+  setTimeout(()=>{f.style.transition='opacity .6s';f.style.opacity=0;},120);
+  if(msg&&(!basementVisited||msg.startsWith('⬆')))toast(msg,2800);
+  basementVisited=true;
+}
+function moreRoomsHint(){
+  if(S.camUp||S.downed)return;
+  const h=document.getElementById('hint');
+  if(secretAt()){h.className='';h.textContent='[E] Something is odd about this wall...';}
+  else if(nearAndFacing(25,37.9,2.2)){h.className='';h.textContent='[E] EXIT';}
 }
 
 // ═══════════ WORLD ═══════════
@@ -1250,14 +1442,26 @@ function initWorld(){
   const ceilTex=canvasTex(64,64,(g)=>{g.fillStyle='#1c1c1a';g.fillRect(0,0,64,64);g.strokeStyle='#0a0a0a';g.lineWidth=3;g.strokeRect(0,0,64,64);for(let i=0;i<80;i++){g.fillStyle='rgba(0,0,0,.4)';g.fillRect(Math.random()*64,Math.random()*64,1,1);}},GW,GH);
 
   // floor + ceiling
-  const fl=mesh(new THREE.PlaneGeometry(GW*C,GH*C),M(0xffffff,{map:floorTex,roughness:.6,metalness:.1}),GW*C/2,0,GH*C/2,scene);fl.rotation.x=-Math.PI/2;
+  // The floor is one big shape with a hole cut out for the office stairwell.
+  // Shape y = -world z, so after rotating it flat the hole lines up with the stair cell.
+  floorTex.repeat.set(1,1);
+  const floorShape=new THREE.Shape([new THREE.Vector2(0,0),new THREE.Vector2(GW*C,0),new THREE.Vector2(GW*C,-GH*C),new THREE.Vector2(0,-GH*C)]);
+  floorShape.holes.push(new THREE.Path([new THREE.Vector2(20,-36),new THREE.Vector2(20,-38),new THREE.Vector2(22,-38),new THREE.Vector2(22,-36)]));
+  const fl=mesh(new THREE.ShapeGeometry(floorShape),M(0xffffff,{map:floorTex,roughness:.6,metalness:.1}),0,0,0,scene);fl.rotation.x=-Math.PI/2;
   const ce=mesh(new THREE.PlaneGeometry(GW*C,GH*C),M(0xffffff,{map:ceilTex,roughness:1,metalness:0}),GW*C/2,WALL_H,GH*C/2,scene);ce.rotation.x=Math.PI/2;
 
   // walls (instanced)
-  const wallCells=[];
-  for(let r=0;r<GH;r++)for(let c=0;c<GW;c++){if(grid[r][c]!==1)continue;let near=false;for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){const g=cell(c+dc,r+dr);if(g!==1)near=true;}if(near)wallCells.push([c,r]);}
+  const wallCells=[],isWall=g=>g===1||g===6;
+  for(let r=0;r<GH;r++)for(let c=0;c<GW;c++){if(!isWall(grid[r][c]))continue;let near=false;for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){const g=cell(c+dc,r+dr);if(!isWall(g))near=true;}if(near)wallCells.push([c,r]);}
   const wm=new THREE.InstancedMesh(G.box(C,WALL_H,C),M(0xffffff,{map:wallTex,roughness:.9,metalness:0}),wallCells.length);
-  const mtx=new THREE.Matrix4();wallCells.forEach(([c,r],i)=>{mtx.makeTranslation(cc(c),WALL_H/2,cc(r));wm.setMatrixAt(i,mtx);});scene.add(wm);
+  const mtx=new THREE.Matrix4(),wcol=new THREE.Color();
+  wallCells.forEach(([c,r],i)=>{
+    mtx.makeTranslation(cc(c),WALL_H/2,cc(r));wm.setMatrixAt(i,mtx);
+    wallIndex[r*GW+c]=i;
+    // darker, colder walls down in the basement; purple-tinted walls around laser tag
+    wm.setColorAt(i,wcol.setHex(c>=9&&c<=23&&r>=22?0x7f8a99:c>=24&&r>=15&&r<=25?0x9a88c8:0xffffff));
+  });
+  scene.add(wm);wallMesh=wm;
 
   const wallMat=M(0xffffff,{map:wallTex,roughness:.9,metalness:0});
   // windows
@@ -1358,6 +1562,7 @@ function initWorld(){
   const ft=new THREE.Object3D();ft.position.set(0,0,-5);camera.add(ft);Lt.flash.target=ft;
   Lt.js=new THREE.PointLight(0xffaa88,0,6,1.2);Lt.js.position.set(0,.6,-.1);camera.add(Lt.js);
   buildExtraRooms();
+  buildMoreRooms();
   applyGraphics();
 
   // animatronics
@@ -1878,7 +2083,7 @@ function update(dt){
     else{for(const ch of Object.values(chars)){updateChar(ch,dt);if(!S.running)break;}if(S.running){updGolden(dt);updBattery(dt);updateCombat(dt);}}
     chaseFX(dt);
     if(S.camUp){camUiT-=dt;if(camUiT<=0){camUiT=.4;renderCamUI();}}
-    updatePowerUI();updateStatus();updateHint();
+    updatePowerUI();updateStatus();updateHint();moreRoomsHint();
   }
   // place & animate animatronics
   for(const ch of Object.values(chars)){
@@ -1913,11 +2118,13 @@ function updatePlayer(dt){
   camera.position.set(P.x,P.ey+(moving?Math.sin(P.bobT)*.05:0),P.z);
   camera.rotation.set(P.pitch,P.yaw,0);
   updateFPArm(dt,moving);
+  stairsTick(dt);
 }
 function free(x,z){
   const r=.28;
   for(const dx of[-r,r])for(const dz of[-r,r])if(!passable(cellOf(x+dx),cellOf(z+dz)))return false;
   if(x>22.6&&x<27.4&&z>30.2&&z<32.2)return false; // desk
+  if(x>21.55&&x<22.45&&z>36.5&&z<38.1)return false; // stairwell railing: only go down the stairs from the front
   return true;
 }
 
@@ -2149,7 +2356,7 @@ function getAim(){
   const h=raycaster.intersectObjects(buttons,false);
   return h.length&&h[0].distance<2.8?h[0].object.userData:null;
 }
-function interact(){const a=getAim();if(!a){if(S.running&&!S.camUp&&!S.downed)arcadeTry();return;}if(a.act==='door')toggleDoor(a.side);else toggleLight(a.side);}
+function interact(){const a=getAim();if(!a){if(S.running&&!S.camUp&&!S.downed)arcadeTry()||exitTry()||secretTry();return;}if(a.act==='door')toggleDoor(a.side);else toggleLight(a.side);}
 
 function doorBlocked(side,byG){
   const d=DOORS[side];if(d.closed)return null;
@@ -4274,7 +4481,7 @@ requestAnimationFrame(gpPoll);
 if(typeof THREE==='undefined')document.getElementById('load-err').style.display='block';
 
 // ═══════════ COMBAT ═══════════
-const GUN_SPOTS=[[7,11,'Supply Room'],[17,15,'West Hall'],[35,11,'Kitchen'],[41,21,'Dining Hall'],[12.5,26.5,'Arcade'],[47,33,'Party Room']];
+const GUN_SPOTS=[[7,11,'Supply Room'],[17,15,'West Hall'],[35,11,'Kitchen'],[41,21,'Dining Hall'],[12.5,26.5,'Arcade'],[47,33,'Party Room'],[66,47,'Laser Tag'],[33,57,'Basement']];
 const PLAYER_MAX_HP=100;
 let playerHP=PLAYER_MAX_HP,gunHeld=false,gunAmmo=0;
 let hitFlashT=0,killFlashT=0,muzzleLight=null;

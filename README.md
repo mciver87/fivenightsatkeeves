@@ -32,7 +32,9 @@ You're the night guard at **Keevy's Family Pizzeria**. Survive from 12 AM to 6 A
 ## What's inside
 
 - **5 nights**, with Golden Keevy haunting the office from Night 3.
-- **A big pizzeria**: show stage, dining hall, Pirate Cove, kitchen, supply room, the office, plus an Arcade full of broken machines, a Party Room and a Ball Pit, all on the security cameras.
+- **A huge pizzeria**: show stage, dining hall, Pirate Cove, kitchen, supply room, an Arcade full of broken machines, a Party Room, a Ball Pit, a Prize Corner, a Laser Tag Arena and a Maintenance Hall, with 12 security cameras.
+- **The security office** has a locked EXIT door (no leaving before 6 AM!) and stairs down to a creepy **Basement**.
+- **4 secret rooms** hide behind walls with a faint clue on them. Press E to slide the wall open and earn Faz-Tokens the first time you find each one.
 - **Co-op multiplayer** for up to 20 guards, with revives, callouts and a team bonus. You can also join as an animatronic.
 - **Costume shop**: costumes, bundles, pets that follow you around, and one-night gear, all bought with Faz-Tokens you earn by surviving. Click a costume or pet's 3D preview to rotate it.
 - **My Inventory**: equip your costumes and pets, or sell them and unused gear for Faz-Tokens. Each sell button shows the refund before you confirm. Free rewards and your original guard uniform cannot be sold.
