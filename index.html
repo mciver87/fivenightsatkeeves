@@ -3667,6 +3667,14 @@ if(location.protocol.startsWith('http'))fetch('/lan-hosts',{cache:'no-store'}).t
   const b=document.getElementById('ts-net-badge');
   b.textContent='📡 LAN MODE: friends on your network can join';b.style.color='#33cc66';
   if(document.getElementById('tsJoinPanel').classList.contains('show'))lanStartListing();
+  // Arrived from the owner's golden join on another copy of the game: open the in-progress list right away
+  const qs=new URLSearchParams(location.search);
+  if(qs.get('join')==='progress'){
+    history.replaceState(null,'',location.pathname);
+    const nm=qs.get('name');
+    if(nm){const ni=document.getElementById('tsNameInput');ni.value=nm.slice(0,16);ni.dispatchEvent(new Event('input'));}
+    if(isOwnerName(tsGetName()))tsOwnerJoin();else tsShowJoin();
+  }
 }).catch(()=>{});
 
 function lanStartListing(){
@@ -3820,9 +3828,28 @@ function tsOwnerJoin(){
   document.getElementById('tsJoinPanel').querySelector('h3').textContent='👑 JOIN GAME IN PROGRESS';
   document.getElementById('tsJoinPanel').classList.add('show');
   document.getElementById('tsJoinErr').textContent='';
-  document.getElementById('tsLanList')._k='';
-  if(LAN_MODE)lanStartListing();
-  else setTimeout(()=>document.getElementById('tsJoinCode').focus(),80);
+  const box=document.getElementById('tsLanList');box._k='';
+  if(LAN_MODE){lanStartListing();return;}
+  // Not opened from the LAN server (double-clicked index.html, GitHub...): find the server and hop over to it,
+  // where the nights in progress are listed. No room code needed.
+  joinPanelCodeMode(false);
+  box.innerHTML='<div class="ts-hint" style="animation:blink 1.4s infinite">📡 Looking for games in progress...</div>';
+  const go=host=>{location.href='http://'+host+'/?join=progress&name='+encodeURIComponent(tsGetName());};
+  if(location.protocol==='https:'){go(LAN_HOME);return;} // a secure page can't check first, so just go
+  lanFindHome().then(host=>{
+    if(host){go(host);return;}
+    // the browser may block the quick check, so offer the jump anyway
+    box.innerHTML='<div class="ts-hint" style="color:#ffcc66">Couldn\'t check the LAN server from here. Make sure <b>Start LAN Server.bat</b> is running, then:</div>';
+    const b=document.createElement('button');b.className='ts-btn ts-owner-gold';b.style.margin='6px 0';
+    b.textContent='👑 SHOW GAMES IN PROGRESS';b.onclick=()=>go(LAN_HOME);box.appendChild(b);
+  });
+}
+// Where the LAN server normally runs (the computer with Start LAN Server.bat)
+const LAN_HOME='192.168.1.182:8080';
+function lanFindHome(){
+  const c=new AbortController();setTimeout(()=>c.abort(),3000);
+  // no-cors: we only need to know the server answers
+  return fetch('http://'+LAN_HOME+'/lan-version',{mode:'no-cors',cache:'no-store',signal:c.signal}).then(()=>LAN_HOME).catch(()=>null);
 }
 updateRoleUI();
 loadCreators();
@@ -4184,7 +4211,13 @@ function tsShowJoin(){
   document.getElementById('tsJoinPanel').classList.add('show');
   document.getElementById('tsJoinErr').textContent='';
   if(LAN_MODE)lanStartListing();
-  else setTimeout(()=>document.getElementById('tsJoinCode').focus(),80);
+  else{joinPanelCodeMode(true);setTimeout(()=>document.getElementById('tsJoinCode').focus(),80);}
+}
+// Off the LAN server the join panel asks for a room code; the owner's golden join never does
+function joinPanelCodeMode(on){
+  document.getElementById('tsCodeArea').style.display=on?'contents':'none';
+  document.getElementById('tsJoinNextBtn').style.display=on?'':'none';
+  document.getElementById('tsLanArea').style.display=on?'none':'';
 }
 
 function tsJoinNext(){
