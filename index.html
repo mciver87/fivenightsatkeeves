@@ -1693,6 +1693,14 @@ function keysReset(){
   gateLocks.forEach(l=>{l.visible=true;l.userData.body.material.emissive.setHex(0);});
   keyHud();
 }
+// Next night: keys you already found stay found, and the rest stay in the same hiding spots
+function keysCarryOver(){
+  gateOpenT=-1;gateHalves.forEach(h=>h.rotation.y=0);
+  if(gateChain)gateChain.visible=true;if(gateSign)gateSign.visible=true;
+  gateLocks.forEach(l=>l.visible=true);
+  keyHud();
+  if(keysFound>0)setTimeout(()=>toast(`🔑 You still have your ${keysFound}/6 keys from last night!${keysFound<6?` ${6-keysFound} still hidden.`:' Go open the gate!'}`,3500),1500);
+}
 function keyHud(){
   const el=document.getElementById('key-hud');if(!el)return;
   el.style.display=S.running&&!isAnimatronicPlayer?'block':'none';
@@ -2629,7 +2637,7 @@ function initState(night){
     ch.heading=ch.goalHead;const sp=spotOf(id,ch.room);ch.x=sp[0];ch.z=sp[1];ch.model.visible=true;
   }
 }
-function startGame(night){
+function startGame(night,keepKeys=false){
   if(typeof THREE==='undefined'){document.getElementById('load-err').style.display='block';return;}
   if(!started){initWorld();started=true;}
   initState(night);
@@ -2642,7 +2650,9 @@ function startGame(night){
   document.querySelector('.go-title').textContent=kidMode?'TAG! YOU\'RE IT!':'GAME OVER';
   document.querySelector('.go-title').style.color=kidMode?'#ffaa33':'#cc0000';
   ['go-screen','win-screen','escape-screen','js-overlay','tablet'].forEach(id=>document.getElementById(id).style.display='none');
-  keysReset();invisFX();
+  // going on to the next night keeps the keys you found (and the ones still hidden stay put)
+  if(keepKeys&&keyItems.length)keysCarryOver();else keysReset();
+  invisFX();
   document.getElementById('golden-fx').style.display='none';
   document.getElementById('win-token-reward').classList.remove('show');
   document.getElementById('game').classList.remove('dead');
@@ -3204,7 +3214,7 @@ function restartNight(){
   }
   startGame(S.night);
 }
-function nextNight(){if(S.night<5)startGame(S.night+1);else toTitle();}
+function nextNight(){if(S.night<5)startGame(S.night+1,true);else toTitle();}
 
 // ═══════════ INPUT ═══════════
 document.querySelectorAll('.night-btn').forEach(btn=>{
