@@ -1660,19 +1660,26 @@ function outsideTick(dt){
 }
 // ═══════════ SIX KEYS: find them all, unlock the gate's six padlocks and escape ═══════════
 let gateHalves=[],gateLocks=[],gateChain=null,gateSign=null,keyItems=[],keysFound=0,gateOpenT=-1;
-// Hiding spots all over the property; six are picked at random each night
-const KEY_SPOTS=[[6,8,'Supply Room'],[22,8,'Dining Hall'],[20,3,'Show Stage'],[44,9,'Pirate Cove'],[44,18,'Kitchen'],[6,22,'Arcade'],
-  [42,26,'Party Room'],[6,34,'Ball Pit'],[55,26,'Prize Corner'],[58,46,'Laser Tag'],[6,50,'Maintenance Hall'],[32,56,'Basement'],
-  [60,6,'Front Lobby'],[80,70,'Parking Lot'],[48,74,'Back Lot'],[57,55,"Keeve's Vault",1],[52,16,'Freezer',1],[42,52,'Secret Lab',1]];
+// Hiding spots tucked into dark corners all over the property; six are picked at random for each new run.
+// Keys lie flat on the floor and only glint when your flashlight catches them (or with a rare faint twinkle).
+const KEY_SPOTS=[[2.5,13.5,'Supply Room'],[12.5,17.5,'Dining Hall'],[18.6,2.5,'Show Stage'],[47.5,6.5,'Pirate Cove'],[40.5,19.5,'Kitchen'],
+  [13.5,18.5,'Arcade'],[47.5,33.5,'Party Room'],[2.5,39.5,'Ball Pit'],[50.5,29.5,'Prize Corner'],[67.5,49.5,'Laser Tag'],
+  [15.5,42.5,'Maintenance Hall'],[20.5,59.5,'Basement'],[50.5,4.5,'Front Lobby'],[91.3,79.3,'Parking Lot'],[12.7,62.7,'Back Lot'],
+  [16.4,26,'West Hall'],[33.6,20,'East Hall'],[57.5,73.6,'Back Lot'],
+  [63.5,57.5,"Keeve's Vault",1],[57.5,19.5,'Freezer',1],[45.5,55.5,'Secret Lab',1],[39.5,3.5,'Backstage',1]];
+const KEY_REACH=.9; // you have to walk right up to a key to grab it
 function buildKeyModel(){
-  const k=new THREE.Group(),spin=new THREE.Group(),gold=new THREE.MeshStandardMaterial({color:0xffd34d,metalness:.85,roughness:.25,emissive:0xaa7700,emissiveIntensity:.9});
-  k.add(spin);k.userData.spin=spin;
+  const k=new THREE.Group(),spin=new THREE.Group();
+  const gold=new THREE.MeshStandardMaterial({color:0xb8952e,metalness:.85,roughness:.4,emissive:0xaa7700,emissiveIntensity:.05});
+  k.add(spin);k.userData.spin=spin;k.userData.gold=gold;
   const ring=new THREE.Mesh(new THREE.TorusGeometry(.13,.04,8,18),gold);ring.position.y=.2;spin.add(ring);
   mesh(G.box(.05,.42,.05),gold,0,-.08,0,spin);
   mesh(G.box(.12,.05,.05),gold,.07,-.22,0,spin);mesh(G.box(.09,.05,.05),gold,.055,-.12,0,spin);
-  // soft glow so keys can be spotted in the dark
-  const glow=new THREE.Mesh(new THREE.PlaneGeometry(.9,.9),new THREE.MeshBasicMaterial({map:keyGlowTex(),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
-  k.add(glow);k.userData.glow=glow;
+  // lying flat on the floor, small
+  spin.rotation.x=-Math.PI/2;spin.scale.setScalar(.6);
+  // a glint that only shows when light catches it
+  const glow=new THREE.Mesh(new THREE.PlaneGeometry(.55,.55),new THREE.MeshBasicMaterial({map:keyGlowTex(),transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));
+  glow.position.y=.08;k.add(glow);k.userData.glow=glow;
   return k;
 }
 let _keyGlow=null;
@@ -1680,14 +1687,15 @@ function keyGlowTex(){if(_keyGlow)return _keyGlow;_keyGlow=canvasTex(64,64,(g,W,
 function keysReset(){
   for(const it of keyItems)scene.remove(it.mesh);
   keyItems=[];keysFound=0;gateOpenT=-1;
-  // at most one key hides in a secret room, so the hunt is always finishable
-  let pool=KEY_SPOTS.slice();
+  // up to two keys hide in secret rooms
+  let pool=KEY_SPOTS.slice(),secrets=0;
   for(let i=0;i<6&&pool.length;i++){
     const [x,z,room,secret]=pool.splice((Math.random()*pool.length)|0,1)[0];
-    if(secret)pool=pool.filter(s=>!s[3]);
-    const m=buildKeyModel();m.position.set(x,.9+floorH(x,z),z);scene.add(m);
-    keyItems.push({x,z,room,secret:!!secret,mesh:m,got:false,ph:Math.random()*6});
+    if(secret&&++secrets>=2)pool=pool.filter(s=>!s[3]);
+    const m=buildKeyModel();m.position.set(x,.03+floorH(x,z),z);m.userData.spin.rotation.z=Math.random()*Math.PI*2;scene.add(m);
+    keyItems.push({x,z,room,secret:!!secret,mesh:m,got:false,ph:Math.random()*6,twT:4+Math.random()*8});
   }
+  if(!S.keyTipShown){S.keyTipShown=true;setTimeout(()=>{if(S.running&&!isAnimatronicPlayer)toast('🔑 6 keys are hidden in dark corners. Shine your FLASHLIGHT (F) around: keys glint when the light hits them!',5000);},6000);}
   gateHalves.forEach(h=>h.rotation.y=0);
   if(gateChain)gateChain.visible=true;if(gateSign)gateSign.visible=true;
   gateLocks.forEach(l=>{l.visible=true;l.userData.body.material.emissive.setHex(0);});
@@ -1710,22 +1718,34 @@ function keyHud(){
 function keysTick(dt){
   const t=clock.elapsedTime;
   if(isAnimatronicPlayer){const el=document.getElementById('key-hud');if(el.style.display!=='none')el.style.display='none';}
+  // keys stay dark until your flashlight sweeps over them; now and then one gives a faint twinkle
+  const fx=-Math.sin(P.yaw)*Math.cos(P.pitch),fz=-Math.cos(P.yaw)*Math.cos(P.pitch),fy=Math.sin(P.pitch);
   for(const it of keyItems){
     if(it.got)continue;
-    it.mesh.userData.spin.rotation.y=t*2+it.ph;it.mesh.position.y=.9+floorH(it.x,it.z)+Math.sin(t*2.5+it.ph)*.1;
-    it.mesh.userData.glow.quaternion.copy(camera.quaternion);
+    const u=it.mesh.userData,dx=it.x-P.x,dz=it.z-P.z,dy=it.mesh.position.y-P.ey,d=Math.hypot(dx,dy,dz);
+    let lit=0;
+    if(P.flash&&d<10&&d>.01){
+      const cos=(dx*fx+dy*fy+dz*fz)/d;
+      if(cos>.93&&los(P.x,P.z,it.x,it.z))lit=Math.min(1,(cos-.93)/.05)*(1-d/10*.5);
+    }
+    it.twT-=dt;if(it.twT<=0){it.twT=5+Math.random()*9;it.tw=.35;}
+    const tw=it.tw>0?(it.tw-=dt,.35*Math.sin(Math.max(0,it.tw)/.35*Math.PI)):0;
+    const glint=Math.max(lit*(.75+Math.sin(t*9+it.ph)*.25),d<12?tw:0);
+    u.glow.material.opacity+=(glint-u.glow.material.opacity)*Math.min(1,dt*12);
+    u.gold.emissiveIntensity=.05+glint*1.2;
+    u.glow.quaternion.copy(camera.quaternion);
   }
   // padlocks light up green as you collect keys
   gateLocks.forEach((l,i)=>l.userData.body.material.emissive.setHex(i<keysFound?0x116611:0));
   if(gateOpenT>=0){gateOpenT=Math.min(1,gateOpenT+dt*.8);gateHalves.forEach(h=>h.rotation.y=h.userData.s*gateOpenT*1.4);}
   if(!S.running||S.dead||S.downed||isAnimatronicPlayer||S.camUp)return;
   for(const it of keyItems){
-    if(it.got||Math.hypot(P.x-it.x,P.z-it.z)>1.3)continue;
+    if(it.got||Math.hypot(P.x-it.x,P.z-it.z)>KEY_REACH)continue;
     it.got=true;scene.remove(it.mesh);keysFound++;keyHud();
     [988,1319,1760].forEach((f,i)=>setTimeout(()=>beep(f,.12,'triangle',.22),i*90));
     const left=keyItems.filter(k=>!k.got);
     toast(keysFound>=6?"🔑 ALL 6 KEYS! Get to the locked gate in the PARKING LOT and ESCAPE!"
-      :left.length===1&&left[0].secret?`🔑 Key ${keysFound}/6! The last one is hidden behind a SECRET WALL... look for a faint ✋ handprint and press E.`
+      :left.length&&left.every(k=>k.secret)?`🔑 Key ${keysFound}/6! The rest are hidden behind SECRET WALLS... look for a faint ✋ handprint and press E.`
       :`🔑 You found a key in the ${it.room}! (${keysFound}/6)`,keysFound>=6||left.length===1?4500:2600);
   }
 }
