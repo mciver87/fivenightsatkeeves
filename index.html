@@ -2593,17 +2593,14 @@ function startAnimatronicGame(animId){
   startGame(selectedNight);
   // Override player start position to animatronic spawn
   const sp=spotOf(animId,'1A');
-  P.x=sp[0];P.z=sp[1];P.ey=1.6;
+  P.x=sp[0];P.z=sp[1];P.ey=animId==='littlekeevy'?.55:1.6;
   P.yaw=animId==='lily'?-Math.PI/2:Math.PI;P.pitch=0;
+  S.lkFromKeevy=false;
   // Show animatronic HUD, hide normal HUD
   document.getElementById('hud').style.display='none';
   document.getElementById('anim-hud').style.display='block';
-  document.getElementById('anim-hud-name').textContent='YOU ARE '+CHARS[animId].name.toUpperCase();
-  document.getElementById('anim-hud-name').style.color=CHARS[animId].color;
   document.getElementById('anim-status').style.display='block';
-  document.getElementById('anim-status-icon').textContent=CHARS[animId].emoji;
-  document.getElementById('anim-status-lbl').textContent=CHARS[animId].name.toUpperCase();
-  document.getElementById('anim-status-lbl').style.color=CHARS[animId].color;
+  setAnimHud(animId);
   // Start position sync
   if(animPosTimer)clearInterval(animPosTimer);
   animPosTimer=setInterval(()=>{
@@ -2612,18 +2609,58 @@ function startAnimatronicGame(animId){
   },80);
 }
 
+function setAnimHud(animId){
+  const c=CHARS[animId];
+  document.getElementById('anim-hud-name').textContent='YOU ARE '+c.name.toUpperCase();
+  document.getElementById('anim-hud-name').style.color=c.color;
+  document.getElementById('anim-status-icon').textContent=c.emoji;
+  document.getElementById('anim-status-lbl').textContent=c.name.toUpperCase();
+  document.getElementById('anim-status-lbl').style.color=c.color;
+  document.getElementById('anim-hud-hint').textContent=
+    animId==='keevy'?'WASD = move · MOUSE = look · press 0 to call out LITTLE KEEVY'
+    :animId==='littlekeevy'?`WASD = move · MOUSE = look · tag the guards (${LK_DAMAGE} damage each)${S.lkFromKeevy?' · press 0 to hop back in the hat':''}`
+    :'WASD = move · MOUSE = look · hunt the security guard';
+}
+// Playing Keevy: 0 calls Little Keevy out and you take him over; as that Little Keevy, 0 hops back into the hat
+function animLkKey(){
+  if(!S.running||!mpHostConn)return;
+  if(myAnimatronic==='keevy'){
+    if(LK){toast('🧸 Little Keevy is already out playing!',2000);return;}
+    try{mpHostConn.send({type:'ANIM_LK',act:'summon'});}catch(e){}
+  } else if(myAnimatronic==='littlekeevy'&&S.lkFromKeevy){
+    try{mpHostConn.send({type:'ANIM_LK',act:'return'});}catch(e){}
+  }
+}
+// Animatronic player: follow the host's Little Keevy, switching between Keevy and Little Keevy
+function lkClientControl(){
+  if(!isAnimatronicPlayer||!S.running)return;
+  const me=myPid();
+  if(myAnimatronic==='keevy'&&LK&&LK.ctl===me&&LK.phase==='chase'){
+    S.lkFromKeevy=true;myAnimatronic='littlekeevy';
+    P.x=LK.x;P.z=LK.z;P.ey=.55+floorH(P.x,P.z);
+    setAnimHud('littlekeevy');
+    toast(`🧸 You're LITTLE KEEVY! Tag the guards (${LK_DAMAGE} damage each). Press 0 to hop back into Keevy's hat.`,4000);
+  } else if(myAnimatronic==='littlekeevy'&&S.lkFromKeevy&&(!LK||LK.ctl!==me||LK.phase==='leave')){
+    S.lkFromKeevy=false;myAnimatronic='keevy';
+    const k=chars.keevy;P.x=k.x;P.z=k.z;
+    setAnimHud('keevy');
+    toast('🤖 You hopped back into the hat. You\'re Keevy again!',2500);
+  }
+}
+
 function updateAnimatronicPlayer(dt){
   // Movement (same as guard but no office restrictions, animatronic speed)
+  const little=myAnimatronic==='littlekeevy';
   let f=0,s=0;
   if(keys.KeyW||keys.ArrowUp)f++;if(keys.KeyS||keys.ArrowDown)f--;if(keys.KeyD)s++;if(keys.KeyA)s--;
   if(f||s){
-    const spd=keys.ShiftLeft||keys.ShiftRight?5.0:3.4;
+    const spd=little?(keys.ShiftLeft||keys.ShiftRight?4.6:3.6):(keys.ShiftLeft||keys.ShiftRight?5.0:3.4);
     const len=Math.hypot(f,s),fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw),rx=Math.cos(P.yaw),rz=-Math.sin(P.yaw);
     const vx=(fx*f+rx*s)/len*spd*dt,vz=(fz*f+rz*s)/len*spd*dt;
     if(free(P.x+vx,P.z))P.x+=vx;
     if(free(P.x,P.z+vz))P.z+=vz;
   }
-  P.ey+=(1.6+floorH(P.x,P.z)-P.ey)*Math.min(1,dt*10);
+  P.ey+=((little?.55:1.6)+floorH(P.x,P.z)-P.ey)*Math.min(1,dt*10); // Little Keevy sees from knee height
   camera.position.set(P.x,P.ey,P.z);
   camera.rotation.order='YXZ';camera.rotation.y=P.yaw;camera.rotation.x=P.pitch;
   updateFPArm(dt,!!(f||s));
@@ -2728,7 +2765,7 @@ function loop(){
   if(caveActive&&caveScene){updateCave(dt);return;}
   if(lobbyActive&&lobbyScene){updateLobby(dt);renderer.render(lobbyScene,camera);return;}
   if(document.getElementById('game').style.display==='none')return;
-  if(isAnimatronicPlayer&&S.running){updateAnimatronicPlayer(dt);coopUpdate(dt);renderer.render(scene,camera);return;}
+  if(isAnimatronicPlayer&&S.running){updateAnimatronicPlayer(dt);coopUpdate(dt);lkTick(dt);renderer.render(scene,camera);return;}
   update(dt);
   coopUpdate(dt);
   petUpdate(dt);
@@ -2938,7 +2975,9 @@ function chaseFX(dt){
 const LK_SCALE=.32,LK_DAMAGE=13,LK_SPEED=3.3,LK_TIME=45;
 let LK=null,lkModel=null,lkBubbles=[];
 // Little Keevy can come out again once his rest is over (S.lkReady, on the S.lkClock night timer)
-function lkCanSummon(){const k=chars.keevy;return S.running&&!LK&&(S.lkClock||0)>=(S.lkReady||0)&&MODE!=='client'&&!isAnimatronicPlayer&&!!k&&!k.playerControlled&&!k.dead&&k.model.visible;}
+// only the host (or a solo game) runs Little Keevy; everyone else just draws him
+function lkBrain(){return (MODE==='host'||MODE==='solo')&&!isAnimatronicPlayer;}
+function lkCanSummon(){const k=chars.keevy;return S.running&&!LK&&!Object.values(animatronicClaims).includes('littlekeevy')&&(S.lkClock||0)>=(S.lkReady||0)&&lkBrain()&&!!k&&!k.playerControlled&&!k.dead&&k.model.visible;}
 function lkSummon(k,g){
   S.lkCount=(S.lkCount||0)+1;
   k.mode='summon';k.path=[];k.moving=false;
@@ -2951,7 +2990,7 @@ function lkSay(who,text,share=true){
   if(share&&MODE==='host')mpBroadcast({type:'LK_SAY',who,text});
   const kid=who==='lk';
   try{if(window.speechSynthesis){const u=new SpeechSynthesisUtterance(text);u.pitch=kid?2:.3;u.rate=kid?1.25:.85;u.volume=.9;speechSynthesis.speak(u);}}catch(e){}
-  if(S.running&&!isAnimatronicPlayer)toast((kid?'🧸 Little Keevy: ':'🤖 Keevy: ')+'"'+text+'"',2600);
+  if(S.running)toast((kid?'🧸 Little Keevy: ':'🤖 Keevy: ')+'"'+text+'"',2600);
   const tex=canvasTex(512,128,(g,W,H)=>{
     g.fillStyle='rgba(255,255,255,.95)';g.strokeStyle=kid?'#ff3366':'#aa0000';g.lineWidth=8;
     g.beginPath();g.roundRect(6,6,W-12,H-30,24);g.fill();g.stroke();
@@ -2996,7 +3035,7 @@ function lkTick(dt){
   }
   // If Keevy hasn't spotted anyone 1-2 minutes into the night (or Little Keevy's rest is over),
   // he calls Little Keevy out anyway
-  if(MODE!=='client'&&!LK&&S.running&&!S.dead){
+  if(lkBrain()&&!LK&&S.running&&!S.dead){
     if(S.lkAt===undefined){S.lkAt=70+Math.random()*60;S.lkClock=0;S.lkReady=0;}
     S.lkClock+=dt;
     if(S.lkClock>=S.lkAt&&lkCanSummon()){
@@ -3005,7 +3044,7 @@ function lkTick(dt){
       if(tg&&!k.dead)lkSummon(k,tg);else S.lkAt+=10;
     }
   }
-  if(MODE!=='client'&&LK&&S.running)lkRun(dt);
+  if(lkBrain()&&LK&&S.running)lkRun(dt);
   lkShow(dt);
 }
 // Host / solo: Little Keevy's brain
@@ -3029,6 +3068,7 @@ function lkRun(dt){
     LK.head=f;
     if(a>=1){
       LK.phase='chase';LK.t=0;LK.y=floorH(LK.x,LK.z);
+      if(LK.player){LK.lastPos=performance.now();return;} // the Keevy player takes him over from here
       // Keevy joins the chase only on nights he's hunting; otherwise he stays put and watches
       const g=guards().find(x=>x.pid===LK.target)||guards().find(x=>!x.downed);
       if(k.ai>0&&g)startChase(k,true,g);else{k.mode='idle';k.timer=0;}
@@ -3037,24 +3077,31 @@ function lkRun(dt){
   }
   if(LK.phase==='chase'){
     LK.lid=Math.max(0,LK.lid-dt*.5);
-    const tg=lkTarget();
-    if(!tg||LK.t>LK_TIME){LK.phase='leave';LK.t=0;lkSay('lk','Bye bye! Tag again later!');return;}
-    LK.repath-=dt;
-    if(LK.repath<=0){LK.repath=.3;LK.path=findPath(LK.x,LK.z,tg.x,tg.z,false)||[];}
-    let moving=false;
-    if(LK.path.length){
-      const [tx,tz]=LK.path[0],dx=tx-LK.x,dz=tz-LK.z,d=Math.hypot(dx,dz),mv=LK_SPEED*dt;
-      if(d<=mv){LK.x=tx;LK.z=tz;LK.path.shift();}else{LK.x+=dx/d*mv;LK.z+=dz/d*mv;}
-      if(d>.01)LK.head=Math.atan2(dx,dz);moving=true;
+    if(LK.player){
+      // a player moves him; if they stop sending (left the game) he hops away
+      if(performance.now()-(LK.lastPos||0)>5000){LK.phase='leave';LK.t=0;return;}
+    } else {
+      const tg=lkTarget();
+      if(!tg||LK.t>LK_TIME){LK.phase='leave';LK.t=0;lkSay('lk','Bye bye! Tag again later!');return;}
+      LK.repath-=dt;
+      if(LK.repath<=0){LK.repath=.3;LK.path=findPath(LK.x,LK.z,tg.x,tg.z,false)||[];}
+      let moving=false;
+      if(LK.path.length){
+        const [tx,tz]=LK.path[0],dx=tx-LK.x,dz=tz-LK.z,d=Math.hypot(dx,dz),mv=LK_SPEED*dt;
+        if(d<=mv){LK.x=tx;LK.z=tz;LK.path.shift();}else{LK.x+=dx/d*mv;LK.z+=dz/d*mv;}
+        if(d>.01)LK.head=Math.atan2(dx,dz);moving=true;
+      }
+      LK.moving=moving;
     }
-    LK.moving=moving;LK.y=floorH(LK.x,LK.z);
+    LK.y=floorH(LK.x,LK.z);
     LK.hitCD-=dt;
     if(LK.hitCD<=0)for(const g of guards()){
       if(g.downed||g.inv||Math.hypot(g.x-LK.x,g.z-LK.z)>.75)continue;
       LK.hitCD=1.4;
       // bounce back a little after a tag
-      const dx=LK.x-g.x,dz=LK.z-g.z,d=Math.hypot(dx,dz)||1;if(free(LK.x+dx/d*.6,LK.z+dz/d*.6)){LK.x+=dx/d*.6;LK.z+=dz/d*.6;}
+      if(!LK.player){const dx=LK.x-g.x,dz=LK.z-g.z,d=Math.hypot(dx,dz)||1;if(free(LK.x+dx/d*.6,LK.z+dz/d*.6)){LK.x+=dx/d*.6;LK.z+=dz/d*.6;}}
       if(g.local)lkHitLocal();else coopSend(g.pid,{type:'LK_HIT'});
+      if(LK.player)coopSend(LK.player,{type:'LK_TAGGED',name:g.name});
       break;
     }
     return;
@@ -3062,9 +3109,10 @@ function lkRun(dt){
   if(LK.phase==='leave'){
     LK.s=Math.max(0,1-LK.t/.8);LK.y=floorH(LK.x,LK.z)+LK.t*1.2;
     if(LK.t>.8){
+      const wasPlayer=!!LK.player;
       LK=null;
-      // he'll be back: sometimes very soon, sometimes a while later
-      const wait=Math.random()<.5?10+Math.random()*15:50+Math.random()*60;
+      // he'll be back: sometimes very soon, sometimes a while later (a player can call him again after a short rest)
+      const wait=wasPlayer?5:Math.random()<.5?10+Math.random()*15:50+Math.random()*60;
       S.lkReady=S.lkAt=(S.lkClock||0)+wait;
     }
   }
@@ -3077,7 +3125,8 @@ function lkShow(dt){
   if(ku.hatHappy){ku.hatHappy.visible=joy;ku.hatCalm.visible=!joy;}
   if(!LK){if(lkModel)lkModel.visible=false;if(k.model.userData.hatLid)k.model.userData.hatLid.rotation.x*=.9;return;}
   if(!lkModel){lkModel=buildModel('littlekeevy');scene.add(lkModel);}
-  lkModel.visible=LK.s>.02;
+  // (when you're playing as Little Keevy, the camera is inside him, so hide your own body)
+  lkModel.visible=LK.s>.02&&!(isAnimatronicPlayer&&myAnimatronic==='littlekeevy');
   lkModel.scale.setScalar(LK_SCALE*Math.max(.05,LK.s));
   lkModel.position.set(LK.x,LK.y+(LK.moving?Math.abs(Math.sin(performance.now()/90))*.05:0),LK.z);
   lkModel.rotation.y=LK.head;
@@ -4147,7 +4196,7 @@ function tsShowOwnerBanner(name,kind){
 let pendingMode='solo',pendingJoinCode='';
 let myAnimatronic=null,isAnimatronicPlayer=false,animPosTimer=null;
 const animatronicClaims={}; // pid -> animName (host-side)
-const PLAYABLE_ANIMS=['keevy','cado','poopy','lily'];
+const PLAYABLE_ANIMS=['keevy','cado','poopy','lily','littlekeevy'];
 
 function tsShowNightPanel(mode,title){
   pendingMode=mode;
@@ -4358,6 +4407,27 @@ function hostOpenPeer(code){
         } else {
           conn.send({type:'ANIM_DENY',anim:d.anim});
         }
+      } else if(d.type==='ANIM_LK'){
+        // the player controlling Keevy calls Little Keevy out (and takes him over), or sends him back into the hat
+        if(!S.running)return;
+        if(d.act==='summon'&&animatronicClaims[conn.peer]==='keevy'&&!LK&&chars.keevy&&!chars.keevy.dead){
+          const k=chars.keevy;let tg=null,bd=Infinity;
+          for(const g of guards())if(!g.downed&&!g.inv){const dd=Math.hypot(g.x-k.x,g.z-k.z);if(dd<bd){bd=dd;tg=g;}}
+          lkSummon(k,tg);LK.player=conn.peer;
+        } else if(d.act==='return'&&LK&&LK.player===conn.peer&&LK.phase==='chase'){
+          LK.phase='leave';LK.t=0;lkSay('lk','Bye bye! Back in the hat!');
+        }
+      } else if(d.type==='ANIM_POS'&&d.anim==='littlekeevy'){
+        // a player is running around as Little Keevy
+        if(!S.running)return;
+        if(!LK&&animatronicClaims[conn.peer]==='littlekeevy'){
+          LK={phase:'chase',t:0,x:d.x,z:d.z,y:0,head:0,s:1,lid:0,hitCD:1,repath:0,path:[],player:conn.peer};
+          lkSay('lk','Wanna play tag?');
+        }
+        if(LK&&LK.player===conn.peer&&LK.phase==='chase'){
+          LK.moving=Math.hypot(d.x-LK.x,d.z-LK.z)>.01;
+          LK.x=+d.x||0;LK.z=+d.z||0;LK.head=(+d.heading||0)+Math.PI;LK.lastPos=performance.now();
+        }
       } else if(d.type==='ANIM_POS'){
         const ch=chars[d.anim];
         if(ch&&S.running){
@@ -4531,6 +4601,7 @@ function tsDoJoin(){
       }
       if(d.type==='COOP_CAUGHT'&&S.running&&!isAnimatronicPlayer&&CHARS[d.by])jumpscare(d.by);
       if(d.type==='LK_HIT')lkHitLocal();
+      if(d.type==='LK_TAGGED'&&isAnimatronicPlayer){animCatchAlert();toast(`🧸 You tagged ${String(d.name||'a guard').slice(0,16)}! -${LK_DAMAGE} HP`,2000);}
       if(d.type==='LK_SAY'&&S.running)lkSay(d.who==='lk'?'lk':'keevy',String(d.text).slice(0,40),false);
       if(d.type==='COOP_SEEN'&&S.running&&!isAnimatronicPlayer&&CHARS[d.by]){sting();toast(seenMsg(d.by),2500);}
       if(d.type==='COOP_REVIVED')coopRevived();
@@ -4572,6 +4643,7 @@ addEventListener('keydown',e=>{
   if(e.code==='F2'){e.preventDefault();if(!e.repeat)toggleFps();return;}
   if(caveActive){caveKey(e);return;}
   if(!S.running||e.repeat)return;
+  if(isAnimatronicPlayer&&(e.code==='Digit0'||e.code==='Numpad0')){animLkKey();return;}
   const io=inOffice(P.x,P.z);
   switch(e.code){
     case'KeyE':interact();break;
@@ -4660,7 +4732,7 @@ function coopBroadcastState(){
   mpBroadcast({type:'COOP_STATE',night:S.night,hour:S.hour,power:+S.power.toFixed(1),po:S.powerOut?1:0,
     dl:DOORS.l.closed?1:0,dr:DOORS.r.closed?1:0,ll:S.lLight?1:0,rl:S.rLight?1:0,
     bat:battery.visible?[+battery.position.x.toFixed(2),+battery.position.z.toFixed(2)]:null,ch,
-    lk:LK?[LK.phase,+LK.x.toFixed(2),+LK.y.toFixed(2),+LK.z.toFixed(2),+LK.head.toFixed(2),+LK.s.toFixed(2),+LK.lid.toFixed(2),LK.moving?1:0]:null,
+    lk:LK?[LK.phase,+LK.x.toFixed(2),+LK.y.toFixed(2),+LK.z.toFixed(2),+LK.head.toFixed(2),+LK.s.toFixed(2),+LK.lid.toFixed(2),LK.moving?1:0,LK.player||'']:null,
     g:guards().map(g=>({pid:g.pid,name:g.name,x:+g.x.toFixed(2),z:+g.z.toFixed(2),yaw:+g.yaw.toFixed(2),downed:g.downed?1:0,hp:g.hp,costume:g.costume,pet:g.pet,mount:g.mount?1:0,bgun:g.bgun?1:0,fly:g.fly||0,inv:g.inv?1:0,cam:g.camUp?g.cam:null}))});
 }
 function coopApplyState(d){
@@ -4674,8 +4746,9 @@ function coopApplyState(d){
     if(!ch.netInit||Math.hypot(ch.x-a[0],ch.z-a[1])>4){ch.x=a[0];ch.z=a[1];ch.netInit=true;}
   }
   // Little Keevy, as the host sees him
-  if(Array.isArray(d.lk)){const [phase,x,y,z,head,s,lid,mv]=d.lk;if(!LK)LK={};Object.assign(LK,{phase,x,y,z,head,s,lid,moving:!!mv});}
+  if(Array.isArray(d.lk)){const [phase,x,y,z,head,s,lid,mv,ctl]=d.lk;if(!LK)LK={};Object.assign(LK,{phase,x,y,z,head,s,lid,moving:!!mv,ctl:ctl||''});}
   else LK=null;
+  lkClientControl();
   if(isAnimatronicPlayer)return;
   if(d.hour!==S.hour){S.hour=d.hour;updateHUD();}
   S.power=d.power;

@@ -32,7 +32,7 @@ You're the night guard at **Keevy's Family Pizzeria**. Survive from 12 AM to 6 A
 ## What's inside
 
 - **5 nights**, with Golden Keevy haunting the office from Night 3.
-- **Little Keevy**: Keevy's top hat has its own face. The first time Keevy spots you each night, he calls "Come out, little Keevy!", the hat beams with joy, and a tiny bear pops out asking "Wanna play tag?". He chases you, and every tag does 13 damage.
+- **Little Keevy**: Keevy's top hat has its own face. The first time Keevy spots you each night, he calls "Come out, little Keevy!", the hat beams with joy, and a tiny bear pops out asking "Wanna play tag?". He chases you, and every tag does 13 damage. In **Be the Animatronic** you can pick Little Keevy, or play Keevy and press **0** to call him out and take control of him (press **0** again to hop back into the hat).
 - **A huge pizzeria**: show stage, dining hall, Pirate Cove, kitchen, supply room, an Arcade full of broken machines, a Party Room, a Ball Pit, a Prize Corner, a Laser Tag Arena and a Maintenance Hall, with 14 security cameras.
 - **Go outside**: walk out the front doors into the parking lot or out the staff exit to the back lot. A locked fence keeps you on Keevy's property, and the animatronics wander out there too.
 - **Escape**: 6 golden keys are hidden in dark corners around the property (up to 2 behind secret walls). They lie flat on the floor and only glint when your flashlight catches them. Keys you collect carry over when you advance to the next night, and the remaining keys stay in their hiding spots. Find all 6, unlock the padlocks on the parking-lot gate and escape to win. Starting a new game or retrying a night starts a fresh key hunt.
