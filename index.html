@@ -197,7 +197,19 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
 #esc-reward{color:#ffd700;font-size:1.3rem;margin:6px 0}
 #key-hud{position:fixed;top:64px;right:16px;z-index:40;display:none;padding:6px 12px;border:2px solid #ffd700;border-radius:8px;background:rgba(30,20,0,.75);color:#ffd700;font:bold 18px 'Courier New',monospace;text-shadow:0 0 6px #ffaa00}
 #key-hud.all{background:rgba(0,40,0,.8);border-color:#7dff7d;color:#7dff7d;animation:escPulse 1s infinite}
-#game.in-lobby>#key-hud,#game.in-lobby>#escape-screen,#game.in-lobby>#invis-fx{display:none!important}
+#game.in-lobby>#key-hud,#game.in-lobby>#escape-screen,#game.in-lobby>#invis-fx,#game.in-lobby>#anim-wait{display:none!important}
+.ts-btn-cpu{background:linear-gradient(135deg,#0d3a5c,#1a6a8a)!important;border-color:#33ccff!important;color:#bff0ff!important}
+.cpu-anims{display:none;flex-wrap:wrap;gap:8px;justify-content:center;margin:4px 0}
+.cpu-anims.show{display:flex}
+.cpu-anim{min-width:118px;padding:10px 8px;border:2px solid var(--ac);border-radius:10px;background:rgba(0,0,0,.45);color:#fff;font:bold .8rem 'Courier New',monospace;cursor:pointer}
+.cpu-anim span{display:block;font-size:1.8rem}
+.cpu-anim:hover,.cpu-anim:focus{background:color-mix(in srgb,var(--ac) 30%,transparent)}
+#anim-wait{position:fixed;inset:0;z-index:60;display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;pointer-events:none;text-align:center;
+  background:radial-gradient(ellipse at center,rgba(60,0,0,.15),rgba(40,0,0,.75));font-family:'Courier New',monospace}
+#anim-wait .aw-big{font-size:clamp(1.6rem,5vw,3rem);font-weight:bold;color:#ff4444;text-shadow:0 0 18px #f00}
+#anim-wait .aw-sub{font-size:1.1rem;color:#ffcccc;letter-spacing:2px}
+#anim-wait .aw-count{font-size:clamp(3rem,10vw,6rem);font-weight:bold;color:#fff;text-shadow:0 0 20px #ff3333}
+#anim-wait.going .aw-big{color:#66ff66;text-shadow:0 0 18px #0f0;animation:escPulse .6s infinite}
 #invis-fx{position:fixed;inset:0;z-index:30;display:none;pointer-events:none;background:radial-gradient(ellipse at center,rgba(120,200,255,0) 55%,rgba(120,200,255,.28));box-shadow:inset 0 0 60px rgba(150,220,255,.45);animation:invisShim 2.4s ease-in-out infinite}
 #invis-fx span{position:absolute;top:110px;left:50%;transform:translateX(-50%);color:#bfe9ff;font:bold 15px 'Courier New',monospace;letter-spacing:2px;text-shadow:0 0 8px #6cf}
 @keyframes invisShim{50%{box-shadow:inset 0 0 90px rgba(150,220,255,.6)}}
@@ -401,6 +413,7 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
     <button class="ts-btn ts-btn-host" onclick="tsShowHost()">🌐 MAKE A SERVER</button>
     <button class="ts-btn ts-btn-join" onclick="tsShowJoin()">🔗 JOIN A SERVER</button>
     <button class="ts-btn ts-btn-anim" onclick="tsAnimatronic()">🐾 BE THE ANIMATRONIC</button>
+    <button class="ts-btn ts-btn-cpu" onclick="tsCpuServer()">🤖 JOIN A SERVER WITH CPUS</button>
     <button class="ts-btn" style="background:linear-gradient(135deg,#1a0010,#0d0006);border-color:#aa2255;color:#ff4488" onclick="shopOpen()">🛒 COSTUME SHOP</button>
     <button class="ts-btn ts-owner-gold" id="tsOwnerJoinBtn" onclick="tsOwnerJoin()" style="display:none">👑 JOIN GAME IN PROGRESS</button>
     <button class="ts-btn ts-owner-purple" id="tsOwnerCreatorBtn" onclick="tsShowCreatorPanel()" style="display:none">🎬 MAKE SOMEONE A CONTENT CREATOR</button>
@@ -468,6 +481,17 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
   </div>
 
   <!-- Join panel — step 1: enter code -->
+  <div class="ts-panel" id="tsCpuPanel">
+    <h3>🤖 SERVER WITH CPUS</h3>
+    <div class="ts-hint">CPU guards are working the night shift. What do you want to be?</div>
+    <div id="tsCpuAnims" class="cpu-anims"></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+      <button class="ts-btn ts-btn-anim" id="tsCpuAnimBtn" onclick="tsCpuShowAnims()">🐾 BE AN ANIMATRONIC</button>
+      <button class="ts-btn ts-btn-start" onclick="tsCpuPick('guard')">🔦 GO TO THE LOBBY</button>
+    </div>
+    <div class="ts-hint" style="font-size:.7rem">Going to the lobby makes you a guard on the CPU team. Friends can join the lobby before you start.</div>
+    <button class="ts-btn ts-btn-back" onclick="tsBack()">← Back</button>
+  </div>
   <div class="ts-panel" id="tsJoinPanel">
     <h3>🔗 JOIN SERVER</h3>
     <div id="tsLanArea" style="display:none;width:100%;text-align:center">
@@ -637,6 +661,7 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
     <div id="anim-hud-hint">WASD = move · MOUSE = look · hunt the security guard</div>
     <div id="anim-hud-catch">THEY'RE RIGHT THERE!</div>
   </div>
+  <div id="anim-wait"><div class="aw-big" id="aw-big">💀 YOU WERE TAKEN DOWN!</div><div class="aw-sub" id="aw-sub">Waiting in the Parts Room...</div><div class="aw-count" id="aw-count">15</div></div>
   <div id="anim-status">
     <span id="anim-status-icon">🤖</span>
     <span id="anim-status-lbl">ANIMATRONIC</span>
@@ -2518,6 +2543,7 @@ function lobbyUpdateHUD(){
       const role=cl.role||'guard';
       lobbyPlayerNames.push({name:cl.name||'?',role});
     }
+    if(cpuServer)CPU_NAMES.slice(0,CPU_COUNT).forEach(name=>lobbyPlayerNames.push({name,role:'cpu'}));
   }
   const n=lobbyPlayerNames.length;
   const el=document.getElementById('lhud-players');
@@ -2525,7 +2551,7 @@ function lobbyUpdateHUD(){
   const nl=document.getElementById('lhud-names');
   if(nl)nl.innerHTML=lobbyPlayerNames.map(p=>{
     const cls=p.name===(MY_NAME||'You')?'me':p.role==='anim'?'anim':'';
-    const icon=p.role==='anim'?'🐾 ':p.role==='host'?'🌐 ':'👤 ';
+    const icon=p.role==='anim'?'🐾 ':p.role==='host'?'🌐 ':p.role==='cpu'?'🤖 ':'👤 ';
     return`<span class="lhud-chip${cls?' '+cls:''}">${icon}${roleIcon(p.name)}${coopEsc(p.name)}</span>`;
   }).join('');
   // Host: start button stays in its current state (enabled after PeerJS opens)
@@ -2562,6 +2588,7 @@ function showAnimPicker(){
 
 function animPickerSelect(animId,el){
   if(el.classList.contains('taken'))return;
+  if(MODE==='host'){hostPick(animId);return;} // the host of a CPU server picks right here
   // Optimistically mark as pending
   el.style.opacity='.5';el.style.pointerEvents='none';
   if(mpHostConn)try{mpHostConn.send({type:'ANIM_CLAIM',anim:animId,name:MY_NAME});}catch(e){}
@@ -2591,6 +2618,12 @@ function animPickerDeny(animId){
 function startAnimatronicGame(animId){
   isAnimatronicPlayer=true;myAnimatronic=animId;
   startGame(selectedNight);
+  animSetup(animId);
+}
+// Turn this player into an animatronic for the running night (players joining, or the host of a CPU server)
+function animSetup(animId){
+  isAnimatronicPlayer=true;myAnimatronic=animId;S.animDead=false;
+  ['player-hp-wrap','gun-hud','key-hud','invis-fx'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display='none';});
   // Override player start position to animatronic spawn
   const sp=spotOf(animId,'1A');
   P.x=sp[0];P.z=sp[1];P.ey=animId==='littlekeevy'?.55:1.6;
@@ -2623,9 +2656,32 @@ function setAnimHud(animId){
       :`WASD = move · MOUSE = look · tag the guards (${LK_DAMAGE} damage each) · press 0 to hop back in the hat`)
     :'WASD = move · MOUSE = look · hunt the security guard';
 }
+// Host: an animatronic player (pid) asks to call Little Keevy out ('summon' as Keevy, 'pop' as Little Keevy)
+// or to send him back into the hat ('return'). tell(msg) explains to that player why nothing happened.
+function hostAnimLk(pid,act,tell){
+  if(!S.running)return;
+  const mine=animatronicClaims[pid];
+  if((act==='summon'&&mine==='keevy')||(act==='pop'&&mine==='littlekeevy')){
+    const k=chars.keevy;
+    if(LK){tell('🧸 Little Keevy is already out playing!');return;}
+    if(mine==='keevy'&&Object.values(animatronicClaims).includes('littlekeevy')){tell('🧸 Someone else is playing Little Keevy! They pop out when they press 0.');return;}
+    if(!k||k.dead){tell('🤖 Keevy is broken, so nobody can come out of his hat right now.');return;}
+    let tg=null,bd=Infinity;
+    for(const g of guards())if(!g.downed&&!g.inv){const dd=Math.hypot(g.x-k.x,g.z-k.z);if(dd<bd){bd=dd;tg=g;}}
+    lkSummon(k,tg);LK.player=pid;
+  } else if(act==='return'&&LK&&LK.player===pid&&LK.phase==='chase'){
+    LK.phase='leave';LK.t=0;lkSay('lk','Bye bye! Back in the hat!');
+  }
+}
 // Playing Keevy: 0 calls Little Keevy out and you take him over; as that Little Keevy, 0 hops back into the hat
 function animLkKey(){
-  if(!S.running||!mpHostConn)return;
+  if(!S.running)return;
+  if(MODE==='host'){ // the host is an animatronic in a CPU server
+    const act=myAnimatronic==='keevy'?'summon':S.lkInHat?'pop':'return';
+    if(myAnimatronic==='keevy'&&LK){toast('🧸 Little Keevy is already out playing!',2000);return;}
+    hostAnimLk('host',act,m=>toast(m,2500));return;
+  }
+  if(!mpHostConn)return;
   if(myAnimatronic==='keevy'){
     if(LK){toast('🧸 Little Keevy is already out playing!',2000);return;}
     try{mpHostConn.send({type:'ANIM_LK',act:'summon'});}catch(e){}
@@ -2635,26 +2691,28 @@ function animLkKey(){
   }
 }
 // Animatronic player: follow the host's Little Keevy, switching between Keevy and Little Keevy
+// who controls Little Keevy (clients get it as ctl, the host keeps it as player)
+function lkCtl(){return LK?(LK.ctl||LK.player||''):'';}
 function lkClientControl(){
   if(!isAnimatronicPlayer||!S.running)return;
   const me=myPid();
   // picked Little Keevy: pop out of the hat once the host says he's out, and back in when he's gone
   if(myAnimatronic==='littlekeevy'&&!S.lkFromKeevy){
-    if(S.lkInHat&&LK&&LK.ctl===me&&LK.phase==='chase'){
+    if(S.lkInHat&&LK&&lkCtl()===me&&LK.phase==='chase'){
       S.lkInHat=false;P.x=LK.x;P.z=LK.z;P.ey=.55+floorH(P.x,P.z);setAnimHud('littlekeevy');
       toast(`🧸 You popped out! Tag the guards (${LK_DAMAGE} damage each). Press 0 to hop back into the hat.`,3500);
-    } else if(!S.lkInHat&&(!LK||LK.ctl!==me||LK.phase==='leave')){
+    } else if(!S.lkInHat&&(!LK||lkCtl()!==me||LK.phase==='leave')){
       S.lkInHat=true;setAnimHud('littlekeevy');
       toast('🎩 Back in Keevy\'s hat. Press 0 to pop out again!',2500);
     }
     return;
   }
-  if(myAnimatronic==='keevy'&&LK&&LK.ctl===me&&LK.phase==='chase'){
+  if(myAnimatronic==='keevy'&&LK&&lkCtl()===me&&LK.phase==='chase'){
     S.lkFromKeevy=true;myAnimatronic='littlekeevy';
     P.x=LK.x;P.z=LK.z;P.ey=.55+floorH(P.x,P.z);
     setAnimHud('littlekeevy');
     toast(`🧸 You're LITTLE KEEVY! Tag the guards (${LK_DAMAGE} damage each). Press 0 to hop back into Keevy's hat.`,4000);
-  } else if(myAnimatronic==='littlekeevy'&&S.lkFromKeevy&&(!LK||LK.ctl!==me||LK.phase==='leave')){
+  } else if(myAnimatronic==='littlekeevy'&&S.lkFromKeevy&&(!LK||lkCtl()!==me||LK.phase==='leave')){
     S.lkFromKeevy=false;myAnimatronic='keevy';
     const k=chars.keevy;P.x=k.x;P.z=k.z;
     setAnimHud('keevy');
@@ -2663,6 +2721,10 @@ function lkClientControl(){
 }
 
 function updateAnimatronicPlayer(dt){
+  const host=MODE==='host'; // the host can be an animatronic in a CPU server; its update() already runs the night
+  if(host)lkClientControl();
+  // taken down by a guard: wait in the Parts Room until it's time to go back
+  if(S.animDead){animWaitTick(dt);if(!host)animateNetChars(dt);return;}
   // Movement (same as guard but no office restrictions, animatronic speed)
   const little=myAnimatronic==='littlekeevy';
   const inHat=little&&S.lkInHat;
@@ -2690,7 +2752,14 @@ function updateAnimatronicPlayer(dt){
     myCh.x=P.x;myCh.z=P.z;myCh.goalHead=P.yaw+Math.PI;
     myCh.model.visible=true;
   }
-  // Animate all models + lights
+  // the host moves its own Little Keevy directly (other players send ANIM_POS)
+  if(host&&little&&!inHat&&LK&&LK.player==='host'&&LK.phase==='chase'){
+    LK.moving=!!(f||s);LK.x=P.x;LK.z=P.z;LK.head=P.yaw+Math.PI;LK.lastPos=performance.now();
+  }
+  if(!host)animateNetChars(dt);
+}
+// Animatronic players: animate everyone else's models from the host's updates
+function animateNetChars(dt){
   for(const ch of Object.values(chars)){
     const m=ch.model;if(!m.visible)continue;
     animModel(m,dt,ch.moving&&!ch.playerControlled,6,false);
@@ -2770,6 +2839,7 @@ function startGame(night,keepKeys=false){
     if(MODE==='client')for(let i=0;i<30;i++){const x=25+(Math.random()-.5)*3,z=35+(Math.random()-.5)*1.6;if(inOffice(x,z)&&free(x,z)){P.x=x;P.z=z;break;}}
   }
   lockMouse();
+  if(cpuServer&&MODE==='host')cpuNightStart();
   toast(MODE==='solo'||!Object.keys(mpClients).length?`NIGHT ${night} — Survive until 6 AM. Find 🔫 guns to fight back!`:`NIGHT ${night} — Work together! Share the doors, watch each other's backs, revive fallen guards. (1-4 = callouts)`,6000);
 }
 function lockMouse(){try{const p=renderer.domElement.requestPointerLock();if(p&&p.catch)p.catch(()=>{});}catch(e){}}
@@ -2785,7 +2855,12 @@ function loop(){
   if(caveActive&&caveScene){updateCave(dt);return;}
   if(lobbyActive&&lobbyScene){updateLobby(dt);renderer.render(lobbyScene,camera);return;}
   if(document.getElementById('game').style.display==='none')return;
-  if(isAnimatronicPlayer&&S.running){updateAnimatronicPlayer(dt);coopUpdate(dt);lkTick(dt);renderer.render(scene,camera);return;}
+  if(isAnimatronicPlayer&&S.running){
+    // a host playing an animatronic still runs the whole night (AI, clock, CPU guards); other players just follow
+    if(MODE==='host'){update(dt);updateAnimatronicPlayer(dt);coopUpdate(dt);}
+    else{updateAnimatronicPlayer(dt);coopUpdate(dt);lkTick(dt);}
+    renderer.render(scene,camera);return;
+  }
   update(dt);
   coopUpdate(dt);
   petUpdate(dt);
@@ -2811,7 +2886,8 @@ function update(dt){
         if(S.power<=0)powerOut();
       }
     }
-    updatePlayer(dt);
+    if(!isAnimatronicPlayer)updatePlayer(dt);
+    if(MODE==='host')cpuTick(dt);
     if(net){updateCombat(dt);if(!S.powerOut)updGolden(dt);}
     else if(S.powerOut)updatePowerOut(dt);
     else{for(const ch of Object.values(chars)){updateChar(ch,dt);if(!S.running)break;}if(S.running){updGolden(dt);updBattery(dt);updateCombat(dt);}}
@@ -2870,7 +2946,8 @@ function updateChar(ch,dt){
   if(ch.dead)return;
   // If an animatronic player controls this character, skip all AI
   if(ch.playerControlled){
-    if(S.running)for(const g of guards())if(!g.downed&&Math.hypot(ch.x-g.x,ch.z-g.z)<1.2){catchGuard(ch.id,g);break;}
+    ch.catchCD=(ch.catchCD||0)-dt; // a short pause between catches so one touch is one catch
+    if(S.running&&ch.catchCD<=0)for(const g of guards())if(!g.downed&&!g.inv&&Math.hypot(ch.x-g.x,ch.z-g.z)<1.2){ch.catchCD=1.5;catchGuard(ch.id,g);break;}
     return;
   }
   let moving=false;
@@ -2984,6 +3061,182 @@ function chaseFX(dt){
   const n=Object.values(chars).filter(c=>c.mode==='chase'||c.mode==='run').length;
   document.getElementById('chase-vig').style.opacity=n&&!kidMode?(.55+Math.sin(clock.elapsedTime*8)*.2):0;
   if(n&&!kidMode){S.beatT-=dt;if(S.beatT<=0){S.beatT=.45;beep(55,.12,'sine',.5);setTimeout(()=>beep(50,.1,'sine',.35),140);}}
+}
+
+// ═══════════ SERVERS WITH CPUS ═══════════
+// "Join a server with CPUs" makes a normal LAN server (friends can still join as guards or animatronics)
+// that also has computer-controlled guards. When the night starts, the host picks an animatronic to hunt
+// them with, or plays as a guard alongside them. The host runs the CPU guards, and everyone sees them.
+let cpuServer=false;
+const CPU_COUNT=3,CPU_NAMES=['CPU Max','CPU Ruby','CPU Leo','CPU Zoe','CPU Sam'];
+const CPU_OFFICE=[[22,33.4],[28,33.4],[23,36],[27,36],[25,34.6]];
+let cpuRole=null; // what the host chose before the lobby: 'guard' or an animatronic id
+function tsCpuServer(){
+  MY_NAME=tsGetName();cpuServer=true;cpuRole=null;
+  tsShowNightPanel('host','🤖 SERVER WITH CPUS · PICK A NIGHT');
+  hostOpenPeer(tsGenCode());
+}
+// After picking the night: be an animatronic (choose which one), or go to the lobby as a guard
+function tsShowCpuRole(){
+  document.getElementById('tsNightPanel').classList.remove('show');
+  document.getElementById('tsMain').style.display='none';
+  document.getElementById('tsCpuAnims').classList.remove('show');
+  document.getElementById('tsCpuAnimBtn').style.display='';
+  document.getElementById('tsCpuPanel').classList.add('show');
+}
+function tsCpuShowAnims(){
+  const box=document.getElementById('tsCpuAnims');
+  box.innerHTML=PLAYABLE_ANIMS.map(id=>{const c=CHARS[id];
+    return `<button class="cpu-anim" style="--ac:${c.color}" onclick="tsCpuPick('${id}')"><span>${c.emoji}</span>${c.name.toUpperCase()}</button>`;}).join('');
+  box.classList.add('show');
+  document.getElementById('tsCpuAnimBtn').style.display='none';
+  const first=box.querySelector('button');if(first)first.focus();
+}
+function tsCpuPick(role){
+  cpuRole=role;
+  document.getElementById('tsCpuPanel').classList.remove('show');
+  tsStartHost();
+  toast(role==='guard'?'🔦 You\'ll be a guard on the CPU team. Press START NIGHT when everyone is ready!'
+    :`${CHARS[role].emoji} You'll be ${CHARS[role].name}! Press START NIGHT when everyone is ready.`,4000);
+}
+// Called at the start of every night on a CPU server
+function cpuNightStart(){
+  // back to a guard first; the host picks again each night
+  if(animatronicClaims.host){const a=animatronicClaims.host;delete animatronicClaims.host;if(chars[a])chars[a].playerControlled=false;}
+  isAnimatronicPlayer=false;myAnimatronic=null;S.animDead=false;
+  document.getElementById('hud').style.display='';
+  ['anim-hud','anim-status','anim-wait'].forEach(id=>document.getElementById(id).style.display='none');
+  cpuSpawn();
+  // use the role picked before the lobby; if that animatronic got taken by a friend, choose again
+  setTimeout(()=>{
+    if(!S.running)return;
+    if(cpuRole==='guard')toast('🔦 You\'re a guard on the CPU team! Survive until 6 AM.',3000);
+    else if(cpuRole&&!Object.values(animatronicClaims).includes(cpuRole))hostPick(cpuRole);
+    else hostShowPicker();
+  },300);
+}
+function cpuSpawn(){
+  for(const pid in coopGuardsMap)if(coopGuardsMap[pid].bot)delete coopGuardsMap[pid];
+  const looks=Object.keys(SHOP_ITEMS).filter(id=>!SHOP_ITEMS[id].ownerOnly&&!SHOP_ITEMS[id].creatorOnly);
+  for(let i=0;i<CPU_COUNT;i++){
+    const [x,z]=CPU_OFFICE[i%CPU_OFFICE.length],pid='cpu'+(i+1);
+    coopGuardsMap[pid]={pid,bot:true,local:false,name:CPU_NAMES[i],x,z,yaw:Math.random()*6,flash:false,camUp:false,cam:null,downed:false,hp:100,
+      costume:looks[(Math.random()*looks.length)|0],pet:null,mount:0,bgun:0,fly:0,inv:0,revivedAt:0,
+      b:{mode:'office',path:[],t:4+Math.random()*10,reviveT:0,target:null}};
+  }
+  S.cpuClosed={l:false,r:false};S.cpuDoorT={l:0,r:0};
+}
+// The host picks what to play: an animatronic, or a guard with the CPU team
+function hostShowPicker(){
+  if(!S.running||MODE!=='host')return;
+  unlockMouse(); // so the cards can be clicked
+  showAnimPicker();
+  document.querySelector('#anim-picker .ap-sub').textContent='🤖 SOMEONE TOOK YOUR PICK! CHOOSE AGAIN · CPU GUARDS ARE ON THE NIGHT SHIFT';
+  document.getElementById('ap-cards').insertAdjacentHTML('afterbegin',
+    `<div class="ap-card" style="--ac:#33ccff" onclick="hostPick('guard')" data-anim="guard"><span class="ap-card-emoji">🔦</span><div class="ap-card-name">GUARD</div><div class="ap-card-status">PLAY WITH THE CPUS</div></div>`);
+}
+function hostPick(id){
+  document.getElementById('anim-picker').classList.remove('show');
+  document.querySelector('#anim-picker .ap-sub').textContent='FIRST COME, FIRST SERVED';
+  cpuRole=id;
+  if(id==='guard'){toast('🔦 You\'re a guard on the CPU team! Survive until 6 AM.',3000);lockMouse();return;}
+  if(Object.values(animatronicClaims).includes(id)){toast('❌ Someone already took '+CHARS[id].name+'!',2500);hostShowPicker();return;}
+  lockMouse();
+  animatronicClaims.host=id;mpBroadcast({type:'ANIM_TAKEN',anim:id});
+  if(chars[id])chars[id].playerControlled=true;
+  P.flash=false;S.mounted=false;if(S.camUp)closeCams(false);
+  animSetup(id);
+  toast(`${CHARS[id].emoji} You're ${CHARS[id].name}! Catch the CPU guards before 6 AM.`,3500);
+}
+// End screen for animatronic players
+function animEnd(won){
+  if(!S.running)return;S.running=false;
+  stopMusicBox();stopDrone();unlockMouse();
+  document.getElementById('anim-wait').style.display='none';
+  document.querySelector('.go-title').textContent=won?'YOU GOT THEM ALL!':'6 AM!';
+  document.querySelector('.go-title').style.color=won?'#66ff66':'#ffaa33';
+  document.getElementById('go-emoji').textContent=won?'🏆':(CHARS[myAnimatronic]||{emoji:'🤖'}).emoji;
+  document.getElementById('go-sub').textContent=won?`Every guard got caught on Night ${S.night}. The animatronics win!`:`The guards made it to 6 AM on Night ${S.night}. Get them next time!`;
+  document.getElementById('go-screen').style.display='flex';
+  if(won){jingle6AM();shopGiveTokens(S.night*10);}
+}
+// ── the CPU guards' brains (host only) ──
+function cpuPathTo(g,[x,z]){return findPath(g.x,g.z,x,z,false);}
+function cpuOfficeSpot(){return CPU_OFFICE[(Math.random()*CPU_OFFICE.length)|0];}
+function cpuDest(){
+  const spots=Object.entries(ROOMS).filter(([k])=>k!=='L'&&k!=='R').map(([,v])=>v).concat(BAT_SPOTS.map(b=>[b[0],b[1]]));
+  return spots[(Math.random()*spots.length)|0];
+}
+function cpuStep(g,spd,dt){
+  const b=g.b;if(!b.path.length)return;
+  const [tx,tz]=b.path[0],dx=tx-g.x,dz=tz-g.z,d=Math.hypot(dx,dz);
+  if(!passable(cellOf(tx),cellOf(tz))){b.path=[];return;} // a door shut in front of them
+  const mv=spd*dt;
+  if(d<=mv){g.x=tx;g.z=tz;b.path.shift();}else{g.x+=dx/d*mv;g.z+=dz/d*mv;}
+  if(d>.01)g.yaw=Math.atan2(-dx,-dz);
+}
+function cpuHurt(g,dmg,by){
+  if(g.downed)return;
+  g.hp=Math.max(0,g.hp-dmg);
+  if(g.hp>0){g.b.mode='flee';g.b.path=cpuPathTo(g,cpuOfficeSpot())||[];return;}
+  g.downed=true;g.flash=false;g.b.path=[];
+  coopToastAll(`🆘 ${g.name} is down! Hold E next to them to revive!`,g.pid);
+  coopCheckWipe(by);
+}
+function cpuTick(dt){
+  if(!S.running||!cpuServer)return;
+  const bots=Object.values(coopGuardsMap).filter(g=>g.bot);if(!bots.length)return;
+  const threats=Object.values(chars).filter(c=>!c.dead&&c.model.visible);
+  if(LK&&LK.phase==='chase')threats.push({x:LK.x,z:LK.z});
+  for(const g of bots){
+    const b=g.b;if(g.downed){g.flash=false;continue;}
+    b.t-=dt;
+    let th=null,td=99;
+    for(const c of threats){const d=Math.hypot(c.x-g.x,c.z-g.z);if(d<td&&d<13&&(d<3||los(g.x,g.z,c.x,c.z))){td=d;th=c;}}
+    const io=inOffice(g.x,g.z);
+    // spotted something: run for the office
+    if(th&&!io&&b.mode!=='flee'){b.mode='flee';b.path=cpuPathTo(g,cpuOfficeSpot())||[];}
+    // nobody around: go help a teammate who is down
+    if(!th&&(b.mode==='office'||b.mode==='look')){
+      const dn=guards().find(o=>o.downed&&o.pid!==g.pid&&Math.hypot(o.x-g.x,o.z-g.z)<18);
+      if(dn){const p=cpuPathTo(g,[dn.x,dn.z]);if(p){b.mode='help';b.target=dn.pid;b.path=p;b.reviveT=0;}}
+    }
+    if(b.mode==='office'){
+      if(!io&&!b.path.length)b.path=cpuPathTo(g,cpuOfficeSpot())||[];
+      if(io&&!b.path.length&&Math.random()<dt*.3)g.yaw+=(Math.random()-.5)*2;
+      if(b.t<=0&&!th&&!S.powerOut&&S.power>15){const p=cpuPathTo(g,cpuDest());if(p){b.mode='patrol';b.path=p;}else b.t=3;}
+    } else if(b.mode==='patrol'){
+      if(!b.path.length){b.mode='look';b.t=2+Math.random()*3;}
+    } else if(b.mode==='look'){
+      g.yaw+=dt*1.3;
+      if(b.t<=0){b.mode='office';b.path=cpuPathTo(g,cpuOfficeSpot())||[];b.t=8+Math.random()*14;}
+    } else if(b.mode==='flee'){
+      if(!b.path.length){
+        if(io){b.mode='office';b.t=6+Math.random()*10;}
+        else b.path=cpuPathTo(g,cpuOfficeSpot())||cpuPathTo(g,cpuDest())||[];
+      }
+    } else if(b.mode==='help'){
+      const o=guards().find(x=>x.pid===b.target);
+      if(!o||!o.downed||th){b.mode='office';b.path=cpuPathTo(g,cpuOfficeSpot())||[];}
+      else if(Math.hypot(o.x-g.x,o.z-g.z)<1.4){b.path=[];b.reviveT+=dt;if(b.reviveT>=2.5){coopDoRevive(o.pid,g.name);b.mode='office';b.t=4;}}
+      else if(!b.path.length)b.path=cpuPathTo(g,[o.x,o.z])||[];
+    }
+    cpuStep(g,b.mode==='flee'?4.4:b.mode==='help'?3.2:2.6,dt);
+    g.flash=!io&&(b.mode==='patrol'||b.mode==='look'||b.mode==='help');
+  }
+  // the CPU guards in the office shut a door when something comes close, and open it again once it's gone
+  if(S.powerOut||!bots.some(g=>!g.downed&&inOffice(g.x,g.z)))return;
+  for(const side of['l','r']){
+    const d=DOORS[side],dx=side==='l'?19:31;
+    const near=threats.some(c=>Math.hypot(c.x-dx,c.z-33)<5.5);
+    if(near){
+      S.cpuDoorT[side]=0;
+      if(!d.closed&&!doorBlocked(side)){d.closed=true;S.cpuClosed[side]=true;doorSound(true);updateButtons();}
+    } else if(d.closed&&S.cpuClosed[side]){
+      S.cpuDoorT[side]+=dt;
+      if(S.cpuDoorT[side]>3){d.closed=false;S.cpuClosed[side]=false;doorSound(false);updateButtons();}
+    }
+  }
 }
 
 // ═══════════ LITTLE KEEVY ═══════════
@@ -3124,7 +3377,7 @@ function lkRun(dt){
       LK.hitCD=1.4;
       // bounce back a little after a tag
       if(!LK.player){const dx=LK.x-g.x,dz=LK.z-g.z,d=Math.hypot(dx,dz)||1;if(free(LK.x+dx/d*.6,LK.z+dz/d*.6)){LK.x+=dx/d*.6;LK.z+=dz/d*.6;}}
-      if(g.local)lkHitLocal();else coopSend(g.pid,{type:'LK_HIT'});
+      if(g.local)lkHitLocal();else if(g.bot)cpuHurt(g,LK_DAMAGE,'littlekeevy');else coopSend(g.pid,{type:'LK_HIT'});
       if(LK.player)coopSend(LK.player,{type:'LK_TAGGED',name:g.name});
       break;
     }
@@ -3353,10 +3606,11 @@ function sendHome(id){
 }
 function catchGuard(id,g){
   if(g.local){jumpscare(id);return;}
+  const catcherPid=Object.entries(animatronicClaims).find(([,a])=>a===id)?.[0];
+  if(catcherPid==='host')animCatchAlert();else if(catcherPid)coopSend(catcherPid,{type:'ANIM_CAUGHT'});
+  if(g.bot){cpuHurt(g,35,id);if(!chars[id]||!chars[id].playerControlled)sendHome(id);return;}
   sendHome(id);
   coopSend(g.pid,{type:'COOP_CAUGHT',by:id});
-  const catcherPid=Object.entries(animatronicClaims).find(([,a])=>a===id)?.[0];
-  if(catcherPid)coopSend(catcherPid,{type:'ANIM_CAUGHT'});
 }
 function jumpscare(id){
   if(S.dead||S.downed)return;
@@ -3433,7 +3687,10 @@ function animJumpscare(dt){
   Lt.js.intensity=3+Math.random()*2;
 }
 function win(){
-  if(!S.running)return;S.running=false;
+  if(!S.running)return;
+  // a host playing an animatronic loses when the guards make it to 6 AM
+  if(isAnimatronicPlayer){mpBroadcast({type:'HOST_WIN',night:S.night,name:MY_NAME,bonus:0});animEnd(false);return;}
+  S.running=false;
   if(S.camUp)closeCams(false);
   stopMusicBox();stopDrone();unlockMouse();jingle6AM();
   document.getElementById('chase-vig').style.opacity=0;
@@ -3458,7 +3715,9 @@ function win(){
   mpUpdateHUD();
 }
 function toTitle(){
-  S.running=false;stopMusicBox();stopDrone();unlockMouse();mpCleanup();MODE='solo';
+  S.running=false;stopMusicBox();stopDrone();unlockMouse();mpCleanup();MODE='solo';cpuServer=false;
+  for(const k in animatronicClaims)delete animatronicClaims[k];
+  ['anim-wait'].forEach(id=>document.getElementById(id).style.display='none');S.animDead=false;
   coopStop();
   setTimeout(maybeReloadForUpdate,600);
   removePet(myPet);myPet=null;
@@ -4250,6 +4509,7 @@ function tsNightConfirm(){
     if(LAN_MODE){hostOpenPeer(tsGenCode());MODE='host';mpPeer.meta('playing');}
     startGame(selectedNight);
   } else if(pendingMode==='host'){
+    if(cpuServer){tsShowCpuRole();return;} // pick guard or animatronic before the lobby
     tsStartHost();
   } else if(pendingMode==='join'||pendingMode==='animatronic'){
     tsDoJoin();
@@ -4257,6 +4517,7 @@ function tsNightConfirm(){
 }
 
 function tsSolo(){
+  cpuServer=false;
   tsShowNightPanel('solo','🌙 SELECT NIGHT');
 }
 
@@ -4361,7 +4622,7 @@ function lobbyLaunch(){
 }
 
 function tsLeaveLobby(){
-  mpCleanup();lobbyHide();
+  mpCleanup();lobbyHide();cpuServer=false;
   setTimeout(maybeReloadForUpdate,600);
   document.getElementById('title-screen').style.display='flex';
   document.getElementById('tsMain').style.display='';
@@ -4372,7 +4633,7 @@ function tsLeaveLobby(){
 }
 
 function tsShowHost(privateCode){
-  MY_NAME=tsGetName();
+  MY_NAME=tsGetName();cpuServer=false;
   if(typeof privateCode!=='string')privateCode=null;
   tsShowNightPanel('host',privateCode?'🌈 OWNER PRIVATE SERVER · PICK A NIGHT':'🌙 SELECT NIGHT');
   // Pre-connect relay while player picks a night
@@ -4432,21 +4693,7 @@ function hostOpenPeer(code){
           conn.send({type:'ANIM_DENY',anim:d.anim});
         }
       } else if(d.type==='ANIM_LK'){
-        // the player controlling Keevy calls Little Keevy out (and takes him over), or sends him back into the hat
-        if(!S.running)return;
-        const mine=animatronicClaims[conn.peer];
-        // 'summon' = the Keevy player calls him out; 'pop' = the Little Keevy player pops out of the hat
-        if((d.act==='summon'&&mine==='keevy')||(d.act==='pop'&&mine==='littlekeevy')){
-          const k=chars.keevy;
-          if(LK){conn.send({type:'COOP_TOAST',msg:'🧸 Little Keevy is already out playing!'});return;}
-          if(mine==='keevy'&&Object.values(animatronicClaims).includes('littlekeevy')){conn.send({type:'COOP_TOAST',msg:'🧸 Someone else is playing Little Keevy! They pop out when they press 0.'});return;}
-          if(!k||k.dead){conn.send({type:'COOP_TOAST',msg:'🤖 Keevy is broken, so nobody can come out of his hat right now.'});return;}
-          let tg=null,bd=Infinity;
-          for(const g of guards())if(!g.downed&&!g.inv){const dd=Math.hypot(g.x-k.x,g.z-k.z);if(dd<bd){bd=dd;tg=g;}}
-          lkSummon(k,tg);LK.player=conn.peer;
-        } else if(d.act==='return'&&LK&&LK.player===conn.peer&&LK.phase==='chase'){
-          LK.phase='leave';LK.t=0;lkSay('lk','Bye bye! Back in the hat!');
-        }
+        hostAnimLk(conn.peer,d.act,msg=>conn.send({type:'COOP_TOAST',msg}));
       } else if(d.type==='ANIM_POS'&&d.anim==='littlekeevy'){
         // a player is running around as Little Keevy (while hiding in the hat there is nothing to move)
         if(!S.running)return;
@@ -4456,7 +4703,7 @@ function hostOpenPeer(code){
         }
       } else if(d.type==='ANIM_POS'){
         const ch=chars[d.anim];
-        if(ch&&S.running){
+        if(ch&&S.running&&!ch.dead){
           ch.x=d.x;ch.z=d.z;ch.goalHead=d.heading;
           ch.playerControlled=true;
           ch.mode='chase';
@@ -4534,6 +4781,7 @@ function tsBack(){
   document.getElementById('tsNightPanel').classList.remove('show');
   document.getElementById('tsHostPanel').classList.remove('show');
   document.getElementById('tsJoinPanel').classList.remove('show');
+  document.getElementById('tsCpuPanel').classList.remove('show');
   // Reset join panel title in case animatronic mode changed it
   const jh=document.getElementById('tsJoinPanel').querySelector('h3');if(jh)jh.textContent='🔗 JOIN SERVER';
 }
@@ -4627,6 +4875,11 @@ function tsDoJoin(){
       }
       if(d.type==='COOP_CAUGHT'&&S.running&&!isAnimatronicPlayer&&CHARS[d.by])jumpscare(d.by);
       if(d.type==='LK_HIT')lkHitLocal();
+      if(d.type==='ANIM_DEAD')animDeathLocal(+d.secs||ANIM_WAIT);
+      if(d.type==='ANIM_RESPAWN')animRespawnLocal(+d.x||25,+d.z||4);
+      // animatronic players get their own ending
+      if(d.type==='HOST_WIN'&&S.running&&isAnimatronicPlayer)animEnd(false);
+      if(d.type==='TEAM_LOST'&&S.running&&isAnimatronicPlayer)animEnd(true);
       if(d.type==='LK_TAGGED'&&isAnimatronicPlayer){animCatchAlert();toast(`🧸 You tagged ${String(d.name||'a guard').slice(0,16)}! -${LK_DAMAGE} HP`,2000);}
       if(d.type==='LK_SAY'&&S.running)lkSay(d.who==='lk'?'lk':'keevy',String(d.text).slice(0,40),false);
       if(d.type==='COOP_SEEN'&&S.running&&!isAnimatronicPlayer&&CHARS[d.by]){sting();toast(seenMsg(d.by),2500);}
@@ -4729,7 +4982,7 @@ let bgTicker=null,bgLast=performance.now(),bgNetAcc=0,lastFrameAt=0;
 function bgTick(){
   const now=performance.now(),dt=Math.min(.1,(now-bgLast)/1000);bgLast=now;
   bgNetAcc+=dt;if(bgNetAcc>=.1){bgNetAcc=0;coopNetTick();}
-  if(now-lastFrameAt>1000&&MODE==='host'&&S.running&&!isAnimatronicPlayer&&!lobbyActive&&clock){
+  if(now-lastFrameAt>1000&&MODE==='host'&&S.running&&!lobbyActive&&clock){
     const d=Math.min(.1,clock.getDelta());
     update(d);coopUpdate(d);
   }
@@ -4817,7 +5070,8 @@ function coopCheckWipe(by){
   const all=guards();
   if(all.length&&all.every(g=>g.downed)){
     const id=CHARS[by]?by:'keevy';
-    mpBroadcast({type:'TEAM_LOST',by:id});gameOver(id,false);
+    mpBroadcast({type:'TEAM_LOST',by:id});
+    if(isAnimatronicPlayer)animEnd(true);else gameOver(id,false);
   }
 }
 
@@ -4844,6 +5098,7 @@ function coopDoRevive(pid,byName){
   else{
     const g=coopGuardsMap[pid];if(!g||!g.downed)return;
     g.downed=false;g.revivedAt=performance.now();tn=g.name;
+    if(g.bot){g.hp=50;g.b.mode='flee';g.b.path=[];}
     coopSend(pid,{type:'COOP_REVIVED'});
   }
   coopToastAll(`💚 ${byName} revived ${tn}!`);
@@ -5744,9 +5999,57 @@ function killAnimatronic(id,ch,byG){
   else showKillFlash(id);
   if(MODE==='host'&&Object.keys(coopGuardsMap).length)coopToastAll(`💥 ${byG?byG.name:(MY_NAME||'Host')} took down ${name}!`);
   else toast('🔫 '+name+' eliminated! +'+KILL_REWARD+' FAZ-TOKENS',3000);
+  // A player-controlled animatronic waits in the Parts Room and then comes back on the stage
+  const ctrl=Object.entries(animatronicClaims).find(([,a])=>a===id)?.[0];
+  if(ctrl){
+    if(ctrl==='host')animDeathLocal(ANIM_WAIT);else coopSend(ctrl,{type:'ANIM_DEAD',secs:ANIM_WAIT});
+    setTimeout(()=>{
+      if(!S.running)return;
+      ch.dead=false;ch.hp=3;ch.model.visible=true;ch.x=sp[0];ch.z=sp[1];
+      if(ctrl==='host')animRespawnLocal(sp[0],sp[1]);else coopSend(ctrl,{type:'ANIM_RESPAWN',x:sp[0],z:sp[1]});
+    },ANIM_WAIT*1000);
+    return;
+  }
   // Respawn after delay
   const respawnDelay=(55+S.night*8)*1000;
   setTimeout(()=>{if(!S.running)return;ch.dead=false;ch.hp=3;ch.model.visible=true;ch.mode='idle';ch.timer=3+Math.random()*5;},respawnDelay);
+}
+// ── Animatronic players who get taken down wait in the Parts Room (behind the show stage) ──
+const ANIM_WAIT=15;
+function animDeathLocal(secs){
+  if(!isAnimatronicPlayer)return;
+  S.animDead=true;S.animDeadT=secs;
+  const my=chars[myAnimatronic];if(my)my.model.visible=false;
+  if(!Lt.waitRoom){Lt.waitRoom=new THREE.PointLight(0xff3322,0,7,1.5);Lt.waitRoom.position.set(37,2.6,3);scene.add(Lt.waitRoom);}
+  Lt.waitRoom.intensity=.9;
+  const w=document.getElementById('anim-wait');w.classList.remove('going');w.style.display='flex';
+  document.getElementById('aw-big').textContent='💀 YOU WERE TAKEN DOWN!';
+  document.getElementById('aw-sub').textContent='Waiting in the Parts Room...';
+  beep(140,.5,'sawtooth',.3,60);
+}
+function animWaitTick(dt){
+  S.animDeadT=Math.max(0,S.animDeadT-dt);
+  // sit in the Parts Room, looking at the spare suit
+  P.yaw=-Math.PI/2+Math.sin(performance.now()/1400)*.25;P.pitch=-.05;
+  camera.position.set(34.9,1.5,3);camera.rotation.order='YXZ';camera.rotation.set(P.pitch,P.yaw,0);
+  const w=document.getElementById('anim-wait'),secs=Math.ceil(S.animDeadT);
+  document.getElementById('aw-count').textContent=secs>0?secs:'';
+  if(S.animDeadT<=3&&!w.classList.contains('going')){
+    w.classList.add('going');
+    document.getElementById('aw-big').textContent='GOING BACK...';
+    document.getElementById('aw-sub').textContent='Get ready to get the players!';
+    beep(440,.15,'square',.2);
+  }
+}
+function animRespawnLocal(x,z){
+  if(!isAnimatronicPlayer)return;
+  S.animDead=false;
+  document.getElementById('anim-wait').style.display='none';
+  if(Lt.waitRoom)Lt.waitRoom.intensity=0;
+  P.x=x;P.z=z;P.yaw=Math.PI;P.pitch=0;
+  const my=chars[myAnimatronic];if(my){my.model.visible=true;my.dead=false;my.x=x;my.z=z;}
+  [523,659,784].forEach((f,i)=>setTimeout(()=>beep(f,.12,'square',.25),i*90));
+  toast('🎭 You\'re back on the stage! GO GET THE PLAYERS!',3000);
 }
 
 function updateAnimHealthBars(){

@@ -11,6 +11,8 @@ You're the night guard at **Keevy's Family Pizzeria**. Survive from 12 AM to 6 A
 **With friends on the same Wi-Fi:** double-click **`Start LAN Server.bat`**, then everyone opens the address it shows (like `http://192.168.1.182:8080`).
 - One person clicks **MAKE A SERVER**.
 - Everyone else clicks **JOIN A SERVER**. The game shows up in a list, so no codes are needed.
+- **🤖 JOIN A SERVER WITH CPUS** makes a server with 3 computer-controlled guards. Before the lobby you choose to **be an animatronic** (and which one) or **go to the lobby** as a guard on the CPU team. Friends can still join as guards or animatronics. The CPU guards patrol, run to the office, shut the doors and revive each other.
+- If a guard takes down your animatronic, you wait 15 seconds in the Parts Room, then it says **GOING BACK** and you come back on the stage.
 - Up to 20 players can join. Guards work together: shared doors, shared power, and you can revive teammates who go down.
 
 ### Controls
