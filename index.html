@@ -2596,6 +2596,7 @@ function startAnimatronicGame(animId){
   P.x=sp[0];P.z=sp[1];P.ey=animId==='littlekeevy'?.55:1.6;
   P.yaw=animId==='lily'?-Math.PI/2:Math.PI;P.pitch=0;
   S.lkFromKeevy=false;
+  S.lkInHat=animId==='littlekeevy'; // Little Keevy starts hiding inside Keevy's hat
   // Show animatronic HUD, hide normal HUD
   document.getElementById('hud').style.display='none';
   document.getElementById('anim-hud').style.display='block';
@@ -2618,7 +2619,8 @@ function setAnimHud(animId){
   document.getElementById('anim-status-lbl').style.color=c.color;
   document.getElementById('anim-hud-hint').textContent=
     animId==='keevy'?'WASD = move · MOUSE = look · press 0 to call out LITTLE KEEVY'
-    :animId==='littlekeevy'?`WASD = move · MOUSE = look · tag the guards (${LK_DAMAGE} damage each)${S.lkFromKeevy?' · press 0 to hop back in the hat':''}`
+    :animId==='littlekeevy'?(S.lkInHat?'🎩 Hiding in Keevy\'s hat · MOUSE = look · press 0 to POP OUT'
+      :`WASD = move · MOUSE = look · tag the guards (${LK_DAMAGE} damage each) · press 0 to hop back in the hat`)
     :'WASD = move · MOUSE = look · hunt the security guard';
 }
 // Playing Keevy: 0 calls Little Keevy out and you take him over; as that Little Keevy, 0 hops back into the hat
@@ -2627,14 +2629,26 @@ function animLkKey(){
   if(myAnimatronic==='keevy'){
     if(LK){toast('🧸 Little Keevy is already out playing!',2000);return;}
     try{mpHostConn.send({type:'ANIM_LK',act:'summon'});}catch(e){}
-  } else if(myAnimatronic==='littlekeevy'&&S.lkFromKeevy){
-    try{mpHostConn.send({type:'ANIM_LK',act:'return'});}catch(e){}
+  } else if(myAnimatronic==='littlekeevy'){
+    // in the hat: pop out · out playing: hop back in
+    try{mpHostConn.send({type:'ANIM_LK',act:S.lkInHat?'pop':'return'});}catch(e){}
   }
 }
 // Animatronic player: follow the host's Little Keevy, switching between Keevy and Little Keevy
 function lkClientControl(){
   if(!isAnimatronicPlayer||!S.running)return;
   const me=myPid();
+  // picked Little Keevy: pop out of the hat once the host says he's out, and back in when he's gone
+  if(myAnimatronic==='littlekeevy'&&!S.lkFromKeevy){
+    if(S.lkInHat&&LK&&LK.ctl===me&&LK.phase==='chase'){
+      S.lkInHat=false;P.x=LK.x;P.z=LK.z;P.ey=.55+floorH(P.x,P.z);setAnimHud('littlekeevy');
+      toast(`🧸 You popped out! Tag the guards (${LK_DAMAGE} damage each). Press 0 to hop back into the hat.`,3500);
+    } else if(!S.lkInHat&&(!LK||LK.ctl!==me||LK.phase==='leave')){
+      S.lkInHat=true;setAnimHud('littlekeevy');
+      toast('🎩 Back in Keevy\'s hat. Press 0 to pop out again!',2500);
+    }
+    return;
+  }
   if(myAnimatronic==='keevy'&&LK&&LK.ctl===me&&LK.phase==='chase'){
     S.lkFromKeevy=true;myAnimatronic='littlekeevy';
     P.x=LK.x;P.z=LK.z;P.ey=.55+floorH(P.x,P.z);
@@ -2651,8 +2665,9 @@ function lkClientControl(){
 function updateAnimatronicPlayer(dt){
   // Movement (same as guard but no office restrictions, animatronic speed)
   const little=myAnimatronic==='littlekeevy';
+  const inHat=little&&S.lkInHat;
   let f=0,s=0;
-  if(keys.KeyW||keys.ArrowUp)f++;if(keys.KeyS||keys.ArrowDown)f--;if(keys.KeyD)s++;if(keys.KeyA)s--;
+  if(!inHat){if(keys.KeyW||keys.ArrowUp)f++;if(keys.KeyS||keys.ArrowDown)f--;if(keys.KeyD)s++;if(keys.KeyA)s--;}
   if(f||s){
     const spd=little?(keys.ShiftLeft||keys.ShiftRight?4.6:3.6):(keys.ShiftLeft||keys.ShiftRight?5.0:3.4);
     const len=Math.hypot(f,s),fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw),rx=Math.cos(P.yaw),rz=-Math.sin(P.yaw);
@@ -2662,6 +2677,11 @@ function updateAnimatronicPlayer(dt){
   }
   P.ey+=((little?.55:1.6)+floorH(P.x,P.z)-P.ey)*Math.min(1,dt*10); // Little Keevy sees from knee height
   camera.position.set(P.x,P.ey,P.z);
+  // hiding in the hat: ride along on Keevy's head, peeking out over the brim
+  if(inHat&&chars.keevy){
+    const km=chars.keevy.model,hv=new THREE.Vector3();km.updateMatrixWorld(true);km.userData.head.getWorldPosition(hv);
+    P.x=chars.keevy.x;P.z=chars.keevy.z;camera.position.set(hv.x,hv.y+.8,hv.z);
+  }
   camera.rotation.order='YXZ';camera.rotation.y=P.yaw;camera.rotation.x=P.pitch;
   updateFPArm(dt,!!(f||s));
   // Keep own animatronic model at player position (appears on cameras)
@@ -3068,7 +3088,11 @@ function lkRun(dt){
     LK.head=f;
     if(a>=1){
       LK.phase='chase';LK.t=0;LK.y=floorH(LK.x,LK.z);
-      if(LK.player){LK.lastPos=performance.now();return;} // the Keevy player takes him over from here
+      if(LK.player){ // a player takes him over from here; a computer Keevy goes back to what he was doing
+        LK.lastPos=performance.now();
+        if(!k.playerControlled){k.mode='idle';k.timer=0;}
+        return;
+      }
       // Keevy joins the chase only on nights he's hunting; otherwise he stays put and watches
       const g=guards().find(x=>x.pid===LK.target)||guards().find(x=>!x.downed);
       if(k.ai>0&&g)startChase(k,true,g);else{k.mode='idle';k.timer=0;}
@@ -4410,20 +4434,22 @@ function hostOpenPeer(code){
       } else if(d.type==='ANIM_LK'){
         // the player controlling Keevy calls Little Keevy out (and takes him over), or sends him back into the hat
         if(!S.running)return;
-        if(d.act==='summon'&&animatronicClaims[conn.peer]==='keevy'&&!LK&&chars.keevy&&!chars.keevy.dead){
-          const k=chars.keevy;let tg=null,bd=Infinity;
+        const mine=animatronicClaims[conn.peer];
+        // 'summon' = the Keevy player calls him out; 'pop' = the Little Keevy player pops out of the hat
+        if((d.act==='summon'&&mine==='keevy')||(d.act==='pop'&&mine==='littlekeevy')){
+          const k=chars.keevy;
+          if(LK){conn.send({type:'COOP_TOAST',msg:'🧸 Little Keevy is already out playing!'});return;}
+          if(mine==='keevy'&&Object.values(animatronicClaims).includes('littlekeevy')){conn.send({type:'COOP_TOAST',msg:'🧸 Someone else is playing Little Keevy! They pop out when they press 0.'});return;}
+          if(!k||k.dead){conn.send({type:'COOP_TOAST',msg:'🤖 Keevy is broken, so nobody can come out of his hat right now.'});return;}
+          let tg=null,bd=Infinity;
           for(const g of guards())if(!g.downed&&!g.inv){const dd=Math.hypot(g.x-k.x,g.z-k.z);if(dd<bd){bd=dd;tg=g;}}
           lkSummon(k,tg);LK.player=conn.peer;
         } else if(d.act==='return'&&LK&&LK.player===conn.peer&&LK.phase==='chase'){
           LK.phase='leave';LK.t=0;lkSay('lk','Bye bye! Back in the hat!');
         }
       } else if(d.type==='ANIM_POS'&&d.anim==='littlekeevy'){
-        // a player is running around as Little Keevy
+        // a player is running around as Little Keevy (while hiding in the hat there is nothing to move)
         if(!S.running)return;
-        if(!LK&&animatronicClaims[conn.peer]==='littlekeevy'){
-          LK={phase:'chase',t:0,x:d.x,z:d.z,y:0,head:0,s:1,lid:0,hitCD:1,repath:0,path:[],player:conn.peer};
-          lkSay('lk','Wanna play tag?');
-        }
         if(LK&&LK.player===conn.peer&&LK.phase==='chase'){
           LK.moving=Math.hypot(d.x-LK.x,d.z-LK.z)>.01;
           LK.x=+d.x||0;LK.z=+d.z||0;LK.head=(+d.heading||0)+Math.PI;LK.lastPos=performance.now();
