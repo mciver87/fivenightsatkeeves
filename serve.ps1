@@ -160,14 +160,35 @@ public static class LanServer {
     return sb.ToString();
   }
 
-  // Content creators chosen by the owner (KEEVE), saved to creators.txt next to the game
+  // Content creators chosen by the owner (KEEVE), saved to creators.txt next to the game.
+  // Each line is "Name" or "Name|ability,ability" (abilities the owner gave them, like speed or bigblue).
   static readonly List<string> Creators = new List<string>();
+  static readonly Dictionary<string, List<string>> Abilities = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+  static readonly string[] KnownAbilities = { "bigblue", "invisible", "speed", "health", "stamina", "tokens" };
   static string CreatorsFile;
 
   static void LoadCreators() {
     CreatorsFile = Path.Combine(Root, "creators.txt");
-    Creators.Clear();
-    try { if (File.Exists(CreatorsFile)) foreach (string l in File.ReadAllLines(CreatorsFile)) { string n = CleanName(l); if (n != "") Creators.Add(n); } } catch { }
+    Creators.Clear(); Abilities.Clear();
+    try {
+      if (File.Exists(CreatorsFile)) foreach (string l in File.ReadAllLines(CreatorsFile)) {
+        string[] p = l.Split('|');
+        string n = CleanName(p[0]); if (n == "") continue;
+        Creators.Add(n);
+        if (p.Length > 1) foreach (string a in p[1].Split(',')) AddAbility(n, a);
+      }
+    } catch { }
+  }
+  static void AddAbility(string name, string ab) {
+    ab = (ab ?? "").Trim().ToLowerInvariant();
+    if (Array.IndexOf(KnownAbilities, ab) < 0) return;
+    List<string> l; if (!Abilities.TryGetValue(name, out l)) { l = new List<string>(); Abilities[name] = l; }
+    if (!l.Contains(ab)) l.Add(ab);
+  }
+  static void SaveCreators() {
+    List<string> lines = new List<string>();
+    foreach (string c in Creators) { List<string> l; lines.Add(Abilities.TryGetValue(c, out l) && l.Count > 0 ? c + "|" + string.Join(",", l.ToArray()) : c); }
+    try { File.WriteAllLines(CreatorsFile, lines.ToArray()); } catch { }
   }
 
   static string CleanName(string n) {
@@ -197,19 +218,35 @@ public static class LanServer {
       bool changed = false;
       if (isOwner && q.TryGetValue("add", out nm)) {
         nm = CleanName(nm);
-        if (nm != "" && nm.ToUpperInvariant() != "KEEVE" && !Creators.Exists(x => x.Equals(nm, StringComparison.OrdinalIgnoreCase))) {
-          Creators.Add(nm); changed = true;
-          Console.WriteLine("  * " + nm + " is now a CONTENT CREATOR");
+        if (nm != "" && nm.ToUpperInvariant() != "KEEVE") {
+          string existing = Creators.Find(x => x.Equals(nm, StringComparison.OrdinalIgnoreCase));
+          if (existing == null) { Creators.Add(nm); existing = nm; changed = true; Console.WriteLine("  * " + nm + " is now a CONTENT CREATOR"); }
+          string abs;
+          if (q.TryGetValue("abilities", out abs)) foreach (string a in abs.Split(',')) {
+            int before = Abilities.ContainsKey(existing) ? Abilities[existing].Count : 0;
+            AddAbility(existing, a);
+            if ((Abilities.ContainsKey(existing) ? Abilities[existing].Count : 0) > before) { changed = true; Console.WriteLine("  * " + existing + " got the ability: " + a.Trim()); }
+          }
         }
       }
       if (isOwner && q.TryGetValue("remove", out nm)) {
         nm = nm.Trim();
-        if (Creators.RemoveAll(x => x.Equals(nm, StringComparison.OrdinalIgnoreCase)) > 0) { changed = true; Console.WriteLine("  * " + nm + " is no longer a content creator"); }
+        if (Creators.RemoveAll(x => x.Equals(nm, StringComparison.OrdinalIgnoreCase)) > 0) { Abilities.Remove(nm); changed = true; Console.WriteLine("  * " + nm + " is no longer a content creator"); }
       }
-      if (changed) { try { File.WriteAllLines(CreatorsFile, Creators.ToArray()); } catch { } }
-      StringBuilder sb = new StringBuilder("[");
+      if (changed) SaveCreators();
+      // {"list":["Name",...],"abilities":{"Name":["speed",...]}}
+      StringBuilder sb = new StringBuilder("{\"list\":[");
       for (int i = 0; i < Creators.Count; i++) { if (i > 0) sb.Append(','); sb.Append("\"" + Esc(Creators[i]) + "\""); }
-      return sb.Append("]").ToString();
+      sb.Append("],\"abilities\":{");
+      bool first = true;
+      foreach (string c in Creators) {
+        List<string> l; if (!Abilities.TryGetValue(c, out l) || l.Count == 0) continue;
+        if (!first) sb.Append(','); first = false;
+        sb.Append("\"" + Esc(c) + "\":[");
+        for (int i = 0; i < l.Count; i++) { if (i > 0) sb.Append(','); sb.Append("\"" + l[i] + "\""); }
+        sb.Append(']');
+      }
+      return sb.Append("}}").ToString();
     }
   }
 
