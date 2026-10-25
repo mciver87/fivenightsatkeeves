@@ -1201,7 +1201,7 @@ function animModel(m,dt,moving,rate,reach){
 }
 
 // ═══════════ REALISTIC ANIMATRONICS (Five Nights at Freddy's style) ═══════════
-// These walk the pizzeria. Jumpscares still use the classic models from buildModel(), unchanged.
+// Used everywhere, including the jumpscares; buildModel() keeps the older classic look.
 // Same colours, hats, bow ties, hooks and patches as before: just built like real worn-out animatronic suits.
 let _furTex=null;
 function furTex(){
@@ -3195,6 +3195,7 @@ function animCatchAlert(){
   const el=document.getElementById('anim-hud-catch');
   if(el){el.style.display='block';setTimeout(()=>el.style.display='none',1500);}
   toast('🎉 GOT THEM!',2500);
+  beep(160,.12,'sawtooth',.35);beep(90,.2,'square',.3);gpRumble(200,.7,.5); // feel the hit land
 }
 
 // ═══════════ PATHFINDING / SIGHT ═══════════
@@ -3219,7 +3220,7 @@ function initState(night){
   DOORS.l.closed=DOORS.r.closed=false;
   Object.assign(P,{x:25,z:35,yaw:0,pitch:0,ey:1.6,stam:1,tired:false,flash:false,bobT:0});
   for(const id in chars){const ch=chars[id];
-    Object.assign(ch,{room:id==='lily'?'5':'1A',idx:0,ai:AI_LEVELS[id][night-1],timer:Math.random()*5,mode:'idle',path:[],side:null,waitT:0,lostT:0,repathT:0,stepT:0,peeks:0,peekT:0,goalHead:id==='lily'?-Math.PI/2:0,targetRoom:null,goal:null,banged:false,blocked:false,moving:false,lastClosed:false,hp:3,dead:false});
+    Object.assign(ch,{room:id==='lily'?'5':'1A',idx:0,ai:AI_LEVELS[id][night-1],timer:Math.random()*5,mode:'idle',path:[],side:null,waitT:0,lostT:0,repathT:0,stepT:0,peeks:0,peekT:0,goalHead:id==='lily'?-Math.PI/2:0,targetRoom:null,goal:null,banged:false,blocked:false,moving:false,lastClosed:false,hp:3,dead:false,stunT:0,hitCD:0});
     ch.heading=ch.goalHead;const sp=spotOf(id,ch.room);ch.x=sp[0];ch.z=sp[1];ch.model.visible=true;
   }
 }
@@ -3363,12 +3364,14 @@ function free(x,z){
 // ═══════════ ANIMATRONIC AI ═══════════
 function updateChar(ch,dt){
   if(ch.dead)return;
-  // If an animatronic player controls this character, skip all AI
+  if(ch.hitCD>0)ch.hitCD-=dt; // a short pause between hits so one touch is one hit
+  // If an animatronic player controls this character, skip all AI: walking into a guard hits them
   if(ch.playerControlled){
-    ch.catchCD=(ch.catchCD||0)-dt; // a short pause between catches so one touch is one catch
-    if(S.running&&ch.catchCD<=0)for(const g of guards())if(!g.downed&&!g.inv&&Math.hypot(ch.x-g.x,ch.z-g.z)<1.2){ch.catchCD=1.5;catchGuard(ch.id,g);break;}
+    if(S.running&&!(ch.hitCD>0))for(const g of guards())if(!g.downed&&!g.inv&&Math.hypot(ch.x-g.x,ch.z-g.z)<1.3){catchGuard(ch.id,g);break;}
     return;
   }
+  // just landed a hit: stand there for a moment before going after anyone again
+  if(ch.stunT>0){ch.stunT-=dt;ch.moving=false;return;}
   let moving=false;
   switch(ch.mode){
     case'idle':
@@ -4017,37 +4020,47 @@ function renderCamUI(){
 }
 
 // ═══════════ JUMPSCARE / END ═══════════
-function sendHome(id){
-  const ch=chars[id];
-  if(!ch||ch.dead||id==='golden')return;
-  ch.mode='idle';const home=id==='lily'?'5':'1A';ch.room=home;ch.idx=0;
-  const sp=spotOf(id,home);ch.x=sp[0];ch.z=sp[1];
-  ch.path=[];ch.side=null;ch.target=null;ch.timer=6+Math.random()*10;
+const CATCH_DAMAGE=35;
+// After landing a hit, an animatronic stumbles back a few steps and waits a moment, right where it is
+// (it used to teleport back to the stage), so the guard gets a few seconds to run
+function staggerChar(id,g){
+  const ch=chars[id];if(!ch||ch.dead)return;
+  ch.stunT=2.8;ch.path=[];ch.moving=false;
+  if(g){const dx=ch.x-g.x,dz=ch.z-g.z,d=Math.hypot(dx,dz)||1;
+    for(let k=1.4;k>0;k-=.35){const nx=ch.x+dx/d*k,nz=ch.z+dz/d*k;if(free(nx,nz)){ch.x=nx;ch.z=nz;break;}}
+    ch.goalHead=Math.atan2(g.x-ch.x,g.z-ch.z);}
 }
 function catchGuard(id,g){
-  if(g.local){jumpscare(id);return;}
+  const ch=chars[id];
+  // one hit per lunge: wait before this animatronic can hit again
+  if(ch){if((ch.hitCD||0)>0)return;ch.hitCD=1.3;}
   const catcherPid=Object.entries(animatronicClaims).find(([,a])=>a===id)?.[0];
-  if(catcherPid==='host')animCatchAlert();else if(catcherPid)coopSend(catcherPid,{type:'ANIM_CAUGHT'});
-  if(g.bot){cpuHurt(g,35,id);if(!chars[id]||!chars[id].playerControlled)sendHome(id);return;}
-  sendHome(id);
+  const hpLeft=Math.max(0,(g.local?playerHP:g.hp!=null?+g.hp:100)-CATCH_DAMAGE);
+  // tell the animatronic player that their hit landed, and how hurt the guard is
+  const hitMsg=`💥 You hit ${String(g.name||'a guard').slice(0,16)}! -${CATCH_DAMAGE} HP${hpLeft>0?` (${hpLeft} left)`:' · THEY\'RE DOWN!'}`;
+  if(catcherPid==='host'){animCatchAlert();toast(hitMsg,2200);}
+  else if(catcherPid)coopSend(catcherPid,{type:'ANIM_CAUGHT',msg:hitMsg});
+  if(ch&&!ch.playerControlled)staggerChar(id,g);
+  if(g.local){jumpscare(id);return;}
+  if(g.bot){cpuHurt(g,CATCH_DAMAGE,id);return;}
   coopSend(g.pid,{type:'COOP_CAUGHT',by:id});
 }
 function jumpscare(id){
   if(S.dead||S.downed)return;
   if(S.armor>0){
-    S.armor--;sendHome(id);hitFlashT=.3;gpRumble(250,.6,.4);
+    S.armor--;hitFlashT=.3;gpRumble(250,.6,.4);
     beep(500,.1,'square',.3);beep(250,.2,'square',.2);
     toast('🛡️ Your Armor Vest blocked the hit! (it\'s used up now)',3000);
     return;
   }
-  // Apply HP damage
-  playerHP=Math.max(0,playerHP-35);
+  // Apply HP damage (the animatronic staggers back where it is instead of teleporting to the stage)
+  playerHP=Math.max(0,playerHP-CATCH_DAMAGE);
   updatePlayerHPUI();
   hitFlashT=0.7;
   gpRumble(450,1,.8);
   if(playerHP>0){
-    sendHome(id);
     beep(300,.15,'sawtooth',.35);
+    toast(`💥 ${(CHARS[id]||{name:'An animatronic'}).name} hit you! -${CATCH_DAMAGE} HP. RUN!`,2200);
     return;
   }
   if(coopActive()){coopGoDown(id);return;}
@@ -4068,7 +4081,7 @@ function gameOver(id,notify){
   stopMusicBox();stopDrone();hideGolden();unlockMouse();
   kidMode?sillySound():scream();
   if(chars[id])chars[id].model.visible=false;
-  jsModel=buildModel(id);
+  jsModel=buildAnimatronic(id); // the jumpscare shows the same realistic animatronic you see walking around
   jsModel.position.set(0,-jsModel.userData.headY,-2.6);jsModel.userData.jsT=0;camera.add(jsModel);
   P.pitch=0;camera.rotation.set(0,P.yaw,0);
   Lt.js.intensity=4;
@@ -5278,7 +5291,7 @@ function tsDoJoin(){
       if(d.type==='ANIM_CONFIRM'){animPickerConfirm(d.anim);}
       if(d.type==='ANIM_DENY'){animPickerDeny(d.anim);}
       if(d.type==='ANIM_TAKEN'){animPickerMarkTaken(d.anim);}
-      if(d.type==='ANIM_CAUGHT'){if(isAnimatronicPlayer)animCatchAlert();}
+      if(d.type==='ANIM_CAUGHT'){if(isAnimatronicPlayer){animCatchAlert();if(d.msg)toast(String(d.msg).slice(0,80),2200);}}
       if(d.type==='NIGHT_DEAD'&&S.running&&!isAnimatronicPlayer)toast('💀 '+d.name+' was caught on Night '+d.night+'!',4000);
       if(d.type==='NIGHT_WIN'&&S.running&&!isAnimatronicPlayer)toast('🎉 '+d.name+' survived Night '+d.night+'!',4000);
       if(d.type==='HOST_DEAD'&&S.running&&!isAnimatronicPlayer)toast('💀 The host was caught! You\'re on your own...',5000);
@@ -6394,7 +6407,15 @@ function shootGun(){
   if(!hit)beep(200,.04,'triangle',.06);
 }
 
+// Animatronics standing on the show stage can't be hurt
+const onStage=ch=>isStage(cellOf(ch.x),cellOf(ch.z));
+function stageBlocked(by){
+  beep(1400,.05,'square',.12);beep(1800,.08,'square',.1);
+  const msg="🛡️ You can't hurt the animatronics while they're on the stage!";
+  if(by&&!by.local)coopSend(by.pid,{type:'COOP_TOAST',msg});else toast(msg,2200);
+}
 function hitAnimatronicGun(id,ch,byG){
+  if(onStage(ch)){stageBlocked(byG);return;}
   beep(280,.1,'sawtooth',.2);
   if(coopClient()){coopToHost({type:'COOP_HIT',id});return;}
   ch.hp=Math.max(0,ch.hp-1);
@@ -6413,14 +6434,17 @@ function showKillFlash(id){
 }
 
 function killAnimatronic(id,ch,byG){
-  ch.dead=true;ch.model.visible=false;ch.mode='idle';
+  // a taken-down animatronic disappears completely and stays gone for a while
+  ch.dead=true;ch.model.visible=false;ch.mode='idle';ch.stunT=0;ch.hitCD=0;ch.moving=false;
   const home=id==='lily'?'5':'1A';ch.room=home;
   const sp=spotOf(id,home);ch.x=sp[0];ch.z=sp[1];ch.path=[];
   const name=(CHARS[id]||{name:id}).name;
+  const ctrl0=Object.entries(animatronicClaims).find(([,a])=>a===id)?.[0];
+  const goneSecs=ctrl0?ANIM_WAIT:55+S.night*8;
   if(byG){coopSend(byG.pid,{type:'KILL_CREDIT',id});beep(120,.4,'sawtooth',.3);}
   else showKillFlash(id);
-  if(MODE==='host'&&Object.keys(coopGuardsMap).length)coopToastAll(`💥 ${byG?byG.name:(MY_NAME||'Host')} took down ${name}!`);
-  else toast('🔫 '+name+' eliminated! +'+KILL_REWARD+' FAZ-TOKENS',3000);
+  if(MODE==='host'&&Object.keys(coopGuardsMap).length)coopToastAll(`💥 ${byG?byG.name:(MY_NAME||'Host')} took down ${name}! Gone for about ${goneSecs} seconds.`);
+  else toast(`🔫 ${name} eliminated! +${KILL_REWARD} FAZ-TOKENS · gone for about ${goneSecs} seconds`,3500);
   // A player-controlled animatronic waits in the Parts Room and then comes back on the stage
   const ctrl=Object.entries(animatronicClaims).find(([,a])=>a===id)?.[0];
   if(ctrl){
@@ -6433,8 +6457,8 @@ function killAnimatronic(id,ch,byG){
     return;
   }
   // Respawn after delay
-  const respawnDelay=(55+S.night*8)*1000;
-  setTimeout(()=>{if(!S.running)return;ch.dead=false;ch.hp=3;ch.model.visible=true;ch.mode='idle';ch.timer=3+Math.random()*5;},respawnDelay);
+  const respawnDelay=goneSecs*1000,night=S.night;
+  setTimeout(()=>{if(!S.running||S.night!==night||!ch.dead)return;ch.dead=false;ch.hp=3;ch.model.visible=true;ch.mode='idle';ch.timer=3+Math.random()*5;ch.x=sp[0];ch.z=sp[1];ch.idx=0;},respawnDelay);
 }
 // ── Animatronic players who get taken down wait in the Parts Room (behind the show stage) ──
 const ANIM_WAIT=15;
