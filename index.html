@@ -3058,6 +3058,25 @@ function buildAvatarFigure(g,cid,cdata,bodyCol,headCol,name){
   g.userData.parts=P;
   return P;
 }
+// Crewmate costume (Among Us style): the person disappears into a puffy, armless bean-shaped space suit
+// with a big shiny visor, a backpack and two stubby legs. Faces -z like every guard.
+function buildCrewmate(g,col){
+  g.children.forEach(o=>o.visible=false);
+  const suit=new THREE.MeshStandardMaterial({color:col,roughness:.45,metalness:.05});
+  const shade=new THREE.MeshStandardMaterial({color:new THREE.Color(col).multiplyScalar(.7),roughness:.5});
+  const visor=new THREE.MeshStandardMaterial({color:0x8fd3ee,roughness:.08,metalness:.4,emissive:0x16303c,emissiveIntensity:.5});
+  const add=(geo,m,x,y,z)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.userData.human=true;g.add(o);return o;};
+  add(new THREE.CylinderGeometry(.42,.42,.78,32),suit,0,.97,0);                                         // body
+  add(new THREE.SphereGeometry(.42,32,16,0,Math.PI*2,0,Math.PI/2),suit,0,1.36,0).scale.y=.95;             // rounded top
+  add(new THREE.SphereGeometry(.42,32,12,0,Math.PI*2,Math.PI/2,Math.PI/2),suit,0,.58,0).scale.y=.35;      // rounded bottom
+  [-1,1].forEach(s=>{                                                                                       // stubby legs
+    add(new THREE.CylinderGeometry(.17,.17,.42,20),suit,s*.2,.34,-.02);
+    add(new THREE.SphereGeometry(.17,20,10,0,Math.PI*2,Math.PI/2,Math.PI/2),shade,s*.2,.13,-.02).scale.y=.6;
+  });
+  add(guardRoundedBox(.56,.62,.24,.08),shade,0,1.02,.46);                                                  // backpack
+  add(new THREE.SphereGeometry(.3,28,16),visor,0,1.38,-.32).scale.set(1.3,.72,.55);                         // the visor
+  add(new THREE.SphereGeometry(.07,12,8),new THREE.MeshBasicMaterial({color:0xffffff}),-.14,1.47,-.47).scale.set(1.6,.55,.4); // shine
+}
 // Move costume pieces that were made for the old toy-sized body onto the life-size one
 function humanizeAvatar(g,P){
   const HC=new THREE.Vector3(0,1.15,0),NH=new THREE.Vector3(0,1.685,-.005),sH=.465;
@@ -3365,6 +3384,7 @@ function buildGuardAvatar(pid,name,costumeId,fallbackCol=0x334466,preview=false)
     }
   }
   humanizeAvatar(g,parts);
+  if(cdata&&cdata.crewmate)buildCrewmate(g,cdata.bodyCol);
   if(preview)return g;
   // Name tag
   const nTex=canvasTex(256,52,(gx,w,h)=>{gx.fillStyle='rgba(0,0,0,.75)';gx.fillRect(0,0,w,h);gx.strokeStyle='rgba(255,255,255,.2)';gx.lineWidth=2;gx.strokeRect(2,2,w-4,h-4);gx.fillStyle='#ffffff';gx.font='bold 26px Courier New';gx.textAlign='center';gx.textBaseline='middle';gx.fillText(roleIcon(name)+String(name||pid).slice(0,14),w/2,h/2);});
@@ -7099,7 +7119,7 @@ const SHOP_ITEMS={
   devil:  {name:'Little Devil', emoji:'😈',desc:'Bundle-exclusive. Spicy horns!', price:0, bodyCol:0xaa0000,headCol:0xff3333,hatType:'horns',exclusive:true},
   balloonbuddy:{name:'Balloon Buddy',emoji:'🎈',desc:'Bundle-exclusive. Spinny hat!',price:0,bodyCol:0x1a55dd,headCol:0xffc98a,hatType:'propeller',exclusive:true},
   keevysuit:{name:'Keevy Suit', emoji:'🐻',desc:'Bundle-exclusive. Become Keevy!',price:0, bodyCol:0x6b3a1a,headCol:0x8b5a2b,hatType:'tophat',exclusive:true},
-  ownersuit:{name:"Owner's Suit",emoji:'👑',desc:'Only for KEEVE, the owner of Five Nights at Keevy\'s! Golden suit, purple top hat, golden watch.',
+  ownersuit:{name:"Owner's Suit",emoji:'👑',desc:'Only for the owner of Five Nights at Keevy\'s! Golden suit, purple top hat, golden watch.',
     price:0,bodyCol:0xffc61a,headCol:0xffddaa,hatType:'ownerhat',ownerOnly:true,shoes:0x5a3311,watch:true,suit:true},
 };
 Object.assign(SHOP_ITEMS,{
@@ -7115,6 +7135,7 @@ Object.assign(SHOP_ITEMS,{
   baseball:   {name:'Baseball Star',emoji:'⚾',desc:'Home run right past Keevy!',    price:60, bodyCol:0xeeeeee,headCol:0xffccaa,hatType:'cap',hatCol:0xcc1122},
   superhero:  {name:'Superhero',    emoji:'🦸',desc:'Cape included. Flying not included.',price:130,bodyCol:0x2244cc,headCol:0xffccaa,hatType:'supermask',capeCol:0xdd1122},
   dino:       {name:'Dino Hoodie',  emoji:'🦖',desc:'Rawr means "I love pizza".',    price:110,bodyCol:0x33aa44,headCol:0xffccaa,hatType:'dinohood'},
+  crewmate:   {name:'Crewmate',     emoji:'🧑‍🚀',desc:'Among Us style! A puffy red space crewmate with a shiny visor and a backpack. Kinda sus...',price:120,bodyCol:0xc51111,headCol:0xc51111,crewmate:true},
   pumpkinhead:{name:'Pumpkin Head', emoji:'🎃',desc:'Bundle-exclusive. A glowing jack-o\'-lantern!',price:0,bodyCol:0x2a1a3a,headCol:0xff8800,hatType:'pumpkin',exclusive:true},
   banana:     {name:'Banana Suit',  emoji:'🍌',desc:'Bundle-exclusive. Simply a-peeling.',price:0,bodyCol:0xffe135,headCol:0xffe135,hatType:'banana',exclusive:true},
   captainkeevy:{name:'Captain Keevy',emoji:'🐻',desc:'Bundle-exclusive. The hero this pizzeria needs.',price:0,bodyCol:0x8b5a2b,headCol:0x8b5a2b,hatType:'supermask',capeCol:0xffcc00,exclusive:true},
@@ -7500,7 +7521,7 @@ function shopMakeCard(id,item){
   card.className='shop-card'+(owned?' owned':'')+(equipped?' equipped':'');
   let btnClass,btnText,btnAction;
   const locked=(item.ownerOnly&&!IS_OWNER)||(item.creatorOnly&&!creatorPerks());
-  if(locked){btnClass='shop-card-btn cant-buy';btnText=item.ownerOnly?'🔒 NAME MUST BE KEEVE':'🔒 CONTENT CREATORS ONLY';}
+  if(locked){btnClass='shop-card-btn cant-buy';btnText=item.ownerOnly?'🔒 OWNER ONLY':'🔒 CONTENT CREATORS ONLY';}
   else if(equipped){btnClass='shop-card-btn equipped-lbl';btnText='✓ WEARING';}
   else if(owned){btnClass='shop-card-btn equip-btn';btnText='EQUIP';btnAction=`shopEquip('${id}')`;}
   else if(item.ownerOnly){btnClass='shop-card-btn';btnText='👑 CLAIM (OWNER)';btnAction=`shopBuy('${id}')`;}
