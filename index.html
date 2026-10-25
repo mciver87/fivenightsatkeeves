@@ -984,7 +984,12 @@ function bearBot(o){
   if(o.ears==='round')[-1,1].forEach(s=>{mesh(G.sph(.13,14),body,s*.28,.3,0,head).scale.set(1,1,.6);mesh(G.sph(.07),dark,s*.28,.3,.06,head).scale.set(1,1,.4);});
   if(o.ears==='bunny')[-1,1].forEach(s=>{const e=new THREE.Group();e.position.set(s*.14,.28,0);e.rotation.z=-s*.15;head.add(e);mesh(G.box(.13,.7,.07),body,0,.35,0,e);mesh(G.box(.05,.6,.02),E(0x7722cc,1.2),0,.35,.04,e);});
   if(o.ears==='fox')[-1,1].forEach(s=>{const e=mesh(G.cone(.12,.32,6),body,s*.22,.36,0,head);e.rotation.z=-s*.35;});
-  // hats
+  bearHats(o,head,u,acc);
+  if(o.slump){head.rotation.z=.3;}
+  return g;
+}
+// Top hat (with Keevy's living hat face) and pirate hat, shared by the classic and the realistic animatronics
+function bearHats(o,head,u,acc){
   if(o.hat==='top'){const blk=M(0x080808);mesh(G.cyl(.27,.27,.03,20),blk,0,.33,0,head);mesh(G.cyl(.17,.18,.32,20),blk,0,.5,0,head);mesh(G.cyl(.185,.185,.06,20),acc,0,.38,0,head);
     if(o.hatFace){ // Keevy's hat has its own little face... and something living inside it
       const wht=M(0xffffff,{roughness:.3}),pup=M(0x111111,{roughness:.2}),lip=M(0xff4455,{emissive:0x440011});
@@ -1004,8 +1009,6 @@ function bearBot(o){
     }
   }
   if(o.hat==='pirate'){const blk=M(0x0a0a0a);mesh(G.cyl(.44,.44,.04,20),blk,0,.31,0,head).scale.set(1,1,.6);mesh(G.sph(.27,16),blk,0,.33,0,head).scale.set(1,.65,1);mesh(G.sph(.065),M(0xeeeeee),0,.43,.21,head);}
-  if(o.slump){head.rotation.z=.3;}
-  return g;
 }
 function balloonBoyModel(){
   const g=new THREE.Group(),u=g.userData;
@@ -1195,6 +1198,226 @@ function animModel(m,dt,moving,rate,reach){
   if(u.prop)u.prop.rotation.y=u.t*(moving?9:2.5);
   u.bob=moving?Math.abs(Math.sin(u.t))*(u.tent?.09:.05):(u.tent?Math.sin(u.t*.8)*.03+.03:0);
   if(u.eyeMat)u.eyeMat.emissiveIntensity=Math.random()<.012?.1:u.eyeI;
+}
+
+// ═══════════ REALISTIC ANIMATRONICS (Five Nights at Freddy's style) ═══════════
+// These walk the pizzeria. Jumpscares still use the classic models from buildModel(), unchanged.
+// Same colours, hats, bow ties, hooks and patches as before: just built like real worn-out animatronic suits.
+let _furTex=null;
+function furTex(){
+  if(_furTex)return _furTex;
+  _furTex=canvasTex(256,256,(g,W,H)=>{
+    g.fillStyle='#e4e4e4';g.fillRect(0,0,W,H);
+    for(let i=0;i<5200;i++){const v=165+Math.random()*90|0,x=Math.random()*W,y=Math.random()*H,a=Math.PI/2+(Math.random()-.5)*.9,l=3+Math.random()*7;
+      g.strokeStyle=`rgba(${v},${v},${v},.6)`;g.lineWidth=1;g.beginPath();g.moveTo(x,y);g.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);g.stroke();}
+    // grime, stains and old patches
+    for(let i=0;i<12;i++){const x=Math.random()*W,y=Math.random()*H,r=10+Math.random()*34,gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba(55,40,25,.38)');gr.addColorStop(1,'rgba(55,40,25,0)');g.fillStyle=gr;g.fillRect(x-r,y-r,r*2,r*2);}
+    // stitched seams
+    g.strokeStyle='rgba(35,25,15,.55)';g.lineWidth=2;g.setLineDash([5,3]);
+    [W*.24,W*.74].forEach(x=>{g.beginPath();g.moveTo(x,0);g.bezierCurveTo(x+8,H*.3,x-6,H*.7,x+4,H);g.stroke();});g.setLineDash([]);
+  },2,2);
+  return _furTex;
+}
+const furM=(c,o)=>new THREE.MeshStandardMaterial(Object.assign({color:c,map:furTex(),bumpMap:furTex(),bumpScale:.012,roughness:.95,metalness:0},o||{}));
+const endoM=()=>new THREE.MeshStandardMaterial({color:0x3c3f44,metalness:.85,roughness:.38});
+function fnafEyes(head,u,o,ez,fur){
+  // white eyeballs in dark sockets, a small glowing pupil and heavy half-closed lids, like a FNaF animatronic
+  const white=M(0xeeeae0,{roughness:.25}),sock=M(0x080606,{roughness:1});
+  [-1,1].forEach(s=>{
+    const x=s*.15;
+    mesh(G.sph(.1,14),sock,x,.1,ez-.03,head).scale.set(1,1,.55);
+    if(o.patch&&s===1){const p=mesh(G.cyl(.1,.1,.03,18),M(0x050505,{roughness:.6}),x,.1,ez+.05,head);p.rotation.x=Math.PI/2;return;}
+    const dead=o.oneEye&&s===-1;
+    mesh(G.sph(.086,16),dead?M(0x050505):white,x,.1,ez,head);
+    if(dead)mesh(G.sph(.012,8),M(0xffffff,{emissive:0xffffff,emissiveIntensity:.8}),x,.1,ez+.09,head); // Golden's tiny pinprick pupil
+    else{
+      mesh(new THREE.CircleGeometry(.042,18),u.eyeMat,x,.1,ez+.089,head);                 // glowing iris
+      mesh(new THREE.CircleGeometry(.018,14),M(0x020202,{roughness:.1}),x,.1,ez+.091,head); // pupil
+      mesh(G.sph(.008,6),M(0xffffff,{emissive:0xffffff,emissiveIntensity:1}),x-.012,.115,ez+.093,head); // glint
+    }
+    const lid=mesh(new THREE.SphereGeometry(.094,16,8,0,Math.PI*2,0,Math.PI/2),fur,x,.1,ez,head);lid.rotation.x=-.42; // heavy upper lid
+    const brow=mesh(guardRoundedBox(.15,.035,.05,.012),M(0x0a0a0a,{roughness:.7}),x,.215,ez+.04,head);brow.rotation.z=s*.22;
+  });
+}
+function fnafHand(parent,y,mat,metal){
+  const h=new THREE.Group();h.position.y=y;parent.add(h);
+  mesh(G.sph(.1,12),mat,0,0,0,h).scale.set(1,1.05,.62);
+  for(let i=0;i<4;i++){const f=mesh(G.cyl(.024,.02,.14,6),mat,-.06+i*.04,-.12,.01,h);f.rotation.x=.25;}
+  const th=mesh(G.cyl(.024,.02,.11,6),mat,.09,-.03,.04,h);th.rotation.z=.9;
+  mesh(G.cyl(.035,.035,.06,8),metal,0,.09,0,h); // wrist joint
+  return h;
+}
+function fnafBear(o){
+  const g=new THREE.Group(),u=g.userData;
+  u.t=Math.random()*10;u.headY=2.22;u.eyeI=o.eyeI||2.2;u.bob=0;u.slump=!!o.slump;
+  const fur=furM(o.body),belly=furM(o.belly),dark=M(o.dark,{roughness:.8}),acc=M(o.accent,{roughness:.5}),metal=endoM(),teeth=M(0xe0d4b0,{roughness:.35});
+  u.eyeMat=E(o.eye,u.eyeI);
+  // A piece of endoskeleton showing through a gap in the suit: two rods and a joint
+  const gapJoint=(par,y0,y1,r)=>{
+    [-1,1].forEach(k=>mesh(G.cyl(.016,.016,y0-y1,6),metal,k*r*.35,(y0+y1)/2,0,par));
+    mesh(G.sph(r*.55,10),metal,0,(y0+y1)/2,0,par);
+    mesh(G.cyl(.012,.012,r*1.6,6),metal,0,(y0+y1)/2,0,par).rotation.z=Math.PI/2;
+  };
+  // legs: thigh, metal knee, shin, metal ankle, big flat foot
+  const leg=s=>{
+    const pv=new THREE.Group();pv.position.set(s*.24,1.02,0);g.add(pv);
+    mesh(G.sph(.15,14),fur,0,-.03,0,pv);
+    mesh(G.cyl(.155,.135,.34,14),fur,0,-.24,0,pv);
+    gapJoint(pv,-.41,-.53,.13);
+    if(o.torn){ // Lily's shredded legs: the suit is gone and the endoskeleton shows
+      [-1,1].forEach(k=>mesh(G.cyl(.02,.02,.34,6),metal,k*.045,-.7,0,pv));
+      mesh(G.cyl(.055,.045,.06,8),metal,0,-.56,0,pv);mesh(G.cyl(.05,.05,.05,8),metal,0,-.84,0,pv);
+      for(let i=0;i<3;i++){const w=mesh(G.cyl(.007,.007,.3,4),M([0xaa2222,0x2244aa,0xcc9922][i]),-.02+i*.02,-.7,.035,pv);w.rotation.z=(i-1)*.15;}
+      const rag=mesh(G.cyl(.14,.12,.07,12,1,true),fur,0,-.53,0,pv);rag.rotation.z=s*.12;
+    }else mesh(G.cyl(.13,.12,.32,14),fur,0,-.7,0,pv);
+    gapJoint(pv,-.86,-.9,.09);
+    const foot=mesh(guardRoundedBox(.3,.15,.44,.07),fur,0,-.95,.07,pv);pv.userData.end=foot;
+    [-1,0,1].forEach(k=>mesh(G.sph(.065,10),fur,k*.09,-.97,.27,pv).scale.set(1,.75,1.1)); // three toes
+    mesh(guardRoundedBox(.26,.03,.38,.012),dark,0,-1.01,.07,pv); // sole
+    return pv;
+  };
+  u.legL=leg(-1);u.legR=leg(1);
+  // big barrel body with an oval belly patch
+  mesh(G.sph(.36,18),fur,0,1.02,0,g).scale.set(1.12,.62,.86);
+  mesh(G.sph(.5,24),fur,0,1.44,0,g).scale.set(1.05,1.1,.82);
+  mesh(G.sph(.38,20),belly,0,1.36,.18,g).scale.set(.84,1.08,.55);
+  if(o.torn){
+    // a torn-open chest with ribs and wires inside
+    mesh(G.sph(.17,14),M(0x050505),.12,1.5,.33,g).scale.set(1.1,1,.35);
+    for(let i=0;i<3;i++)mesh(G.box(.24,.018,.03),metal,.12,1.43+i*.06,.36,g);
+    mesh(G.cyl(.02,.02,.26,6),metal,.12,1.5,.37,g);
+    [[-.22,1.22,.36],[.25,1.15,.33]].forEach(([x,y,z])=>{const r=mesh(G.sph(.09,10),M(0x0a0a0a),x,y,z,g);r.scale.set(1.3,.7,.3);});
+  }
+  // neck gap showing the endoskeleton
+  mesh(G.cyl(.075,.09,.2,10),metal,0,2.02,0,g);
+  [-1,1].forEach(s=>mesh(G.cyl(.012,.012,.22,4),M(s>0?0xaa2222:0x222222),s*.05,2.0,-.04,g));
+  if(o.bow){const b1=mesh(G.cone(.11,.22,4),acc,-.11,1.86,.4,g);b1.rotation.z=Math.PI/2;const b2=mesh(G.cone(.11,.22,4),acc,.11,1.86,.4,g);b2.rotation.z=-Math.PI/2;mesh(G.sph(.055),acc,0,1.86,.42,g);
+    const strap=mesh(new THREE.TorusGeometry(.17,.02,6,24),acc,0,1.9,.2,g);strap.rotation.x=Math.PI/2+.25;strap.scale.set(1,1.3,1);} // bow tie on its neck strap
+  // arms: shoulder, upper arm, metal elbow, forearm, metal wrist, big hand
+  const arm=s=>{
+    const pv=new THREE.Group();pv.position.set(s*.6,1.78,0);g.add(pv);
+    mesh(G.sph(.15,14),fur,0,0,0,pv);
+    mesh(G.cyl(.12,.105,.3,12),fur,0,-.2,0,pv);
+    gapJoint(pv,-.35,-.46,.11);
+    mesh(G.cyl(.105,.092,.3,12),fur,0,-.61,0,pv);
+    if(o.hook&&s>0){mesh(G.cyl(.05,.05,.08,8),metal,0,-.8,0,pv);const hk=mesh(new THREE.TorusGeometry(.1,.025,8,16,Math.PI*1.3),M(0xcccccc,{metalness:.9,roughness:.25}),0,-.93,.05,pv);hk.rotation.y=Math.PI/2;}
+    else{
+      gapJoint(pv,-.76,-.81,.08);
+      // Lily's other hand is torn down to its metal fingers
+      const hand=fnafHand(pv,-.9,o.torn?metal:fur,metal);
+      if(o.mic&&s>0){const mic=new THREE.Group();mic.position.set(0,-.08,.1);mic.rotation.x=-.5;hand.add(mic);
+        mesh(G.cyl(.025,.03,.26,10),M(0x777b80,{metalness:.8,roughness:.3}),0,.05,0,mic);
+        mesh(G.sph(.055,12),M(0x151515,{metalness:.5,roughness:.6}),0,.2,0,mic);}
+    }
+    return pv;
+  };
+  u.armL=arm(-1);u.armR=arm(1);
+  // head: wide face, big muzzle, a jaw that hangs slightly open over two rows of teeth
+  const head=new THREE.Group();head.position.set(0,u.headY,0);g.add(head);u.head=head;
+  const sz=o.snout||.9,fox=!!o.snout;
+  mesh(G.sph(.4,24),fur,0,0,0,head).scale.set(1.1,.92,.96);
+  mesh(G.sph(.26,18),belly,0,-.1,.26,head).scale.set(fox?.8:1.22,.7,sz); // upper muzzle
+  mesh(G.sph(.08,14),M(0x0d0d0d,{roughness:.2,metalness:.3}),0,-.02,.26+.26*sz,head).scale.set(1.3,.78,.8); // nose
+  if(!fox)[-1,1].forEach(s=>[[.11,-.12],[.15,-.17],[.18,-.11]].forEach(([fx,fy])=>mesh(G.sph(.012,6),M(0x2a2018),s*fx,fy,.26+.2*sz,head))); // freckles
+  mesh(G.box(fox?.24:.36,.1,.28),M(0x120404,{roughness:1}),0,-.27,.27,head); // dark inside of the mouth
+  const toothRow=(par,y,zf,up,n)=>{for(let i=-(n-1)/2;i<=(n-1)/2;i++){
+    const zz=zf-Math.abs(i)*(fox?.045:.022);
+    const t=o.fangs?mesh(G.cone(.022,.085,4),teeth,i*.05,y,zz,par):mesh(guardRoundedBox(.042,.06,.03,.008),teeth,i*.052,y,zz,par);
+    if(o.fangs&&!up)t.rotation.x=Math.PI;}};
+  toothRow(head,-.28,.2+.22*sz,false,fox?5:6);
+  const jaw=new THREE.Group();jaw.position.set(0,-.25,.05);head.add(jaw);u.jaw=jaw;
+  const lower=new THREE.Group();lower.rotation.x=fox?.38:.16;jaw.add(lower); // resting slightly open, like the real thing
+  mesh(G.sph(.22,16),belly,0,-.06,.2,lower).scale.set(fox?.75:1.1,.42,sz);
+  mesh(G.cyl(.03,.03,.5,8),metal,0,0,0,lower).rotation.z=Math.PI/2; // jaw hinge
+  [-1,1].forEach(s=>mesh(G.cyl(.045,.045,.04,10),metal,s*.25,0,0,lower).rotation.z=Math.PI/2);
+  toothRow(lower,.0,.15+.22*sz,true,fox?5:6);
+  fnafEyes(head,u,o,.3,fur);
+  // ears
+  if(o.ears==='round')[-1,1].forEach(s=>{mesh(G.sph(.13,14),fur,s*.3,.34,-.04,head).scale.set(1,1,.45);mesh(G.sph(.075),dark,s*.3,.34,.02,head).scale.set(1,1,.3);});
+  if(o.ears==='fox')[-1,1].forEach(s=>{const e=mesh(G.cone(.12,s>0?.26:.38,6),fur,s*.24,s>0?.36:.4,-.02,head);e.rotation.z=-s*.35;const i=mesh(G.cone(.07,s>0?.16:.26,6),dark,s*.235,s>0?.35:.38,.04,head);i.rotation.z=-s*.35;
+    if(s>0)mesh(G.cyl(.012,.012,.12,6),metal,s*.29,.5,-.02,head).rotation.z=-s*.35;}); // one ear torn short, its metal frame poking out
+  // hats sit on the slightly bigger head
+  const hatG=new THREE.Group();hatG.scale.setScalar(1.1);hatG.position.y=-.02;head.add(hatG);
+  bearHats(o,hatG,u,acc);
+  if(o.slump)head.rotation.z=.3;
+  return g;
+}
+function fnafBalloonBoy(){
+  const g=new THREE.Group(),u=g.userData;
+  u.t=Math.random()*10;u.headY=1.58;u.eyeI=2.8;u.bob=0;
+  // glossy painted plastic, like the real Balloon Boy animatronic
+  const gloss=(c,o)=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.28,metalness:.05},o||{}));
+  const skin=gloss(0xffc98a),blue=gloss(0x1a55dd),red=gloss(0xdd1111),hatBlue=gloss(0x1133bb),gold=gloss(0xffcc00,{metalness:.4}),dark=M(0x090909),white=gloss(0xfafafa,{roughness:.2}),rosy=gloss(0xff8f70),shoe=gloss(0x5a3216),joint=M(0x2a2a2e,{metalness:.6,roughness:.4}),hair=M(0x5a3214,{roughness:.8});
+  u.eyeMat=E(0xaaee00,u.eyeI);
+  const leg=s=>{const pv=new THREE.Group();pv.position.set(s*.17,.82,0);g.add(pv);
+    mesh(G.cyl(.11,.1,.34,12),blue,0,-.18,0,pv);mesh(G.sph(.065,10),joint,0,-.38,0,pv);
+    mesh(G.cyl(.1,.09,.32,12),blue,0,-.56,0,pv);
+    pv.userData.end=mesh(guardRoundedBox(.2,.12,.32,.05),shoe,0,-.76,.05,pv);return pv;};
+  u.legL=leg(-1);u.legR=leg(1);
+  mesh(G.sph(.41,20),blue,0,1.1,0,g).scale.set(1,1.05,.85);
+  [-1,0,1].forEach(i=>mesh(G.cyl(.405,.405,.05,18),red,0,1.0+i*.14,0,g).scale.set(1,1,.86));
+  [1.2,1.05].forEach(y=>mesh(G.sph(.03,8),white,0,y,.35,g));
+  const arm=s=>{const pv=new THREE.Group();pv.position.set(s*.46,1.4,0);g.add(pv);
+    mesh(G.sph(.11,12),blue,0,0,0,pv);mesh(G.cyl(.09,.08,.26,10),blue,0,-.16,0,pv);
+    mesh(G.sph(.055,10),joint,0,-.31,0,pv);mesh(G.cyl(.075,.07,.24,10),skin,0,-.45,0,pv);
+    fnafHand(pv,-.64,skin,joint).scale.setScalar(.8);return pv;};
+  u.armL=arm(-1);u.armR=arm(1);
+  // his balloon and his sign
+  const bal=new THREE.Group();bal.position.set(0,-.7,.08);u.armR.add(bal);
+  mesh(G.cyl(.012,.012,.7,6),M(0x111111),0,.3,0,bal);
+  mesh(G.sph(.17,16),gloss(0xdd1111,{roughness:.15}),0,.75,0,bal).scale.set(1,1.2,1);
+  [0,1].forEach(k=>mesh(G.cyl(.172,.172,.05,16),gold,0,.7+k*.1,0,bal));
+  const sign=textPlane(.42,.24,'BALLOONS!',{bg:'#ffee88',color:'#cc2222',border:'#cc2222',size:60});sign.position.set(0,-.66,.1);u.armL.add(sign);
+  mesh(G.cyl(.012,.012,.3,6),M(0x6b4a2a),0,-.6,.06,u.armL);
+  // head: glossy face with painted hair under the beanie
+  const head=new THREE.Group();head.position.set(0,u.headY,0);g.add(head);u.head=head;
+  mesh(G.sph(.37,24),skin,0,0,0,head).scale.set(1.05,1,.98);
+  mesh(new THREE.SphereGeometry(.38,20,10,Math.PI*.15,Math.PI*1.7,0,Math.PI*.55),hair,0,0,0,head);
+  [-1,1].forEach(s=>{mesh(G.sph(.09,10),skin,s*.37,0,0,head).scale.set(.45,1,.8);});
+  [-1,1].forEach(s=>{const c=mesh(G.sph(.1,10),rosy,s*.25,-.07,.29,head);c.scale.set(1,.5,.5);});
+  [-1,1].forEach(s=>{
+    mesh(G.sph(.12,16),white,s*.16,.08,.3,head).scale.set(1,1,.6);
+    const iris=mesh(G.sph(.085,12),u.eyeMat,s*.16,.08,.37,head);iris.scale.set(1.4,.62,.4);
+    mesh(G.box(.018,.1,.03),dark,s*.16,.08,.405,head);
+    const lid=mesh(new THREE.SphereGeometry(.125,14,8,0,Math.PI*2,0,Math.PI/2),skin,s*.16,.08,.3,head);lid.scale.set(1,1,.6);lid.rotation.x=.25;
+    const brow=mesh(G.box(.11,.022,.03),hair,s*.16,.22,.33,head);brow.rotation.z=-s*.15;
+  });
+  mesh(G.sph(.05,10),rosy,0,-.02,.37,head);
+  const jaw=new THREE.Group();jaw.position.set(0,-.17,.27);head.add(jaw);u.jaw=jaw;
+  mesh(G.box(.36,.12,.05),M(0x330808),0,-.01,-.01,jaw);
+  mesh(G.box(.38,.04,.05),red,0,.06,0,jaw);mesh(G.box(.34,.04,.05),red,0,-.08,0,jaw);
+  [-2,-1,0,1,2].forEach(i=>mesh(G.box(.058,.06,.03),white,i*.066,.02,.015,jaw));
+  // propeller beanie
+  mesh(G.cyl(.36,.43,.06,18),red,0,.4,0,head);mesh(G.cyl(.27,.3,.26,18),hatBlue,0,.57,0,head);
+  mesh(G.cyl(.265,.265,.055,18),gold,0,.56,0,head);mesh(G.cyl(.055,.055,.05,8),dark,0,.72,0,head);
+  const prop=new THREE.Group();prop.position.set(0,.76,0);head.add(prop);u.prop=prop;
+  [-1,1].forEach(s=>{mesh(G.box(.32,.03,.09),red,s*.16,0,0,prop).rotation.z=s*.08;});
+  return g;
+}
+function fnafPoopyExtras(m){
+  // Poopy keeps his shape: metal eyelids, a jaw hinge, loose wires and rust show he's a machine underneath
+  const u=m.userData,metal=endoM(),head=u.head;
+  [-1,1].forEach(s=>{
+    const lid=mesh(new THREE.SphereGeometry(.112,14,8,0,Math.PI*2,0,Math.PI/2),metal,s*.24,.08,.5,head);lid.rotation.x=-.45;lid.rotation.z=s*.35; // angry metal lids
+    mesh(G.cyl(.04,.04,.1,8),metal,s*.3,-.18,.3,head).rotation.z=Math.PI/2;
+  });
+  const wire=(pts,c)=>{const t=tailTube(pts,.012,M(c,{roughness:.5}));m.add(t);mesh(G.sph(.02,6),M(0xd08a3a,{metalness:.9,roughness:.3}),...pts[pts.length-1],m);};
+  wire([[.25,.55,.42],[.32,.48,.55],[.38,.38,.58]],0xaa2222);
+  wire([[-.2,1.05,.42],[-.28,1.0,.55],[-.36,.9,.56]],0x2244aa);
+  wire([[.1,1.5,.35],[.16,1.45,.48],[.2,1.36,.5]],0xccaa22);
+  [u.armL,u.armR].forEach(a=>mesh(G.sph(.1,10),metal,0,0,0,a));
+  return m;
+}
+// The animatronics you meet in the pizzeria (and the statues, the cave and the escape picture)
+function buildAnimatronic(id){
+  if(id==='poopy')return fnafPoopyExtras(poopMonster());
+  if(id==='cado')return fnafBalloonBoy();
+  const P={
+    keevy:{body:0x5a5a5a,belly:0x7a7a7a,dark:0x1a1a1a,accent:0xaa0000,eye:0xff1a1a,ears:'round',hat:'top',bow:true,hatFace:true,mic:true},
+    lily:{body:0x2e5a8c,belly:0x4878aa,dark:0x0a1018,accent:0x0055ee,eye:0x2a8cff,ears:'fox',hat:'pirate',patch:true,hook:true,snout:1.45,fangs:true,torn:true},
+    golden:{body:0x7a6418,belly:0x8a7424,dark:0x1c1600,accent:0x3e3600,eye:0xffcc00,ears:'round',hat:'top',bow:true,oneEye:true}
+  }[id];
+  return P?fnafBear(P):buildModel(id);
 }
 
 // ═══════════ GRAPHICS QUALITY ═══════════
@@ -1438,13 +1661,13 @@ function buildMoreRooms(){
   // backstage: costume rack, an empty Keevy suit and a creepy mirror
   mesh(G.box(2,.06,.06),M(0x888888,{metalness:.8}),37,1.8,2.3,scene);
   [35.4,36.6,37.8].forEach((x,i)=>mesh(G.box(.5,1,.15),M(hatCols[i]),x,1.25,2.3,scene));
-  const suit=buildModel('keevy');suit.scale.setScalar(.75);suit.position.set(38.9,0,3.2);suit.rotation.y=-Math.PI/2-.4;scene.add(suit);suit.userData.eyeMat.emissiveIntensity=0;
+  const suit=buildAnimatronic('keevy');suit.scale.setScalar(.75);suit.position.set(38.9,0,3.2);suit.rotation.y=-Math.PI/2-.4;scene.add(suit);suit.userData.eyeMat.emissiveIntensity=0;
   mesh(G.box(.06,1.8,.9),M(0xccd6e0,{metalness:1,roughness:.05}),39.9,1.1,3,scene);
   const dne=textPlane(2,.45,'DO NOT ENTER',{bg:'#300',color:'#f44',size:40});dne.position.set(37,2.4,2.06);scene.add(dne);
   // the freezer: ice blocks and Golden Keevy frozen solid
   const ice=new THREE.MeshStandardMaterial({color:0xaee8ff,transparent:true,opacity:.45,roughness:.1,metalness:.1,emissive:0x113344});
   [[51,15],[51.2,18.6],[56.5,15]].forEach(([x,z])=>mesh(G.box(1,1,1),ice,x,.5,z,scene));
-  const frozen=buildModel('golden');frozen.scale.setScalar(.75);frozen.position.set(55,0,17.5);frozen.rotation.y=-1.2;scene.add(frozen);
+  const frozen=buildAnimatronic('golden');frozen.scale.setScalar(.75);frozen.position.set(55,0,17.5);frozen.rotation.y=-1.2;scene.add(frozen);
   mesh(G.box(1.8,2.6,1.6),ice,55,1.3,17.5,scene);
   // the lab: glowing tubes and a blueprint
   [[41,47.5],[43,47.5],[41,54.5],[43,54.5]].forEach(([x,z])=>{
@@ -1685,7 +1908,7 @@ function buildOutside(){
   const reg=mesh(G.box(.5,.3,.4),M(0x222222),57,1.3,11.4,scene);
   [[53,6],[53,10],[64,6],[64,10]].forEach(([x,z])=>{mesh(G.cyl(.05,.05,1,8),M(0xd4a017,{metalness:.8}),x,.5,z,scene);mesh(G.sph(.08,8),M(0xd4a017,{metalness:.8}),x,1.02,z,scene);});
   [[53,6,53,10],[64,6,64,10]].forEach(([x,z0,x1,z1])=>{const rope=mesh(G.cyl(.03,.03,4,6),M(0x8a1020),x,.85,(z0+z1)/2,scene);rope.rotation.x=Math.PI/2;});
-  const statue=buildModel('keevy');statue.scale.setScalar(.85);statue.position.set(66.5,0,5);statue.rotation.y=-Math.PI/2-.5;scene.add(statue);statue.userData.eyeMat.emissiveIntensity=0;
+  const statue=buildAnimatronic('keevy');statue.scale.setScalar(.85);statue.position.set(66.5,0,5);statue.rotation.y=-Math.PI/2-.5;scene.add(statue);statue.userData.eyeMat.emissiveIntensity=0;
   Lt.lobby=new THREE.PointLight(0xffe0b0,.6,12,1.5);Lt.lobby.position.set(59,3.4,8);scene.add(Lt.lobby);
   mesh(G.box(1,.05,1),E(0xffe0a0,1),59,WALL_H-.02,8,scene);
 }
@@ -1838,7 +2061,7 @@ function deadAnimatronicsPic(){
   fl.rotation.x=-Math.PI/2;sc.add(fl);
   const ids=['cado','keevy','golden','poopy','lily'];
   ids.forEach((id,i)=>{
-    const m=buildModel(id);
+    const m=buildAnimatronic(id);
     if(m.userData.eyeMat)m.userData.eyeMat.emissiveIntensity=0;
     m.traverse(o=>{if(o.material&&o.material.emissive&&o.material!==m.userData.eyeMat)o.material=o.material.clone(),o.material.emissiveIntensity*=.15;});
     const x=(i-2)*2.05;m.scale.multiplyScalar(1.15);
@@ -1861,6 +2084,79 @@ function deadAnimatronicsPic(){
   return url;
 }
 
+// ═══════════ REALISM DETAILS: ceiling lights, posters, party decorations ═══════════
+const POSTER_DRAW=[
+  (g,W,H)=>{g.fillStyle='#3a0a0a';g.fillRect(0,0,W,H);posterBear(g,W/2,H*.45,W*.3,'#6a6a6a','#ff3333');posterText(g,'CELEBRATE!',W/2,H*.12,40,'#ffdd33');posterText(g,"KEEVY'S PIZZA",W/2,H*.88,24,'#fff');},
+  (g,W,H)=>{g.fillStyle='#0a1a3a';g.fillRect(0,0,W,H);posterBear(g,W/2,H*.47,W*.28,'#2e5a8c','#ffcc33');posterText(g,"LET'S PARTY!",W/2,H*.12,36,'#33ccff');posterText(g,'PIRATE COVE',W/2,H*.88,26,'#ffcc33');},
+  (g,W,H)=>{g.fillStyle='#e8e0c8';g.fillRect(0,0,W,H);posterText(g,'RULES FOR',W/2,H*.1,28,'#aa1111');posterText(g,'SAFETY',W/2,H*.19,34,'#aa1111');
+    ['1. No running.','2. No yelling.','3. Don\'t touch','   the animatronics.','4. Stay in the','   lights.','5. Have fun!'].forEach((l,i)=>{g.fillStyle='#222';g.font='bold 17px Courier New';g.textAlign='left';g.fillText(l,22,H*.32+i*26);});},
+  (g,W,H)=>{g.fillStyle='#1a1a1a';g.fillRect(0,0,W,H);posterText(g,'EMPLOYEE',W/2,H*.1,30,'#ffdd33');posterText(g,'OF THE MONTH',W/2,H*.19,26,'#ffdd33');
+    g.fillStyle='#777';g.fillRect(W*.2,H*.28,W*.6,H*.5);g.fillStyle='#333';g.beginPath();g.arc(W/2,H*.45,W*.13,0,7);g.fill();g.fillRect(W*.3,H*.58,W*.4,H*.2);posterText(g,'?????',W/2,H*.88,26,'#fff');},
+  (g,W,H)=>{g.fillStyle='#f2efe6';g.fillRect(0,0,W,H);const c=['#e33','#33e','#3a3','#fc0','#a3e'];
+    for(let i=0;i<4;i++){const x=W*(.2+i*.2),y=H*.55;g.strokeStyle=c[i];g.lineWidth=4;g.beginPath();g.arc(x,y-40,18,0,7);g.stroke();g.beginPath();g.moveTo(x,y-22);g.lineTo(x,y+30);g.moveTo(x-20,y);g.lineTo(x+20,y);g.moveTo(x,y+30);g.lineTo(x-14,y+60);g.moveTo(x,y+30);g.lineTo(x+14,y+60);g.stroke();}
+    posterText(g,'MY FRENDS',W/2,H*.15,30,'#e33');}
+];
+function posterText(g,t,x,y,s,c){g.fillStyle=c;g.font=`bold ${s}px Courier New`;g.textAlign='center';g.textBaseline='middle';g.fillText(t,x,y);}
+function posterBear(g,x,y,r,body,eye){
+  g.fillStyle=body;[-1,1].forEach(s=>{g.beginPath();g.arc(x+s*r*.75,y-r*.75,r*.32,0,7);g.fill();});
+  g.beginPath();g.arc(x,y,r,0,7);g.fill();
+  g.fillStyle='rgba(255,255,255,.25)';g.beginPath();g.ellipse(x,y+r*.35,r*.55,r*.4,0,0,7);g.fill();
+  g.fillStyle='#111';g.beginPath();g.ellipse(x,y+r*.15,r*.16,r*.11,0,0,7);g.fill();
+  [-1,1].forEach(s=>{g.fillStyle='#fff';g.beginPath();g.arc(x+s*r*.38,y-r*.2,r*.16,0,7);g.fill();g.fillStyle=eye;g.beginPath();g.arc(x+s*r*.38,y-r*.2,r*.08,0,7);g.fill();});
+  g.strokeStyle='#111';g.lineWidth=4;g.beginPath();g.arc(x,y+r*.35,r*.35,.2,Math.PI-.2);g.stroke();
+  g.fillStyle='#111';g.fillRect(x-r*.5,y-r*1.25,r,r*.35);g.fillRect(x-r*.7,y-r*.92,r*1.4,r*.08);
+}
+const posterTexCache=[];
+function posterTex(i){
+  if(posterTexCache[i])return posterTexCache[i];
+  return posterTexCache[i]=canvasTex(256,340,(g,W,H)=>{
+    POSTER_DRAW[i](g,W,H);
+    // aged paper: yellowing, creases, torn corner and tape
+    g.fillStyle='rgba(120,90,30,.18)';g.fillRect(0,0,W,H);
+    g.strokeStyle='rgba(0,0,0,.18)';g.lineWidth=2;g.beginPath();g.moveTo(0,H*.5);g.lineTo(W,H*.48);g.moveTo(W*.5,0);g.lineTo(W*.52,H);g.stroke();
+    g.fillStyle='rgba(230,225,190,.75)';[[0,0],[W-36,0],[0,H-14],[W-36,H-14]].forEach(([x,y])=>g.fillRect(x,y,36,14));
+  });
+}
+function buildRealismDetails(){
+  const inBuilding=(c,r)=>c<BW&&r<BH&&!(c>=10&&c<=18&&r>=23)/*not the basement*/;
+  // fluorescent light panels set into the ceiling
+  const spots=[];
+  for(let r=1;r<BH;r++)for(let c=1;c<BW;c++)if(grid[r][c]===0&&inBuilding(c,r)&&(c+r*2)%5===0)spots.push([c,r]);
+  if(spots.length){
+    const lm=new THREE.InstancedMesh(G.box(1.2,.04,.6),new THREE.MeshBasicMaterial({color:0x8a9284}),spots.length),mx=new THREE.Matrix4();
+    spots.forEach(([c,r],i)=>{mx.makeTranslation(cc(c),WALL_H-.02,cc(r));lm.setMatrixAt(i,mx);});scene.add(lm);
+    const fr=new THREE.InstancedMesh(G.box(1.3,.03,.7),M(0x9a9a96,{metalness:.6,roughness:.4}),spots.length);
+    spots.forEach(([c,r],i)=>{mx.makeTranslation(cc(c),WALL_H-.005,cc(r));fr.setMatrixAt(i,mx);});scene.add(fr);
+  }
+  // posters taped to the walls
+  let seed=12345;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647; // same posters on every computer
+  const pmats=POSTER_DRAW.map((_,i)=>M(0xffffff,{map:posterTex(i),roughness:.9,metalness:0}));
+  const pgeo=new THREE.PlaneGeometry(.75,1);
+  for(let r=1;r<BH;r++)for(let c=1;c<BW;c++){
+    if(grid[r][c]!==0||!inBuilding(c,r)||isOfficeCell(c,r))continue;
+    for(const [dc,dr] of DIRS){
+      if(cell(c+dc,r+dr)!==1||rnd()>.07)continue;
+      const p=new THREE.Mesh(pgeo,pmats[(rnd()*pmats.length)|0]);
+      p.position.set(cc(c)+dc*(C/2-.012),1.85+rnd()*.4,cc(r)+dr*(C/2-.012));
+      p.rotation.y=Math.atan2(-dc,-dr);p.rotation.z=(rnd()-.5)*.12;scene.add(p);
+    }
+  }
+  // paper stars and streamers hanging over the dining hall
+  const cols=[0xff3355,0xffcc00,0x33ccff,0x66ff66,0xaa44ff];
+  const star=new THREE.Shape();for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,rr=i%2?.09:.2;i?star.lineTo(Math.cos(a)*rr,Math.sin(a)*rr):star.moveTo(Math.cos(a)*rr,Math.sin(a)*rr);}
+  const sg=new THREE.ShapeGeometry(star),string=M(0x888888);
+  for(let i=0;i<26;i++){
+    const x=13+rnd()*24,z=7+rnd()*10,drop=.5+rnd()*1.1;
+    const s=new THREE.Mesh(sg,M(cols[i%cols.length],{side:THREE.DoubleSide,roughness:.6,emissive:cols[i%cols.length],emissiveIntensity:.08}));
+    s.position.set(x,WALL_H-drop,z);s.rotation.y=rnd()*Math.PI;scene.add(s);
+    mesh(G.cyl(.004,.004,drop,3),string,x,WALL_H-drop/2,z,scene);
+  }
+  for(let k=0;k<4;k++){ // sagging streamers across the room
+    const z=7+k*3.2,pts=[];for(let i=0;i<=12;i++){const x=12.5+i*2.1;pts.push(new THREE.Vector3(x,WALL_H-.15-Math.sin(i/12*Math.PI)*.7,z+Math.sin(i)*.15));}
+    const tube=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),40,.025,5,false),M(cols[k%cols.length],{roughness:.7}));scene.add(tube);
+  }
+}
+
 // ═══════════ WORLD ═══════════
 function initWorld(){
   if(renderer)return; // the hub and the night share one world; building it twice left a frozen hub image on screen
@@ -1876,23 +2172,69 @@ function initWorld(){
   raycaster=new THREE.Raycaster();clock=new THREE.Clock();
 
   // textures
-  const floorTex=canvasTex(64,64,(g)=>{g.fillStyle='#16161a';g.fillRect(0,0,64,64);g.fillStyle='#5c5a54';g.fillRect(0,0,32,32);g.fillRect(32,32,32,32);g.fillStyle='rgba(0,0,0,.2)';for(let i=0;i<60;i++)g.fillRect(Math.random()*64,Math.random()*64,2,2);},GW*C,GH*C);
-  const wallTex=canvasTex(256,256,(g,w,h)=>{g.fillStyle='#3a342c';g.fillRect(0,0,w,h);for(let i=0;i<500;i++){g.fillStyle=`rgba(0,0,0,${Math.random()*.25})`;g.fillRect(Math.random()*w,Math.random()*h,2+Math.random()*7,2+Math.random()*7);}g.fillStyle='#211a14';g.fillRect(0,h*.64,w,h*.36);const s=16;for(let x=0;x<w;x+=s)for(let k=0;k<2;k++){g.fillStyle=((x/s+k)%2)?'#7a1010':'#0b0b0b';g.fillRect(x,h*.56+k*s,s,s);}for(let i=0;i<16;i++){g.fillStyle='rgba(15,10,4,.4)';g.fillRect(Math.random()*w,h*.05,2+Math.random()*2,Math.random()*h*.45);}});
-  const ceilTex=canvasTex(64,64,(g)=>{g.fillStyle='#1c1c1a';g.fillRect(0,0,64,64);g.strokeStyle='#0a0a0a';g.lineWidth=3;g.strokeRect(0,0,64,64);for(let i=0;i<80;i++){g.fillStyle='rgba(0,0,0,.4)';g.fillRect(Math.random()*64,Math.random()*64,1,1);}},BW,BH);
+  // Worn black-and-white checker tiles with grout, scuffs, cracks and grime (4×4 tiles per texture)
+  const floorTex=canvasTex(512,512,(g,W,H)=>{
+    const T=W/4;
+    for(let ty=0;ty<4;ty++)for(let tx=0;tx<4;tx++){
+      const light=(tx+ty)%2===0,v=light?128+Math.random()*18:18+Math.random()*8;
+      g.fillStyle=light?`rgb(${v|0},${v-3|0},${v-10|0})`:`rgb(${v|0},${v|0},${v+3|0})`;g.fillRect(tx*T,ty*T,T,T);
+      // mottling inside each tile
+      for(let i=0;i<120;i++){g.fillStyle=light?`rgba(70,60,45,${Math.random()*.12})`:`rgba(90,90,95,${Math.random()*.08})`;g.fillRect(tx*T+Math.random()*T,ty*T+Math.random()*T,2+Math.random()*6,2+Math.random()*6);}
+    }
+    // grout lines
+    g.fillStyle='#2a2622';for(let i=0;i<=4;i++){g.fillRect(i*T-2,0,4,H);g.fillRect(0,i*T-2,W,4);}
+    // shoe scuffs and drag marks
+    for(let i=0;i<40;i++){g.strokeStyle=`rgba(20,15,10,${.1+Math.random()*.2})`;g.lineWidth=1+Math.random()*2;g.beginPath();const x=Math.random()*W,y=Math.random()*H;g.moveTo(x,y);g.quadraticCurveTo(x+Math.random()*40-20,y+Math.random()*20,x+Math.random()*60-30,y+Math.random()*30-15);g.stroke();}
+    // a couple of cracked tiles
+    for(let i=0;i<3;i++){g.strokeStyle='rgba(10,8,6,.7)';g.lineWidth=1.2;g.beginPath();let x=Math.random()*W,y=Math.random()*H;g.moveTo(x,y);for(let k=0;k<5;k++){x+=Math.random()*30-15;y+=Math.random()*26-8;g.lineTo(x,y);}g.stroke();}
+    // grime pooling at random spots
+    for(let i=0;i<6;i++){const x=Math.random()*W,y=Math.random()*H,r=30+Math.random()*60,gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba(35,25,12,.28)');gr.addColorStop(1,'rgba(35,25,12,0)');g.fillStyle=gr;g.fillRect(x-r,y-r,r*2,r*2);}
+  });
+  // Walls (each 2 m wide × 4.6 m tall face): grimy painted plaster up top, the red-and-black checker band,
+  // dark tiled wainscot below it and a black baseboard
+  const wallTex=canvasTex(512,1024,(g,w,h)=>{
+    g.fillStyle='#4a4136';g.fillRect(0,0,w,h*.66);
+    for(let i=0;i<2500;i++){g.fillStyle=`rgba(${Math.random()<.5?0:90},${Math.random()<.5?0:80},${Math.random()<.5?0:60},${Math.random()*.08})`;g.fillRect(Math.random()*w,Math.random()*h*.66,3+Math.random()*14,3+Math.random()*14);}
+    // grime gathered under the ceiling, and drips running down from it
+    const top=g.createLinearGradient(0,0,0,h*.18);top.addColorStop(0,'rgba(10,6,2,.7)');top.addColorStop(1,'rgba(10,6,2,0)');g.fillStyle=top;g.fillRect(0,0,w,h*.18);
+    for(let i=0;i<22;i++){const x=Math.random()*w,l=h*(.08+Math.random()*.4),dg=g.createLinearGradient(0,0,0,l);dg.addColorStop(0,'rgba(25,15,5,.45)');dg.addColorStop(1,'rgba(25,15,5,0)');g.fillStyle=dg;g.fillRect(x,0,1.5+Math.random()*3,l);}
+    // peeling paint patches
+    for(let i=0;i<5;i++){g.fillStyle='rgba(120,110,95,.35)';g.beginPath();const x=Math.random()*w,y=h*(.15+Math.random()*.45);g.ellipse(x,y,8+Math.random()*20,5+Math.random()*12,Math.random(),0,7);g.fill();}
+    // checker band
+    const s=w/16,band=h*.6;
+    for(let x=0;x<16;x++)for(let k=0;k<2;k++){g.fillStyle=((x+k)%2)?'#7a1010':'#0b0b0b';g.fillRect(x*s,band+k*s,s,s);}
+    g.fillStyle='rgba(0,0,0,.6)';for(let x=0;x<=16;x++)g.fillRect(x*s-1,band,2,s*2);g.fillRect(0,band+s-1,w,2);
+    g.fillStyle='#d8d0c0';g.fillRect(0,band-6,w,6);g.fillRect(0,band+s*2,w,6);
+    // wainscot tiles
+    const wy=band+s*2+6;g.fillStyle='#1f1a16';g.fillRect(0,wy,w,h-wy);
+    for(let x=0;x<w;x+=s*2)for(let y=wy;y<h*.95;y+=s*2){const v=26+Math.random()*10|0;g.fillStyle=`rgb(${v},${v-4},${v-8})`;g.fillRect(x+1,y+1,s*2-2,s*2-2);}
+    for(let i=0;i<400;i++){g.fillStyle=`rgba(0,0,0,${Math.random()*.3})`;g.fillRect(Math.random()*w,wy+Math.random()*(h-wy),2+Math.random()*5,2+Math.random()*5);}
+    g.fillStyle='#0a0908';g.fillRect(0,h*.95,w,h*.05);
+  });
+  // Old drop-ceiling tiles in a metal grid (3×3 tiles per 2 m cell), with water stains
+  const ceilTex=canvasTex(256,256,(g,W,H)=>{
+    const T=W/3;
+    for(let ty=0;ty<3;ty++)for(let tx=0;tx<3;tx++){
+      const v=44+Math.random()*10|0;g.fillStyle=`rgb(${v},${v-2},${v-6})`;g.fillRect(tx*T,ty*T,T,T);
+      for(let i=0;i<260;i++){g.fillStyle=`rgba(0,0,0,${Math.random()*.35})`;g.fillRect(tx*T+Math.random()*T,ty*T+Math.random()*T,1,1);}
+    }
+    for(let i=0;i<2;i++){const x=Math.random()*W,y=Math.random()*H,r=12+Math.random()*24;g.strokeStyle='rgba(90,60,25,.45)';g.lineWidth=3;g.beginPath();g.arc(x,y,r,0,7);g.stroke();g.fillStyle='rgba(90,60,25,.18)';g.fill();}
+    g.fillStyle='#6a6a66';for(let i=0;i<=3;i++){g.fillRect(i*T-2,0,4,H);g.fillRect(0,i*T-2,W,4);}
+  },BW,BH);
 
   // floor + ceiling
   // The floor is one big shape with a hole cut out for the office stairwell.
   // Shape y = -world z, so after rotating it flat the hole lines up with the stair cell.
-  floorTex.repeat.set(1,1);
+  floorTex.repeat.set(1/1.6,1/1.6); // floor UVs are in metres: tiles are 40 cm
   const floorShape=new THREE.Shape([new THREE.Vector2(0,0),new THREE.Vector2(BW*C,0),new THREE.Vector2(BW*C,-BH*C),new THREE.Vector2(0,-BH*C)]);
   floorShape.holes.push(new THREE.Path([new THREE.Vector2(20,-36),new THREE.Vector2(20,-38),new THREE.Vector2(22,-38),new THREE.Vector2(22,-36)]));
-  const fl=mesh(new THREE.ShapeGeometry(floorShape),M(0xffffff,{map:floorTex,roughness:.6,metalness:.1}),0,0,0,scene);fl.rotation.x=-Math.PI/2;
+  const fl=mesh(new THREE.ShapeGeometry(floorShape),M(0xffffff,{map:floorTex,bumpMap:floorTex,bumpScale:.012,roughness:.38,metalness:.05}),0,0,0,scene);fl.rotation.x=-Math.PI/2;
   const ce=mesh(new THREE.PlaneGeometry(BW*C,BH*C),M(0xffffff,{map:ceilTex,roughness:1,metalness:0}),BW*C/2,WALL_H,BH*C/2,scene);ce.rotation.x=Math.PI/2;
 
   // walls (instanced)
   const wallCells=[],isWall=g=>g===1||g===6;
   for(let r=0;r<GH;r++)for(let c=0;c<GW;c++){if(!isWall(grid[r][c]))continue;let near=false;for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){const g=cell(c+dc,r+dr);if(!isWall(g))near=true;}if(near)wallCells.push([c,r]);}
-  const wm=new THREE.InstancedMesh(G.box(C,WALL_H,C),M(0xffffff,{map:wallTex,roughness:.9,metalness:0}),wallCells.length);
+  const wm=new THREE.InstancedMesh(G.box(C,WALL_H,C),M(0xffffff,{map:wallTex,bumpMap:wallTex,bumpScale:.015,roughness:.85,metalness:0}),wallCells.length);
   const mtx=new THREE.Matrix4(),wcol=new THREE.Color();
   wallCells.forEach(([c,r],i)=>{
     mtx.makeTranslation(cc(c),WALL_H/2,cc(r));wm.setMatrixAt(i,mtx);
@@ -2003,11 +2345,12 @@ function initWorld(){
   buildExtraRooms();
   buildMoreRooms();
   buildOutside();
+  buildRealismDetails();
   applyGraphics();
 
   // animatronics
-  for(const id of['keevy','cado','poopy','lily']){const m=buildModel(id);scene.add(m);chars[id]={id,model:m};}
-  golden=buildModel('golden');golden.visible=false;scene.add(golden);
+  for(const id of['keevy','cado','poopy','lily']){const m=buildAnimatronic(id);scene.add(m);chars[id]={id,model:m};}
+  golden=buildAnimatronic('golden');golden.visible=false;scene.add(golden);
   golden.userData.slump=true;golden.userData.legL.rotation.x=golden.userData.legR.rotation.x=-1.5;golden.userData.head.rotation.z=.35;golden.userData.armL.rotation.z=-.2;golden.userData.armR.rotation.z=.2;
 
   // battery pickup
@@ -2142,39 +2485,129 @@ function outfitTex(id,base){
 }
 let _sparkTex=null;
 function sparkTex(){if(_sparkTex)return _sparkTex;_sparkTex=canvasTex(32,32,(g,W,H)=>{const gr=g.createRadialGradient(W/2,H/2,0,W/2,H/2,W/2);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.3,'rgba(255,255,255,.6)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,W,H);});return _sparkTex;}
-function buildAvatarFigure(g,cid,cdata,bodyCol,headCol){
+// ── Realistic people ──
+// A life-size guard (about 1.75 m) with real proportions, a painted face, hair, hands and fingers.
+// Costumes were designed on the old toy-shaped body, so humanizeAvatar() moves every costume piece onto this one.
+const HAIR_COLS=[0x2a1a10,0x3b2414,0x5a3a1e,0x16110d,0x8a5a2b,0xb8893e,0x6a2a14,0x222222];
+const EYE_COLS=['#3a2414','#4a6a8a','#2f5a3a','#5a3a1e','#2a3a5a'];
+function nameHash(s){let h=7;for(const ch of String(s||'guard'))h=(h*31+ch.charCodeAt(0))>>>0;return h;}
+const faceTexCache={};
+// The face is painted onto the head sphere: u=.75 is the front of the face, v=.5 is eye level
+function humanFaceTex(skinCol,eyeCss,hairCol){
+  const key=skinCol+':'+eyeCss+':'+hairCol;if(faceTexCache[key])return faceTexCache[key];
+  const t=canvasTex(512,256,(g,W,H)=>{
+    const skin=new THREE.Color(skinCol),css=c=>'#'+c.getHexString();
+    g.fillStyle=css(skin);g.fillRect(0,0,W,H);
+    // soft shading: darker toward the sides and under the brow, warm cheeks
+    const cx=W*.75;
+    const sh=g.createRadialGradient(cx,H*.55,10,cx,H*.55,W*.3);sh.addColorStop(0,'rgba(0,0,0,0)');sh.addColorStop(1,'rgba(40,20,10,.28)');g.fillStyle=sh;g.fillRect(0,0,W,H);
+    [-1,1].forEach(s=>{const x=cx+s*36,gr=g.createRadialGradient(x,H*.6,2,x,H*.6,26);gr.addColorStop(0,'rgba(210,90,80,.22)');gr.addColorStop(1,'rgba(210,90,80,0)');g.fillStyle=gr;g.fillRect(x-26,H*.6-26,52,52);});
+    const hair=css(new THREE.Color(hairCol));
+    [-1,1].forEach(s=>{
+      const ex=cx+s*30,ey=H*.5;
+      // eye socket shadow
+      const so=g.createRadialGradient(ex,ey-2,2,ex,ey-2,18);so.addColorStop(0,'rgba(60,30,20,.25)');so.addColorStop(1,'rgba(60,30,20,0)');g.fillStyle=so;g.fillRect(ex-18,ey-20,36,36);
+      // almond-shaped eye
+      g.fillStyle='#f4efe8';g.beginPath();g.moveTo(ex-12,ey);g.quadraticCurveTo(ex,ey-8,ex+12,ey);g.quadraticCurveTo(ex,ey+6,ex-12,ey);g.fill();
+      g.fillStyle=eyeCss;g.beginPath();g.arc(ex+s*-1,ey-.5,4.6,0,7);g.fill();
+      g.fillStyle='#050505';g.beginPath();g.arc(ex+s*-1,ey-.5,2.1,0,7);g.fill();
+      g.fillStyle='rgba(255,255,255,.9)';g.fillRect(ex+s*-1-2,ey-3,1.6,1.6);
+      // lashes and lid crease
+      g.strokeStyle='#1a120c';g.lineWidth=1.8;g.beginPath();g.moveTo(ex-12,ey);g.quadraticCurveTo(ex,ey-8,ex+12,ey);g.stroke();
+      g.strokeStyle='rgba(80,45,30,.45)';g.lineWidth=1;g.beginPath();g.moveTo(ex-10,ey-6);g.quadraticCurveTo(ex,ey-12,ex+11,ey-5);g.stroke();
+      g.strokeStyle='rgba(80,45,30,.35)';g.beginPath();g.moveTo(ex-10,ey+2);g.quadraticCurveTo(ex,ey+6,ex+10,ey+2);g.stroke();
+      // eyebrows
+      g.strokeStyle=hair;g.lineWidth=3.2;g.lineCap='round';g.beginPath();g.moveTo(ex-s*13,ey-13);g.quadraticCurveTo(ex+s*2,ey-17,ex+s*14,ey-13);g.stroke();
+    });
+    // nose shading and nostrils
+    g.strokeStyle='rgba(90,50,35,.35)';g.lineWidth=1.4;g.beginPath();g.moveTo(cx-4,H*.5);g.quadraticCurveTo(cx-6,H*.6,cx-7,H*.63);g.stroke();
+    g.fillStyle='rgba(60,25,20,.55)';[-1,1].forEach(s=>{g.beginPath();g.ellipse(cx+s*4.5,H*.635,2.4,1.4,0,0,7);g.fill();});
+    // lips
+    const ly=H*.665;
+    g.fillStyle='rgba(165,75,70,.85)';g.beginPath();g.moveTo(cx-17,ly);g.quadraticCurveTo(cx-6,ly-5,cx,ly-3);g.quadraticCurveTo(cx+6,ly-5,cx+17,ly);g.quadraticCurveTo(cx,ly+7,cx-17,ly);g.fill();
+    g.strokeStyle='rgba(70,25,25,.8)';g.lineWidth=1.3;g.beginPath();g.moveTo(cx-17,ly);g.quadraticCurveTo(cx,ly+1.5,cx+17,ly);g.stroke();
+    g.strokeStyle='rgba(90,50,35,.25)';g.beginPath();g.moveTo(cx-8,ly+11);g.quadraticCurveTo(cx,ly+13,cx+8,ly+11);g.stroke();
+  });
+  t.wrapS=THREE.RepeatWrapping;t.wrapT=THREE.ClampToEdgeWrapping;
+  return faceTexCache[key]=t;
+}
+function buildAvatarFigure(g,cid,cdata,bodyCol,headCol,name){
   const metal=cid==='robot'||cid==='knight'||cid==='golden'||cid==='ownersuit'||cid==='dragonking';
-  const mat=(c,o)=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:metal?.3:.65,metalness:metal?.75:.1},o||{}));
-  const cloth=mat(bodyCol),pants=mat(cdata&&cdata.pantsCol!=null?cdata.pantsCol:shadeHex(bodyCol,cid?.6:.45)),skin=mat(headCol,{metalness:metal?.6:0});
-  const add=(geo,m,x,y,z,par)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);(par||g).add(o);return o;};
+  const mat=(c,o)=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:metal?.3:.7,metalness:metal?.75:.05},o||{}));
+  const cloth=mat(bodyCol),pants=mat(cdata&&cdata.pantsCol!=null?cdata.pantsCol:shadeHex(bodyCol,cid?.6:.45)),skin=mat(headCol,{metalness:metal?.6:0,roughness:metal?.3:.55});
+  const add=(geo,m,x,y,z,par)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.userData.human=true;(par||g).add(o);return o;};
+  const grp=(x,y,z,par)=>{const o=new THREE.Group();o.position.set(x,y,z);o.userData.human=true;(par||g).add(o);return o;};
   const P={};
-  // legs and shoes
-  P.legs=[-1,1].map(s=>add(new THREE.CylinderGeometry(.064,.056,.46,10),pants,s*.085,.28,0));
+  // legs: thigh, knee, shin
+  P.legs=[-1,1].map(s=>{
+    const pv=grp(s*.1,.95,0);
+    add(new THREE.CylinderGeometry(.078,.062,.47,12),pants,0,-.24,0,pv);
+    add(new THREE.SphereGeometry(.06,10,8),pants,0,-.48,0,pv);
+    add(new THREE.CylinderGeometry(.058,.046,.44,12),pants,0,-.7,0,pv);
+    return pv;
+  });
   const shoeM=mat(cdata&&cdata.shoes!=null?cdata.shoes:cid==='clown'?0xdd1122:0x18181c,{roughness:.35,metalness:.2});
-  P.shoes=[-1,1].map(s=>add(G.box(cid==='clown'?.18:.13,.09,cid==='clown'?.38:.25),shoeM,s*.085,.045,-.04));
-  // belt with a shiny buckle
-  add(G.box(.39,.07,.25),mat(cid==='santa'||cid==='police'?0x111111:shadeHex(bodyCol,.35),{roughness:.4}),0,.535,0);
-  add(G.box(.07,.055,.02),mat(0xffcc33,{metalness:1,roughness:.2}),0,.535,-.128);
-  // torso: the costume's design is printed on the front
+  P.shoes=[-1,1].map(s=>add(guardRoundedBox(cid==='clown'?.16:.105,.085,cid==='clown'?.38:.27,.035),shoeM,s*.1,.043,-.035));
+  // hips and a belt with a shiny buckle
+  add(new THREE.SphereGeometry(.17,16,10),pants,0,.98,0).scale.set(1.05,.55,.72);
+  add(new THREE.CylinderGeometry(.166,.166,.055,18),mat(cid==='santa'||cid==='police'?0x111111:shadeHex(bodyCol,.35),{roughness:.4}),0,1.01,0).scale.z=.74;
+  add(G.box(.05,.04,.012),mat(0xffcc33,{metalness:1,roughness:.2}),0,1.01,-.125);
+  // torso, with the costume's design printed across the chest
   const glow=OUTFIT_GLOW[cid]||0;
   const print=outfitTex(cid,bodyCol);
   const front=mat(0xffffff,glow?{map:print,emissiveMap:print,emissive:0xffffff,emissiveIntensity:glow}:{map:print});
-  P.torso=new THREE.Mesh(G.box(.38,.42,.24),[cloth,cloth,cloth,cloth,cloth,front]);P.torso.position.y=.775;g.add(P.torso);
-  // shoulders, arms and hands
+  P.torso=add(new THREE.CylinderGeometry(.19,.155,.48,20),cloth,0,1.26,0);P.torso.scale.z=.62;
+  add(new THREE.CylinderGeometry(.193,.158,.44,16,1,true,Math.PI-.95,1.9),front,0,1.26,0).scale.z=.62;
+  add(new THREE.CylinderGeometry(.065,.185,.07,16),cloth,0,1.5,0).scale.z=.58; // shoulders sloping into the neck
+  // arms: shoulder, sleeve, elbow, forearm and a hand with fingers
   P.arms=[-1,1].map(s=>{
-    const pv=new THREE.Group();pv.position.set(s*.225,.95,0);g.add(pv);
-    add(new THREE.SphereGeometry(.065,10,8),cloth,0,0,0,pv);
-    const arm=add(new THREE.CylinderGeometry(.052,.046,.4,10),cloth,0,-.2,0,pv);
-    add(new THREE.SphereGeometry(.058,10,8),cid==='robot'||cid==='knight'?mat(0x8a96a8,{metalness:.8,roughness:.3}):skin,0,-.43,0,pv);
-    pv.rotation.z=s*.1;pv.userData.s=s;return pv;
+    const pv=grp(s*.2,1.44,0);
+    add(new THREE.SphereGeometry(.058,12,10),cloth,0,0,0,pv);
+    add(new THREE.CylinderGeometry(.053,.046,.3,12),cloth,0,-.16,0,pv);
+    add(new THREE.SphereGeometry(.047,10,8),cloth,0,-.31,0,pv);
+    add(new THREE.CylinderGeometry(.045,.037,.27,12),cloth,0,-.45,0,pv);
+    const handM=cid==='robot'||cid==='knight'?mat(0x8a96a8,{metalness:.8,roughness:.3}):skin;
+    const hand=grp(0,-.61,-.005,pv);
+    add(guardRoundedBox(.03,.085,.075,.012),handM,0,0,0,hand);
+    for(let i=0;i<4;i++)add(new THREE.CylinderGeometry(.0085,.0075,.065-Math.abs(i-1.5)*.008,6),handM,0,-.072,-.027+i*.018,hand);
+    const th=add(new THREE.CylinderGeometry(.009,.008,.05,6),handM,-s*.012,-.02,-.042,hand);th.rotation.x=.6;
+    pv.rotation.z=s*.06;pv.userData.s=s;return pv;
   });
   // neck and head
-  add(new THREE.CylinderGeometry(.06,.07,.1,10),skin,0,.97,0);
-  P.head=add(new THREE.SphereGeometry(.26,18,14),mat(headCol,{metalness:metal?.6:.05,roughness:.5}),0,1.15,0);
-  const eyeCol=OUTFIT_EYES[cid]||0xff2200;
-  P.eyes=[-.1,.1].map(ex=>add(new THREE.SphereGeometry(.052,10,8),new THREE.MeshStandardMaterial({color:eyeCol,emissive:eyeCol,emissiveIntensity:1.6}),ex,1.18,-.238));
+  add(new THREE.CylinderGeometry(.045,.052,.16,12),skin,0,1.57,.005);
+  const h=nameHash(name),hairCol=HAIR_COLS[h%HAIR_COLS.length];
+  const head=grp(0,1.685,-.005);P.headGroup=head;
+  const eyeCss=OUTFIT_EYES[cid]!=null?'#'+new THREE.Color(OUTFIT_EYES[cid]).getHexString():EYE_COLS[(h>>3)%EYE_COLS.length];
+  P.head=add(new THREE.SphereGeometry(.115,28,20),new THREE.MeshStandardMaterial({color:0xffffff,map:humanFaceTex(headCol,eyeCss,hairCol),roughness:metal?.3:.55,metalness:metal?.6:0}),0,0,0,head);
+  P.head.scale.set(.78,1.05,.92);
+  add(new THREE.SphereGeometry(.02,10,8),skin,0,-.012,-.1,head).scale.set(.55,1.35,.8); // bridge of the nose
+  add(new THREE.SphereGeometry(.014,10,8),skin,0,-.03,-.106,head).scale.set(1.1,.85,1);
+  if(!['robot','ninja','keevysuit','captainkeevy','cat','bunny'].includes(cid))[-1,1].forEach(s=>add(new THREE.SphereGeometry(.026,10,8),skin,s*.088,-.005,.008,head).scale.set(.4,1,.72));
+  // hair (left off where a mask, helmet or suit head covers it)
+  if(!['robot','knight','space','pumpkinhead','dino','ninja','keevysuit','captainkeevy'].includes(cid)){
+    const hm=mat(hairCol,{roughness:.85,metalness:0}),style=(h>>6)%3;
+    const cap=add(new THREE.SphereGeometry(.122,22,12,0,Math.PI*2,0,Math.PI*.44),hm,0,.004,.012,head);cap.scale.set(.84,1.05,.98);cap.rotation.x=.32; // hairline higher at the front
+    add(new THREE.SphereGeometry(.12,18,12,0,Math.PI,Math.PI*.25,style===2?Math.PI*.55:Math.PI*.36),hm,0,0,.004,head).scale.set(.84,1.05,.98);
+    if(style===1)add(new THREE.SphereGeometry(.124,18,8,Math.PI*1.15,Math.PI*.7,Math.PI*.18,Math.PI*.14),hm,0,.004,0,head).scale.set(.84,1.05,.98); // fringe
+  }
+  P.eyes=[];
   g.userData.parts=P;
   return P;
+}
+// Move costume pieces that were made for the old toy-sized body onto the life-size one
+function humanizeAvatar(g,P){
+  const HC=new THREE.Vector3(0,1.15,0),NH=new THREE.Vector3(0,1.685,-.005),sH=.465;
+  for(const o of [...g.children]){
+    if(o.userData.human||o===P.headGroup)continue;
+    if(o.isPoints){o.scale.y*=1.8;continue;}            // aura sparkles rise higher
+    if(o.geometry&&o.geometry.type==='RingGeometry')continue; // glowing floor ring
+    const p=o.position;
+    if(p.y>=1.0){p.sub(HC).multiplyScalar(sH).add(NH);o.scale.multiplyScalar(sH);}         // hats, masks, ears, hair pieces
+    else if(p.y>=.53){p.set(p.x*1.08,.95+(p.y-.565)*1.31,p.z);o.scale.x*=1.08;o.scale.y*=1.31;} // capes, ties, wings, tanks
+    else{p.set(p.x*1.15,p.y*1.8,p.z*1.1);o.scale.x*=1.15;o.scale.y*=1.8;o.scale.z*=1.1;}       // robes, coats, tails
+  }
+  // things held in the hands
+  P.arms.forEach(a=>a.children.forEach(c=>{if(!c.userData.human)c.position.y*=1.42;}));
 }
 // tubes for tails
 function tailTube(points,r,m){return new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),16,r,8,false),m);}
@@ -2310,38 +2743,19 @@ function buildGuardAvatar(pid,name,costumeId,fallbackCol=0x334466,preview=false)
   const bodyCol=cdata?cdata.bodyCol:fallbackCol;
   const headCol=cdata?cdata.headCol:0xd9b38c;
   const g=new THREE.Group();
-  const parts=buildAvatarFigure(g,cid,cdata,bodyCol,headCol);
-  // Friendly face: eyes with pupils and a shine, eyebrows, nose, smile and ears
+  const parts=buildAvatarFigure(g,cid,cdata,bodyCol,headCol,name||pid);
+  // The face is painted on the head (see humanFaceTex); masks and visors still go on top.
+  // These pieces use the old toy-body coordinates and get moved onto the real head by humanizeAvatar().
   const put=(geo,mat,x,y,z)=>mesh(geo,mat,x,y,z,g);
   const trim=new THREE.MeshStandardMaterial({color:new THREE.Color(bodyCol).multiplyScalar(.55),roughness:.8});
-  const skin=new THREE.MeshStandardMaterial({color:headCol,roughness:.62});
   const dark=new THREE.MeshStandardMaterial({color:0x20202a,roughness:.52});
   const white=new THREE.MeshStandardMaterial({color:0xfff5e6,roughness:.3});
-  const head=parts.head;
-  parts.eyes.forEach(e=>e.visible=false);
-  [-1,1].forEach(s=>{if(!['robot','ninja','keevysuit','captainkeevy','cat','bunny'].includes(cid))put(new THREE.SphereGeometry(.045,10,8),skin,s*.249,1.14,0).scale.set(.6,1,.7);});
-  // special costumes keep their coloured, glowing eyes as the pupils
-  const glowEye=OUTFIT_EYES[cid];
-  const eyeMat=glowEye!=null?new THREE.MeshStandardMaterial({color:glowEye,emissive:glowEye,emissiveIntensity:1.2,roughness:.18}):new THREE.MeshStandardMaterial({color:0x18232e,roughness:.18});
   if(cid==='robot'){
-    head.material=trim;
+    parts.head.material=trim;
     put(guardRoundedBox(.38,.14,.07,.025),dark,0,1.18,-.225);
     [-1,1].forEach(s=>put(guardRoundedBox(.085,.05,.015,.006),E(0x65e2ff,.7),s*.095,1.18,-.267));
     [-1,0,1].forEach(s=>put(G.box(.025,.04,.012),dark,s*.047,1.075,-.25));
-  }else{
-    if(cid==='ninja')put(guardRoundedBox(.32,.105,.04,.025),new THREE.MeshStandardMaterial({color:0xd9b798,roughness:.8}),0,1.185,-.228);
-    [-1,1].forEach(s=>{
-      put(new THREE.SphereGeometry(.058,12,10),white,s*.095,1.183,-.233).scale.set(1,1.15,.48);
-      put(new THREE.SphereGeometry(.027,10,8),eyeMat,s*.095,1.181,-.258).scale.set(1,1.2,.48);
-      put(new THREE.SphereGeometry(.009,8,6),white,s*.095-.008,1.197,-.273);
-      put(guardRoundedBox(.095,.018,.022,.004),trim,s*.095,1.257,-.223).rotation.z=-s*.1;
-    });
-    // bear suits already have a snout, so they skip the nose and smile
-    if(cid!=='ninja'&&cid!=='keevysuit'&&cid!=='captainkeevy'){
-      put(new THREE.SphereGeometry(.028,10,8),skin,0,1.114,-.258).scale.set(1,.8,.85);
-      put(new THREE.TorusGeometry(.043,.008,6,12,Math.PI),trim,0,1.071,-.247).rotation.z=Math.PI;
-    }
-  }
+  }else if(cid==='ninja')put(guardRoundedBox(.32,.105,.04,.025),new THREE.MeshStandardMaterial({color:0xd9b798,roughness:.8}),0,1.185,-.228);
   if(cdata&&cdata.suit){
     const gold=new THREE.MeshStandardMaterial({color:0xffcc33,metalness:1,roughness:.2,emissive:0x664400,emissiveIntensity:.5});
     const tie=new THREE.Mesh(G.box(.07,.3,.02),new THREE.MeshStandardMaterial({color:0x6622aa,roughness:.4}));tie.position.set(0,.8,-.131);g.add(tie);
@@ -2486,10 +2900,11 @@ function buildGuardAvatar(pid,name,costumeId,fallbackCol=0x334466,preview=false)
       }
     }
   }
+  humanizeAvatar(g,parts);
   if(preview)return g;
   // Name tag
   const nTex=canvasTex(256,52,(gx,w,h)=>{gx.fillStyle='rgba(0,0,0,.75)';gx.fillRect(0,0,w,h);gx.strokeStyle='rgba(255,255,255,.2)';gx.lineWidth=2;gx.strokeRect(2,2,w-4,h-4);gx.fillStyle='#ffffff';gx.font='bold 26px Courier New';gx.textAlign='center';gx.textBaseline='middle';gx.fillText(roleIcon(name)+String(name||pid).slice(0,14),w/2,h/2);});
-  const nTag=new THREE.Mesh(new THREE.PlaneGeometry(1.4,.36),new THREE.MeshBasicMaterial({map:nTex,transparent:true,depthWrite:false,side:THREE.DoubleSide}));nTag.position.y=1.75;g.add(nTag);g.userData.nTag=nTag;
+  const nTag=new THREE.Mesh(new THREE.PlaneGeometry(1.4,.36),new THREE.MeshBasicMaterial({map:nTex,transparent:true,depthWrite:false,side:THREE.DoubleSide}));nTag.position.y=2.12;g.add(nTag);g.userData.nTag=nTag;
   return g;
 }
 
@@ -3962,7 +4377,7 @@ function mirrorBuild(){
     const key=new THREE.DirectionalLight(0xffffff,1.8);key.position.set(-2,3,-4);m.scene.add(key);
     const rim=new THREE.DirectionalLight(0x88aaff,1.4);rim.position.set(3,2,3);m.scene.add(rim);
     const fl=new THREE.Mesh(new THREE.CircleGeometry(.9,32),new THREE.MeshStandardMaterial({color:0x1a1a2e,metalness:.6,roughness:.35}));fl.rotation.x=-Math.PI/2;m.scene.add(fl);
-    m.cam=new THREE.PerspectiveCamera(30,200/296,.05,30);m.cam.position.set(0,1.05,-4.1);m.cam.lookAt(0,.86,0);
+    m.cam=new THREE.PerspectiveCamera(30,200/296,.05,30);m.cam.position.set(0,1.15,-4.4);m.cam.lookAt(0,.97,0);
   }
   const name=IS_OWNER?'KEEVE':myName(),cos=wornCostume(),pet=wornPet(),key=name+'|'+cos+'|'+pet;
   if(key===m.key)return;
@@ -5327,7 +5742,7 @@ function buildCaveScene(){
     const a=deg*Math.PI/180,x=Math.cos(a)*6.3,z=Math.sin(a)*6.3;
     mesh(G.cyl(.75,.9,.9,24),M(0xeeeeee,{roughness:.4}),x,.45,z,caveScene);
     const ring=mesh(new THREE.TorusGeometry(.78,.04,8,40),E(id==='golden'?0xffcc33:0x22ffee,1.6),x,.91,z,caveScene);ring.rotation.x=Math.PI/2;
-    const st=buildModel(id);st.scale.setScalar(.55);st.position.set(x,.9,z);caveScene.add(st);caveSpin.push(st);
+    const st=buildAnimatronic(id);st.scale.setScalar(.55);st.position.set(x,.9,z);caveScene.add(st);caveSpin.push(st);
     const lbl=textPlane(1.5,.3,(CHARS[id]||{name:id}).name.toUpperCase(),{bg:'#120a1e',color:'#e6ccff',size:30});
     lbl.position.set(x-Math.cos(a)*.95,.55,z-Math.sin(a)*.95);lbl.rotation.y=Math.atan2(-Math.cos(a),-Math.sin(a));caveScene.add(lbl);
     CAVE_OBSTACLES.push({x,z,r:1.25});
