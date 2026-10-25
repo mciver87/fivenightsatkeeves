@@ -6074,11 +6074,15 @@ function specHud(){
 // Xbox layout: 0=A 1=B 2=X 3=Y 4=LB 5=RB 6=LT 7=RT 8=Back 9=Start 10=L3 11=R3 12-15=D-pad U/D/L/R
 const kbKeys={};
 const GP_DEAD=.18,GP_MOVE_KEYS=['KeyW','KeyS','KeyA','KeyD','ShiftLeft','KeyE'];
-let gpIndex=null,gpPrev=[],gpNavDir=null,gpNavT=0,gpFocusEl=null,gpLast=0,gpChordUsed=false;
+let gpIndex=null,gpPrev=[],gpNavDir=null,gpNavT=0,gpFocusEl=null,gpLast=0,gpChordUsed=false,gpLeaveT=0;
 
 const KB_CONTROLS='WASD walk · SHIFT run · MOUSE look · E/CLICK buttons · F flashlight · SPACE cameras · Z/X doors · ←/→ lights';
 const GP_CONTROLS='🎮 L-stick walk · LT run · R-stick look · A use · RT shoot · B punch · X flashlight · Y cameras · LB/RB doors · D-pad ←/→ lights · R3 heal';
-function gpControlsBar(){const el=document.getElementById('controls');if(el)el.textContent=gpIndex!==null?GP_CONTROLS:KB_CONTROLS;}
+function gpControlsBar(){
+  const el=document.getElementById('controls');if(el)el.textContent=gpIndex!==null?GP_CONTROLS:KB_CONTROLS;
+  const lh=document.querySelector('#lobby-hud .lhud-hint');
+  if(lh)lh.textContent=gpIndex!==null?'🎮 L-stick walk · R-stick look · START = start night (host) · hold BACK = leave':'WASD = walk · MOUSE = look';
+}
 addEventListener('gamepadconnected',e=>{
   gpIndex=e.gamepad.index;gpControlsBar();
   toast('🎮 Controller connected! L-stick walk · R-stick look · A use · RT shoot · B punch · X flashlight · Y cameras · LB/RB doors · Back = ride Big Blue · D-pad ↑/↓ fly · X+LB+RB = owner invisibility',6000);
@@ -6148,10 +6152,15 @@ function gpCycleCam(step){
 
 function gpPoll(){
   requestAnimationFrame(gpPoll);
-  const pads=navigator.getGamepads?navigator.getGamepads():[];
-  let gp=gpIndex!==null?pads[gpIndex]:null;
-  if(!gp){for(const p of pads)if(p){gp=p;gpIndex=p.index;gpControlsBar();break;}}
+  const pads=[...(navigator.getGamepads?navigator.getGamepads():[])].filter(Boolean);
+  // Use whichever controller is actually being pressed, so a headset, wheel or virtual
+  // device that also shows up as a "gamepad" can't steal the slot from the real controller
+  const active=p=>p.buttons.some(b=>b&&(b.pressed||b.value>.5))||p.axes.some(a=>Math.abs(a)>.5);
+  let gp=pads.find(p=>p.index===gpIndex)||null;
+  if(!gp||!active(gp)){const busy=pads.find(active);if(busy&&busy!==gp){gp=busy;gpPrev=busy.buttons.map(()=>true);}} // don't fire the press that woke it up
+  if(!gp)gp=pads.find(p=>p.mapping==='standard')||pads[0]||null;
   if(!gp)return;
+  if(gp.index!==gpIndex){gpIndex=gp.index;gpControlsBar();}
   const now=performance.now(),dt=Math.min(.05,(now-(gpLast||now))/1000);gpLast=now;
   const held=i=>!!(gp.buttons[i]&&(gp.buttons[i].pressed||gp.buttons[i].value>.5));
   const tap=i=>held(i)&&!gpPrev[i];
@@ -6192,8 +6201,9 @@ function gpPoll(){
     if(tap(0)||tap(9))gpActivate();
     if(tap(1))gpBack();
   } else if(lobbyActive){
-    if(tap(9)){const b=document.getElementById('lhud-start-btn');if(b&&!b.disabled&&gpVisible(b))b.click();}
-    if(tap(8))tsLeaveLobby();
+    if(tap(9)||tap(0)){const b=document.getElementById('lhud-start-btn');if(b&&!b.disabled&&gpVisible(b))b.click();} // host: Start or A starts the night
+    // hold Back for a second to leave the lobby (a quick tap does nothing, so you can't leave by accident)
+    if(held(8)){gpLeaveT+=dt;if(gpLeaveT>=1){gpLeaveT=0;tsLeaveLobby();}else if(tap(8))toast('🎮 Keep holding BACK to leave the lobby...',1200);}else gpLeaveT=0;
   } else if(S.camUp){
     if(tap(12)||tap(14)||tap(4))gpCycleCam(-1);
     if(tap(13)||tap(15)||tap(5))gpCycleCam(1);
