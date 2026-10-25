@@ -3066,9 +3066,9 @@ function setAnimHud(animId){
   document.getElementById('anim-status-lbl').textContent=c.name.toUpperCase();
   document.getElementById('anim-status-lbl').style.color=c.color;
   document.getElementById('anim-hud-hint').textContent=
-    animId==='keevy'?'WASD = move · MOUSE = look · press 0 to call out LITTLE KEEVY'
-    :animId==='littlekeevy'?(S.lkInHat?'🎩 Hiding in Keevy\'s hat · MOUSE = look · press 0 to POP OUT'
-      :`WASD = move · MOUSE = look · tag the guards (${LK_DAMAGE} damage each) · press 0 to hop back in the hat`)
+    animId==='keevy'?'WASD = move · MOUSE = look · press Q to call out LITTLE KEEVY'
+    :animId==='littlekeevy'?(S.lkInHat?'🎩 Hiding in Keevy\'s hat · MOUSE = look · press Q to POP OUT'
+      :`WASD = move · MOUSE = look · tag the guards (${LK_DAMAGE} damage each) · press Q to hop back in the hat`)
     :'WASD = move · MOUSE = look · hunt the security guard';
 }
 // Host: an animatronic player (pid) asks to call Little Keevy out ('summon' as Keevy, 'pop' as Little Keevy)
@@ -3079,7 +3079,7 @@ function hostAnimLk(pid,act,tell){
   if((act==='summon'&&mine==='keevy')||(act==='pop'&&mine==='littlekeevy')){
     const k=chars.keevy;
     if(LK){tell('🧸 Little Keevy is already out playing!');return;}
-    if(mine==='keevy'&&Object.values(animatronicClaims).includes('littlekeevy')){tell('🧸 Someone else is playing Little Keevy! They pop out when they press 0.');return;}
+    if(mine==='keevy'&&Object.values(animatronicClaims).includes('littlekeevy')){tell('🧸 Someone else is playing Little Keevy! They pop out when they press Q.');return;}
     if(!k||k.dead){tell('🤖 Keevy is broken, so nobody can come out of his hat right now.');return;}
     let tg=null,bd=Infinity;
     for(const g of guards())if(!g.downed&&!g.inv){const dd=Math.hypot(g.x-k.x,g.z-k.z);if(dd<bd){bd=dd;tg=g;}}
@@ -3088,7 +3088,7 @@ function hostAnimLk(pid,act,tell){
     LK.phase='leave';LK.t=0;lkSay('lk','Bye bye! Back in the hat!');
   }
 }
-// Playing Keevy: 0 calls Little Keevy out and you take him over; as that Little Keevy, 0 hops back into the hat
+// Playing Keevy: Q (or 0) calls Little Keevy out and you take him over; as Little Keevy, Q pops you out of the hat or back in
 function animLkKey(){
   if(!S.running)return;
   if(MODE==='host'){ // the host is an animatronic in a CPU server
@@ -3115,10 +3115,10 @@ function lkClientControl(){
   if(myAnimatronic==='littlekeevy'&&!S.lkFromKeevy){
     if(S.lkInHat&&LK&&lkCtl()===me&&LK.phase==='chase'){
       S.lkInHat=false;P.x=LK.x;P.z=LK.z;P.ey=.55+floorH(P.x,P.z);setAnimHud('littlekeevy');
-      toast(`🧸 You popped out! Tag the guards (${LK_DAMAGE} damage each). Press 0 to hop back into the hat.`,3500);
+      toast(`🧸 You popped out! Tag the guards (${LK_DAMAGE} damage each). Press Q to hop back into the hat.`,3500);
     } else if(!S.lkInHat&&(!LK||lkCtl()!==me||LK.phase==='leave')){
       S.lkInHat=true;setAnimHud('littlekeevy');
-      toast('🎩 Back in Keevy\'s hat. Press 0 to pop out again!',2500);
+      toast('🎩 Back in Keevy\'s hat. Press Q to pop out again!',2500);
     }
     return;
   }
@@ -3126,7 +3126,7 @@ function lkClientControl(){
     S.lkFromKeevy=true;myAnimatronic='littlekeevy';
     P.x=LK.x;P.z=LK.z;P.ey=.55+floorH(P.x,P.z);
     setAnimHud('littlekeevy');
-    toast(`🧸 You're LITTLE KEEVY! Tag the guards (${LK_DAMAGE} damage each). Press 0 to hop back into Keevy's hat.`,4000);
+    toast(`🧸 You're LITTLE KEEVY! Tag the guards (${LK_DAMAGE} damage each). Press Q to hop back into Keevy's hat.`,4000);
   } else if(myAnimatronic==='littlekeevy'&&S.lkFromKeevy&&(!LK||lkCtl()!==me||LK.phase==='leave')){
     S.lkFromKeevy=false;myAnimatronic='keevy';
     const k=chars.keevy;P.x=k.x;P.z=k.z;
@@ -3664,7 +3664,8 @@ const LK_SCALE=.32,LK_DAMAGE=13,LK_SPEED=3.3,LK_TIME=45;
 let LK=null,lkModel=null,lkBubbles=[];
 // Little Keevy can come out again once his rest is over (S.lkReady, on the S.lkClock night timer)
 // only the host (or a solo game) runs Little Keevy; everyone else just draws him
-function lkBrain(){return (MODE==='host'||MODE==='solo')&&!isAnimatronicPlayer;}
+// (a host who is playing an animatronic, e.g. Little Keevy himself, still runs him: otherwise pressing Q got stuck on "Come out!")
+function lkBrain(){return MODE==='host'||(MODE==='solo'&&!isAnimatronicPlayer);}
 function lkCanSummon(){const k=chars.keevy;return S.running&&!LK&&!Object.values(animatronicClaims).includes('littlekeevy')&&(S.lkClock||0)>=(S.lkReady||0)&&lkBrain()&&!!k&&!k.playerControlled&&!k.dead&&k.model.visible;}
 function lkSummon(k,g){
   S.lkCount=(S.lkCount||0)+1;
@@ -5337,7 +5338,8 @@ addEventListener('keydown',e=>{
   if(e.code==='F2'){e.preventDefault();if(!e.repeat)toggleFps();return;}
   if(caveActive){caveKey(e);return;}
   if(!S.running||e.repeat)return;
-  if(isAnimatronicPlayer&&(e.code==='Digit0'||e.code==='Numpad0')){animLkKey();return;}
+  // Q (or 0): Keevy calls Little Keevy out, Little Keevy pops out of the hat or hops back in
+  if(isAnimatronicPlayer&&(e.code==='KeyQ'||e.code==='Digit0'||e.code==='Numpad0')){animLkKey();return;}
   const io=inOffice(P.x,P.z);
   switch(e.code){
     case'KeyE':interact();break;
@@ -6175,8 +6177,9 @@ function gpPoll(){
     if(tap(3)||tap(1))closeCams(false);
   } else {
     const io=inOffice(P.x,P.z);
+    if(isAnimatronicPlayer&&tap(2))animLkKey(); // X = the Q key: Little Keevy pops out of Keevy's hat
     if(tap(0))interact();
-    if(tap(2))toggleFlash();
+    if(tap(2)&&!isAnimatronicPlayer)toggleFlash();
     if(tap(3))openCams();
     if(tap(7))gunHeld?shootGun():punchArm();
     if(tap(1))punchArm();
