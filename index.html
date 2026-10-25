@@ -6074,14 +6074,14 @@ function specHud(){
 // Xbox layout: 0=A 1=B 2=X 3=Y 4=LB 5=RB 6=LT 7=RT 8=Back 9=Start 10=L3 11=R3 12-15=D-pad U/D/L/R
 const kbKeys={};
 const GP_DEAD=.18,GP_MOVE_KEYS=['KeyW','KeyS','KeyA','KeyD','ShiftLeft','KeyE'];
-let gpIndex=null,gpPrev=[],gpNavDir=null,gpNavT=0,gpFocusEl=null,gpLast=0;
+let gpIndex=null,gpPrev=[],gpNavDir=null,gpNavT=0,gpFocusEl=null,gpLast=0,gpChordUsed=false;
 
 const KB_CONTROLS='WASD walk · SHIFT run · MOUSE look · E/CLICK buttons · F flashlight · SPACE cameras · Z/X doors · ←/→ lights';
 const GP_CONTROLS='🎮 L-stick walk · LT run · R-stick look · A use · RT shoot · B punch · X flashlight · Y cameras · LB/RB doors · D-pad ←/→ lights · R3 heal';
 function gpControlsBar(){const el=document.getElementById('controls');if(el)el.textContent=gpIndex!==null?GP_CONTROLS:KB_CONTROLS;}
 addEventListener('gamepadconnected',e=>{
   gpIndex=e.gamepad.index;gpControlsBar();
-  toast('🎮 Controller connected! L-stick walk · R-stick look · A use · RT shoot · B punch · X flashlight · Y cameras · LB/RB doors · Back = Big Blue · D-pad ↑/↓ fly · Start = owner invisibility',6000);
+  toast('🎮 Controller connected! L-stick walk · R-stick look · A use · RT shoot · B punch · X flashlight · Y cameras · LB/RB doors · Back = ride Big Blue · D-pad ↑/↓ fly · X+LB+RB = owner invisibility',6000);
 });
 addEventListener('gamepaddisconnected',e=>{
   if(gpIndex!==e.gamepad.index)return;
@@ -6200,14 +6200,22 @@ function gpPoll(){
     if(tap(3)||tap(1))closeCams(false);
   } else {
     const io=inOffice(P.x,P.z);
+    // Owner only: X + LB + RB together turns you invisible (and back). It replaces those buttons' normal jobs for that press.
+    const owner=isOwnerName(MY_NAME||tsGetName());
+    if(owner&&held(2)&&held(4)&&held(5)&&(tap(2)||tap(4)||tap(5))){gpChordUsed=true;toggleInvisible();gpPrev=gp.buttons.map((_,i)=>held(i));return;}
+    if(!held(2)&&!held(4)&&!held(5)&&!gpPrev[4]&&!gpPrev[5])gpChordUsed=false;
+    const chording=owner&&(held(4)&&held(5)); // holding both bumpers: don't flick the flashlight while going for X
+    // the owner's bumpers work the doors when let go (unless they were part of the invisibility combo)
+    const released=i=>gpPrev[i]&&!held(i);
+    if(owner&&io&&!gpChordUsed){if(released(4)&&!held(5))toggleDoor('l');if(released(5)&&!held(4))toggleDoor('r');}
     if(isAnimatronicPlayer&&tap(2))animLkKey(); // X = the Q key: Little Keevy pops out of Keevy's hat
     if(tap(0))interact();
-    if(tap(2)&&!isAnimatronicPlayer)toggleFlash();
+    if(tap(2)&&!isAnimatronicPlayer&&!chording)toggleFlash();
     if(tap(3))openCams();
     if(tap(7))gunHeld?shootGun():punchArm();
     if(tap(1))punchArm();
-    if(tap(4)&&io)toggleDoor('l');
-    if(tap(5)&&io)toggleDoor('r');
+    if(tap(4)&&io&&!owner)toggleDoor('l');
+    if(tap(5)&&io&&!owner)toggleDoor('r');
     if(tap(14)&&io)toggleLight('l');
     if(tap(15)&&io)toggleLight('r');
     gpFly=S.mounted?(held(12)?1:0)-(held(13)?1:0):0;
@@ -6215,7 +6223,7 @@ function gpPoll(){
     if(!S.mounted&&tap(13))coopChat(3);
     if(tap(11))useMedkit();
     if(tap(8))toggleMount();
-    if(tap(9)&&isOwnerName(MY_NAME||tsGetName()))toggleInvisible(); // Start = the owner's invisibility (key 1)
+    if(tap(9)&&owner)toggleInvisible(); // Start also works for the owner's invisibility (key 1)
   }
   gpPrev=gp.buttons.map((_,i)=>held(i));
 }
