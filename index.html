@@ -1415,9 +1415,13 @@ function buildAnimatronic(id){
   const P={
     keevy:{body:0x5a5a5a,belly:0x7a7a7a,dark:0x1a1a1a,accent:0xaa0000,eye:0xff1a1a,ears:'round',hat:'top',bow:true,hatFace:true,mic:true},
     lily:{body:0x2e5a8c,belly:0x4878aa,dark:0x0a1018,accent:0x0055ee,eye:0x2a8cff,ears:'fox',hat:'pirate',patch:true,hook:true,snout:1.45,fangs:true,torn:true},
-    golden:{body:0x7a6418,belly:0x8a7424,dark:0x1c1600,accent:0x3e3600,eye:0xffcc00,ears:'round',hat:'top',bow:true,oneEye:true}
+    golden:{body:0x7a6418,belly:0x8a7424,dark:0x1c1600,accent:0x3e3600,eye:0xffcc00,ears:'round',hat:'top',bow:true,oneEye:true},
+    littlekeevy:{body:0x6e6e6e,belly:0xa0a0a0,dark:0x1a1a1a,accent:0xff3366,eye:0x66ddff,eyeI:2.6,ears:'round',bow:true}
   }[id];
-  return P?fnafBear(P):buildModel(id);
+  if(!P)return buildModel(id);
+  const m=fnafBear(P);
+  if(id==='littlekeevy'){m.scale.setScalar(LK_SCALE);m.userData.headY*=LK_SCALE;} // a mini Keevy, small enough to hide in the hat
+  return m;
 }
 
 // ═══════════ GRAPHICS QUALITY ═══════════
@@ -3817,7 +3821,7 @@ function lkShow(dt){
   const ku=k.model.userData,joy=!!LK&&(LK.phase==='call'||LK.phase==='pop');
   if(ku.hatHappy){ku.hatHappy.visible=joy;ku.hatCalm.visible=!joy;}
   if(!LK){if(lkModel)lkModel.visible=false;if(k.model.userData.hatLid)k.model.userData.hatLid.rotation.x*=.9;return;}
-  if(!lkModel){lkModel=buildModel('littlekeevy');scene.add(lkModel);}
+  if(!lkModel){lkModel=buildAnimatronic('littlekeevy');scene.add(lkModel);}
   // (when you're playing as Little Keevy, the camera is inside him, so hide your own body)
   lkModel.visible=LK.s>.02&&!(isAnimatronicPlayer&&myAnimatronic==='littlekeevy');
   lkModel.scale.setScalar(LK_SCALE*Math.max(.05,LK.s));
@@ -7065,35 +7069,85 @@ function applyGear(){
 // ═══════════ BIG BLUE: THE OWNER'S THREE-HEADED BLUEBIRD MOUNT ═══════════
 let birdMount=null;          // the owner's own ride
 const coopBirds={};          // teammates' rides, by player id
+// Overlapping feathers, used (tinted) for Big Blue's body, wings and heads
+let _featherTex=null;
+function featherTex(){
+  if(_featherTex)return _featherTex;
+  _featherTex=canvasTex(256,256,(g,W,H)=>{
+    g.fillStyle='#d8d8d8';g.fillRect(0,0,W,H);
+    const fw=16,fh=12;
+    for(let row=0;row<H/fh+2;row++)for(let col=-1;col<W/fw+1;col++){
+      const x=col*fw+(row%2?fw/2:0)+(Math.random()-.5)*3,y=row*fh-fh+(Math.random()-.5)*3;
+      const v=215+Math.random()*40|0;
+      g.fillStyle=`rgb(${v},${v},${v})`;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+fw/2,y+fh*1.7,x+fw,y);g.closePath();g.fill();
+      g.strokeStyle='rgba(60,60,60,.22)';g.lineWidth=1;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+fw/2,y+fh*1.7,x+fw,y);g.stroke();
+      // fine barbs along each feather
+      g.strokeStyle='rgba(255,255,255,.18)';g.lineWidth=.6;for(let k=1;k<4;k++){g.beginPath();g.moveTo(x+fw/2,y+k*3);g.lineTo(x+fw/2-4,y+k*3+3);g.moveTo(x+fw/2,y+k*3);g.lineTo(x+fw/2+4,y+k*3+3);g.stroke();}
+    }
+  },5,5);
+  return _featherTex;
+}
+const featherM=(c,o)=>new THREE.MeshStandardMaterial(Object.assign({color:c,map:featherTex(),bumpMap:featherTex(),bumpScale:.02,roughness:.7,metalness:0},o||{}));
+// One long flight feather: a tapered vane with a dark tip
+function flightFeather(len,wid,col,tipCol){
+  const sh=new THREE.Shape();sh.moveTo(0,0);sh.quadraticCurveTo(wid*.7,len*.35,wid*.35,len);sh.lineTo(-wid*.1,len*.98);sh.quadraticCurveTo(-wid*.45,len*.4,0,0);
+  const geo=new THREE.ShapeGeometry(sh);
+  const grp=new THREE.Group();
+  grp.add(new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:col,side:THREE.DoubleSide,roughness:.55})));
+  const tip=new THREE.Mesh(new THREE.PlaneGeometry(wid*.55,len*.22),new THREE.MeshStandardMaterial({color:tipCol,side:THREE.DoubleSide,roughness:.6}));tip.position.set(wid*.18,len*.86,.002);grp.add(tip);
+  return grp;
+}
+// Big Blue: a giant, realistic eastern bluebird (with three heads): bright blue back and wings, rusty-orange breast, white belly
 function buildBluebird(){
   const g=new THREE.Group(),u=g.userData;u.t=Math.random()*10;
-  const blue=M(0x2a6dd9,{roughness:.5}),light=M(0x9fd0ff,{roughness:.6}),beak=M(0xffb300,{roughness:.4}),dark=M(0x111111),white=M(0xffffff);
-  // body (faces -z, the same way the rider looks)
-  mesh(G.sph(.55,20),blue,0,1.0,0,g).scale.set(1,.85,1.55);
-  mesh(G.sph(.42,16),light,0,.9,-.35,g).scale.set(.9,.8,1.1);
+  const blue=featherM(0x2f6fd8),deep=featherM(0x1d4fa8),rust=featherM(0xc8662c),white=featherM(0xf2eee6),
+    beak=M(0x121214,{roughness:.3,metalness:.2}),leg=M(0x26262a,{roughness:.5}),eye=M(0x050505,{roughness:.05,metalness:.3});
+  // body (faces -z, the same way the rider looks): blue back, orange breast, white belly
+  mesh(G.sph(.55,28),blue,0,1.0,0,g).scale.set(1,.85,1.55);
+  mesh(G.sph(.46,24),rust,0,.9,-.42,g).scale.set(.95,.85,1.05);
+  mesh(G.sph(.42,20),white,0,.74,.15,g).scale.set(.85,.5,1.15);
   // saddle
-  mesh(G.cyl(.32,.36,.1,16),M(0x8a1a1a,{roughness:.6}),0,1.45,.1,g);
-  mesh(G.cyl(.37,.37,.03,16),M(0xffcc33,{metalness:.8,roughness:.3}),0,1.41,.1,g);
-  // tail feathers
-  [-.3,0,.3].forEach(a=>{const t=mesh(G.box(.18,.04,.9),blue,a*.6,1.05,.95,g);t.rotation.y=a;t.rotation.x=-.25;});
-  // legs and feet
-  [-1,1].forEach(s=>{mesh(G.cyl(.05,.05,.55,8),beak,s*.25,.28,0,g);mesh(G.box(.22,.04,.3),beak,s*.25,.02,-.06,g);});
-  // wings
+  mesh(G.cyl(.32,.36,.1,20),M(0x5a2a14,{roughness:.55}),0,1.45,.1,g);
+  mesh(G.cyl(.37,.37,.03,20),M(0xffcc33,{metalness:.8,roughness:.3}),0,1.41,.1,g);
+  mesh(G.cyl(.012,.012,.9,6),M(0x3a1a0a),0,1.0,.1,g).rotation.z=Math.PI/2; // girth strap under the belly
+  // tail: a fan of long feathers
+  for(let i=-3;i<=3;i++){const f=flightFeather(1.0,.2,0x2558b8,0x0f1a33);f.position.set(i*.04,1.05,.75);f.rotation.set(Math.PI/2-.3,0,i*.13);g.add(f);}
+  // legs: thin, dark and scaly, with three toes forward, one back, and claws
+  [-1,1].forEach(s=>{
+    const lg=new THREE.Group();lg.position.set(s*.24,.55,-.02);g.add(lg);
+    mesh(G.cyl(.075,.05,.18,10),white,0,.05,0,lg); // feathered thigh
+    mesh(G.cyl(.035,.03,.5,8),leg,0,-.25,0,lg);
+    for(let k=0;k<5;k++)mesh(G.cyl(.04,.04,.015,8),leg,0,-.08-k*.08,0,lg); // scales
+    [-.45,0,.45].forEach(a=>{const t=mesh(G.cyl(.022,.016,.26,6),leg,0,-.52,-.12,lg);t.rotation.set(Math.PI/2,0,a);
+      const cl=mesh(G.cone(.016,.07,5),M(0x0a0a0a),Math.sin(a)*.13,-.53,-.25*Math.cos(a)-.02,lg);cl.rotation.x=-Math.PI/2-.4;});
+    mesh(G.cyl(.02,.016,.16,6),leg,0,-.52,.07,lg).rotation.x=-Math.PI/2;
+  });
+  // wings: blue coverts with a row of long flight feathers that fan out
   u.wings=[-1,1].map(s=>{
     const w=new THREE.Group();w.position.set(s*.5,1.15,.05);g.add(w);
-    mesh(G.box(1.3,.06,.75),blue,s*.65,0,0,w);mesh(G.box(.9,.05,.5),light,s*.5,-.04,.05,w);
+    mesh(G.sph(.5,18),blue,s*.5,0,0,w).scale.set(1.3,.12,.75);
+    mesh(G.sph(.36,14),deep,s*.85,-.02,.08,w).scale.set(1.2,.1,.65);
+    for(let i=0;i<8;i++){const f=flightFeather(.85,.17,i<4?0x1d4fa8:0x2558b8,0x0f1a33);f.position.set(s*(.35+i*.13),-.03,.15);f.rotation.set(Math.PI/2,0,-s*(.9+i*.12));w.add(f);}
     w.userData.side=s;return w;
   });
-  // three heads on long necks: the middle one up front, the others leaning out
+  // three heads on long feathered necks: the middle one up front, the others leaning out
   // (necks lean forward and low so the rider can see over the heads)
   u.heads=[-1,0,1].map(s=>{
     const neck=new THREE.Group();neck.position.set(s*.32,1.2,-.75);neck.rotation.set(-.8,0,-s*.5);g.add(neck);
-    mesh(G.cyl(.11,.15,.58,10),blue,0,.29,0,neck);
+    mesh(G.cyl(.12,.17,.62,16),blue,0,.29,0,neck);
+    mesh(G.cyl(.1,.15,.6,16,1,true,Math.PI*.6,Math.PI*.8),rust,0,.29,0,neck).scale.set(1.08,1,1.08); // orange throat
     const head=new THREE.Group();head.position.set(0,.6,0);head.rotation.z=s*.5;neck.add(head);
-    mesh(G.sph(.22,14),blue,0,0,0,head);
-    mesh(G.cone(.08,.28,8),beak,0,-.02,-.3,head).rotation.x=-Math.PI/2;
-    [-1,1].forEach(e=>{mesh(G.sph(.055,8),white,e*.11,.06,-.15,head);mesh(G.sph(.03,8),dark,e*.12,.07,-.19,head);});
-    mesh(G.cone(.05,.16,6),M(0x1a4bb0),0,.22,.02,head);
+    mesh(G.sph(.22,22),blue,0,0,0,head).scale.set(.95,1,1.08);
+    mesh(G.sph(.16,16),rust,0,-.1,-.08,head).scale.set(.95,.7,1); // orange chin
+    // short thin black beak, upper and lower halves
+    mesh(G.cone(.055,.2,10),beak,0,-.01,-.3,head).rotation.x=-Math.PI/2;
+    mesh(G.cone(.04,.15,10),beak,0,-.045,-.27,head).rotation.x=-Math.PI/2-.12;
+    // big glossy black eyes with a thin pale eye-ring
+    [-1,1].forEach(e=>{
+      const ring=mesh(new THREE.TorusGeometry(.05,.012,6,16),M(0xd8d4c8,{roughness:.6}),e*.15,.05,-.12,head);ring.rotation.y=e*1.1;
+      mesh(G.sph(.048,12),eye,e*.152,.05,-.12,head);
+      mesh(G.sph(.012,6),M(0xffffff,{emissive:0xffffff,emissiveIntensity:.6}),e*.18,.07,-.135,head);
+    });
     return {head,phase:Math.random()*6};
   });
   // the rider's gun can clip onto the middle head
