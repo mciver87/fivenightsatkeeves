@@ -785,6 +785,7 @@ const CHARS={keevy:{name:'Keevy',emoji:'🤖',color:'#ff3333',msg:"IT'S ME"},cad
   jumpbox:{name:'Jumpbox',emoji:'🎁',color:'#ff5577',msg:'POP! SURPRISE!'}};
 // Eater, Smiler and Jumpbox never have scary jumpscares (always the friendly pop-up and a silly sound)
 const FRIENDLY_JS=['eater','smiler','jumpbox'];
+const SPECIAL_ANIMS=['eater','smiler','jumpbox']; // playable, but not part of the normal stage-to-office AI
 const HOUR_LEN=45; // seconds per in-game hour
 
 // ── MAP (grid of 2m cells) ── 0 floor · 1 wall · 2 window · 3 door · 4 table · 5 solid prop (drawn separately)
@@ -1185,7 +1186,9 @@ function buildModel(id){
   return m;
 }
 function animModel(m,dt,moving,rate,reach){
-  const u=m.userData;u.t+=dt*(moving?rate:1.5);
+  const u=m.userData;
+  if(u.legs&&u.body){animEater(m,dt,moving);return;} // Eater walks on eight legs
+  u.t+=dt*(moving?rate:1.5);
   const s=moving?Math.sin(u.t):0;
   if(u.legL){u.legL.rotation.x=s*.55;u.legR.rotation.x=-s*.55;}
   if(u.armL){
@@ -1486,26 +1489,43 @@ function smilerModel(){
   u.t=Math.random()*10;u.headY=1.12;u.eyeI=1;u.bob=0;
   const shirt=M(0xffdd55,{roughness:.6}),stripe=M(0xff5577,{roughness:.6}),pants=M(0x3355aa,{roughness:.7}),skin=M(0xf3e6d8,{roughness:.4}),metal=endoM();
   u.eyeMat=E(0xffffff,.2);
-  // sitting: hips on the seat (.47 m), knees forward, feet on the floor
-  mesh(G.sph(.17,14),pants,0,.55,0,g).scale.set(1.15,.6,1);
-  [-1,1].forEach(s=>{
-    mesh(G.cyl(.065,.06,.34,10),pants,s*.1,.53,.17,g).rotation.x=Math.PI/2;
-    mesh(G.sph(.05,8),metal,s*.1,.53,.34,g);
-    mesh(G.cyl(.055,.05,.42,10),pants,s*.1,.3,.36,g);
-    mesh(guardRoundedBox(.1,.06,.17,.02),M(0x222222),s*.1,.07,.4,g);
+  // everything above the hips sits on a rig that rises when he stands up off his chair
+  const rig=new THREE.Group();g.add(rig);u.rig=rig;
+  mesh(G.sph(.17,14),pants,0,.55,0,rig).scale.set(1.15,.6,1);
+  // legs: hip > thigh > knee > shin > shoe (bent to sit, straight to stand and walk)
+  u.sLegs=[-1,1].map(s=>{
+    const hip=new THREE.Group();hip.position.set(s*.1,.53,0);rig.add(hip);
+    mesh(G.cyl(.065,.06,.34,10),pants,0,-.17,0,hip);
+    const knee=new THREE.Group();knee.position.y=-.34;hip.add(knee);
+    mesh(G.sph(.05,8),metal,0,0,0,knee);
+    mesh(G.cyl(.055,.05,.42,10),pants,0,-.21,0,knee);
+    mesh(guardRoundedBox(.1,.06,.17,.02),M(0x222222),0,-.45,.04,knee);
+    return {hip,knee,s};
   });
-  mesh(G.cyl(.16,.18,.4,14),shirt,0,.8,0,g).scale.z=.75;
-  [.68,.82,.94].forEach(y=>mesh(G.cyl(.165,.175,.04,14),stripe,0,y,0,g).scale.z=.76);
-  u.armL=new THREE.Group();u.armL.position.set(-.21,.95,0);g.add(u.armL);
-  u.armR=new THREE.Group();u.armR.position.set(.21,.95,0);g.add(u.armR);
+  mesh(G.cyl(.16,.18,.4,14),shirt,0,.8,0,rig).scale.z=.75;
+  [.68,.82,.94].forEach(y=>mesh(G.cyl(.165,.175,.04,14),stripe,0,y,0,rig).scale.z=.76);
+  u.armL=new THREE.Group();u.armL.position.set(-.21,.95,0);rig.add(u.armL);
+  u.armR=new THREE.Group();u.armR.position.set(.21,.95,0);rig.add(u.armR);
   [u.armL,u.armR].forEach(a=>{mesh(G.cyl(.045,.04,.34,8),shirt,0,-.17,0,a);mesh(G.sph(.055,10),skin,0,-.37,0,a);a.rotation.x=-.9;});
-  mesh(G.cyl(.04,.05,.08,8),metal,0,1.03,0,g); // neck joint
-  const head=new THREE.Group();head.position.y=1.24;g.add(head);u.head=head;
+  mesh(G.cyl(.04,.05,.08,8),metal,0,1.03,0,rig); // neck joint
+  const head=new THREE.Group();head.position.y=1.24;rig.add(head);u.head=head;
+  smilerPose(g,false,0);
   mesh(G.sph(.2,26),new THREE.MeshStandardMaterial({map:smilerFaceTex(),roughness:.3}),0,0,0,head).scale.set(1,1.05,1);
   // a little party hat
   mesh(G.cone(.09,.24,14),stripe,.03,.27,0,head).rotation.z=-.15;
   mesh(G.sph(.03,8),M(0xffffff),.06,.39,0,head);
   return g;
+}
+// Sitting on a chair, or standing (and walking) to chase someone
+function smilerPose(m,stand,walkT){
+  const u=m.userData;
+  u.rig.position.y=stand?.29:0;
+  u.sLegs.forEach(l=>{
+    if(stand){const w=walkT?Math.sin(walkT+(l.s>0?Math.PI:0))*.5:0;l.hip.rotation.x=w;l.knee.rotation.x=Math.max(0,-w)*.6;}
+    else{l.hip.rotation.x=-Math.PI/2;l.knee.rotation.x=Math.PI/2;}
+  });
+  const arm=stand?(walkT?-.3:-.15):-.9;
+  u.armL.rotation.x=arm+(walkT?Math.sin(walkT)*.4:0);u.armR.rotation.x=arm-(walkT?Math.sin(walkT)*.4:0);
 }
 // ── JUMPBOX: a jack-in-the-box clown hiding in the vents (faces +z) ──
 function jumpboxModel(){
@@ -2348,6 +2368,77 @@ function buildFriendsWorld(){
   FR.eater=buildAnimatronic('eater');FR.smiler=buildAnimatronic('smiler');FR.jumpbox=jumpboxModel();
   Object.values(FR).forEach(m=>{m.visible=false;scene.add(m);});
 }
+// ── Playing as Eater, Smiler or Jumpbox ──
+const playedBySomeone=id=>!!(chars[id]&&chars[id].model.visible); // shared, player-run copy is out
+function nearestIdx(list,x,z){let bi=0,bd=Infinity;list.forEach((o,i)=>{const d=Math.hypot(o.x-x,o.z-z);if(d<bd){bd=d;bi=i;}});return bi;}
+// Is a (remote) guard facing this spot? (we only know which way they're turned, not up/down)
+function guardFaces(g,x,z,maxD){
+  const dx=x-g.x,dz=z-g.z,d=Math.hypot(dx,dz);if(d>maxD||d<.01)return false;
+  return (dx*-Math.sin(g.yaw)+dz*-Math.cos(g.yaw))/d>.8&&los(g.x,g.z,x,z);
+}
+// the chair or vent the player is aiming at (closest to the middle of the screen, within 30 m)
+function aimedAt(list,cur){
+  const fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw);let best=-1,bs=-Infinity;
+  list.forEach((o,i)=>{if(i===cur)return;const dx=o.x-P.x,dz=o.z-P.z,d=Math.hypot(dx,dz);if(d>30||d<.5)return;
+    const dot=(dx*fx+dz*fz)/d;if(dot<.75)return;const sc=dot*3-d/30;if(sc>bs){bs=sc;best=i;}});
+  return best;
+}
+function placeOnChair(i){S.myChair=i;const c=CHAIRS[i];P.x=c.x;P.z=c.z;}
+function placeInVent(i){S.myVent=i;const v=VENTS[i];P.x=v.x+v.fx*.3;P.z=v.z+v.fz*.3;P.yaw=Math.atan2(-v.fx,-v.fz);}
+// Q (or X on a controller) as Smiler / Jumpbox: hop to the chair / vent you're looking at
+function animSpecialHop(){
+  if(!S.running||S.animDead)return false;
+  if(myAnimatronic==='smiler'){
+    if((S.hopCD||0)>0){toast('😁 Catch your breath first...',1200);return true;}
+    const i=aimedAt(CHAIRS,S.myChair);if(i<0){toast('😁 Look at a chair to hop onto it!',1800);return true;}
+    placeOnChair(i);S.hopCD=2;P.yaw=CHAIRS[i].ry+Math.PI;giggle(.1);return true;
+  }
+  if(myAnimatronic==='jumpbox'){
+    if(S.jbPop>0)return true;
+    if((S.hopCD||0)>0){toast('🎁 Still crawling through the vents...',1200);return true;}
+    const i=aimedAt(VENTS,S.myVent);if(i<0){toast('🎁 Look toward a vent to crawl over to it!',1800);return true;}
+    placeInVent(i);S.hopCD=2;beep(140,.08,'square',.12);beep(110,.1,'square',.1);return true;
+  }
+  return false;
+}
+// click / E / A as Jumpbox: POP out of the vent
+function animJumpboxPop(){
+  if(myAnimatronic!=='jumpbox'||!S.running||S.animDead||S.jbPop>0||(S.popCD||0)>0)return;
+  S.jbPop=1.3;S.popCD=3;
+  [300,500,800,1200].forEach((f,i)=>setTimeout(()=>beep(f,.07,'triangle',.25),i*40));
+}
+function animSmilerFound(){
+  if(myAnimatronic!=='smiler')return;
+  const far=CHAIRS.map((c,i)=>i).filter(i=>i!==S.myChair);
+  placeOnChair(far[(Math.random()*far.length)|0]);giggle(.1);
+  toast('😁 A guard stared at you too long! You ran off to another chair.',2600);
+}
+// Draw the shared, player-run Eater / Smiler / Jumpbox on everyone's screen (after the normal animatronic placement)
+function specialRender(dt){
+  const t=performance.now()/1000;
+  const sm=chars.smiler;
+  if(sm&&sm.model.visible){
+    const m=sm.model,ci=nearestIdx(CHAIRS,sm.x,sm.z),c=CHAIRS[ci],sitting=Math.hypot(c.x-sm.x,c.z-sm.z)<.35;
+    if(sitting){m.position.set(c.x,0,c.z);m.rotation.y=c.ry;smilerPose(m,false,0);}
+    else{sm.walkT=(sm.walkT||0)+(sm.moving?dt*9:0);smilerPose(m,true,sm.moving?sm.walkT:0);}
+    m.userData.head.rotation.z=Math.sin(t*1.1)*.12;
+  }
+  const jb=chars.jumpbox;
+  if(jb&&jb.model.visible){
+    const m=jb.model,u=m.userData,vi=nearestIdx(VENTS,jb.x,jb.z),v=VENTS[vi],out=!!jb.moving;
+    jb.popS=Math.max(0,Math.min(1,(jb.popS||0)+(out?dt*6:-dt*3)));
+    const s=Math.max(.08,jb.popS);
+    m.position.set(v.x+v.fx*.45,0,v.z+v.fz*.45);m.rotation.y=v.ry;
+    [u.box,u.spring,u.head].forEach(o=>o.visible=jb.popS>.02);
+    u.spring.scale.y=s;u.head.position.y=.55+s*.9;
+    // while hiding, his vent rattles and his eyes blink behind the grate
+    const mine=isAnimatronicPlayer&&myAnimatronic==='jumpbox';
+    v.eyes.visible=jb.popS<.02&&!mine&&Math.sin(t*3.3)>-.7;
+    const d=distP(v.x,v.z);
+    if(!mine&&jb.popS<.02&&d<9&&!isAnimatronicPlayer){v.gr.position.x=(Math.random()-.5)*.03*(1-d/9);jb.rattleT=(jb.rattleT||0)-dt;if(jb.rattleT<=0){jb.rattleT=.32;beep(120+Math.random()*60,.05,'square',.09*(1-d/9));}}
+    else v.gr.position.x=0;
+  }
+}
 function friendsHideAll(){Object.values(FR).forEach(m=>{if(m)m.visible=false;});VENTS.forEach(v=>{v.eyes.visible=false;v.gr.position.x=0;});}
 const distP=(x,z)=>Math.hypot(x-P.x,z-P.z);
 function farCell(minD){let best=null;for(let i=0;i<40;i++){const c=friendCells[(Math.random()*friendCells.length)|0];if(!c)break;best=c;if(distP(cc(c[0]),cc(c[1]))>=minD)break;}return best||[12,4];}
@@ -2399,7 +2490,8 @@ function friendsTick(dt){
   const n=S.night||1,down=!!S.downed;
   // ── Eater ──
   const e=S.eater,em=FR.eater;
-  if(e.mode==='wait'){e.t-=dt;em.visible=false;if(e.t<=0){e.mode='wander';e.t=0;}}
+  if(playedBySomeone('eater'))em.visible=false; // a player is being Eater tonight
+  else if(e.mode==='wait'){e.t-=dt;em.visible=false;if(e.t<=0){e.mode='wander';e.t=0;}}
   else{
     em.visible=true;
     const d=distP(e.x,e.z);
@@ -2428,16 +2520,43 @@ function friendsTick(dt){
   // ── Smiler ──
   const sm=S.smiler,smm=FR.smiler;
   if(!CHAIRS[sm.chair])sm.chair=0;
-  if(sm.started>0){sm.started-=dt;smm.visible=false;}
+  const farChair=()=>{const far=CHAIRS.map((c,i)=>i).filter(i=>distP(CHAIRS[i].x,CHAIRS[i].z)>18&&i!==sm.chair);return far.length?far[(Math.random()*far.length)|0]:sm.chair;};
+  if(playedBySomeone('smiler'))smm.visible=false;
+  else if(sm.started>0){sm.started-=dt;smm.visible=false;}
+  else if(sm.chase){
+    // Smiler got off his chair and is coming for you. He freezes whenever you look at him.
+    smm.visible=true;smm.userData.head.rotation.z=Math.sin(performance.now()/900)*.12;
+    const seen=!down&&playerCanSee(sm.x,1.3,sm.z,18);
+    sm.chaseT-=dt;
+    if(seen){sm.watchT+=dt;smilerPose(smm,true,0);
+      if(sm.watchT>1.1){sm.watchT=0;sm.chase=false;sm.chair=farChair();sm.moveT=Math.max(9,27-n*3);giggle(.12);toast('😁 You stared Smiler down! He ran back to hide on a chair...',2500);}}
+    else{
+      sm.watchT=Math.max(0,sm.watchT-dt*.5);
+      sm.repath-=dt;if(sm.repath<=0){sm.repath=.4;sm.path=findPath(sm.x,sm.z,P.x,P.z,false)||[];}
+      let moving=false;
+      if(sm.path.length){const [tx,tz]=sm.path[0],dx=tx-sm.x,dz=tz-sm.z,dd=Math.hypot(dx,dz),mv=(2.1+n*.2)*dt;
+        if(dd<=mv){sm.x=tx;sm.z=tz;sm.path.shift();}else{sm.x+=dx/dd*mv;sm.z+=dz/dd*mv;}
+        if(dd>.01)sm.head=Math.atan2(dx,dz);moving=true;}
+      sm.walkT+=dt*9;smilerPose(smm,true,moving?sm.walkT:0);
+      if(distP(sm.x,sm.z)<1&&!down){jumpscare('smiler');sm.chase=false;sm.chair=farChair();sm.moveT=Math.max(9,27-n*3);}
+      else if(sm.chaseT<=0||!sm.path.length&&!moving){sm.chase=false;sm.chair=farChair();} // gave up
+    }
+    smm.position.set(sm.x,floorH(sm.x,sm.z),sm.z);smm.rotation.y=sm.head;
+  }
   else{
-    const ch=CHAIRS[sm.chair];smm.visible=true;smm.position.set(ch.x,0,ch.z);smm.rotation.y=ch.ry;
+    const ch=CHAIRS[sm.chair];smm.visible=true;smm.position.set(ch.x,0,ch.z);smm.rotation.y=ch.ry;smilerPose(smm,false,0);
     smm.userData.head.rotation.z=Math.sin(performance.now()/900)*.12; // slow creepy head tilt
     const seen=!down&&playerCanSee(ch.x,1.1,ch.z,18);
     if(seen){sm.watchT+=dt;if(sm.watchT>1.1){ // found him: off he goes to a far-away chair
       sm.watchT=0;giggle(.12);toast('😁 You found Smiler! He ran off to hide on another chair...',2500);
-      const far=CHAIRS.map((c,i)=>i).filter(i=>distP(CHAIRS[i].x,CHAIRS[i].z)>18&&i!==sm.chair);
-      sm.chair=far.length?far[(Math.random()*far.length)|0]:sm.chair;sm.moveT=Math.max(9,27-n*3);}}
+      sm.chair=farChair();sm.moveT=Math.max(9,27-n*3);}}
     else sm.watchT=Math.max(0,sm.watchT-dt*.5);
+    // close by, you've turned your back, and he can see you: sometimes he hops off the chair and chases you
+    const dc=distP(ch.x,ch.z);
+    if(!seen&&!down&&dc>3.2&&dc<13&&!inOffice(P.x,P.z)&&los(ch.x,ch.z,P.x,P.z)&&Math.random()<dt*(.08+n*.04)){
+      Object.assign(sm,{chase:true,x:ch.x,z:ch.z,head:ch.ry,path:[],repath:0,chaseT:14,walkT:0,watchT:0});
+      giggle(.14);if(!sm.chaseTold){sm.chaseTold=true;toast('😁 Smiler got off his chair and is chasing you! Look at him to freeze him!',3500);}
+    }
     sm.moveT-=dt;
     if(sm.moveT<=0&&!seen&&!down){
       sm.moveT=Math.max(8,26-n*3)*(.8+Math.random()*.4);
@@ -2455,6 +2574,7 @@ function friendsTick(dt){
   // ── Jumpbox ──
   const jb=S.jumpbox,jm=FR.jumpbox,v=VENTS[jb.vent];
   if(!v)return;
+  if(playedBySomeone('jumpbox')){jm.visible=false;return;} // a player is in the vents (specialRender shows them)
   VENTS.forEach(o=>{if(o!==v){o.eyes.visible=false;o.gr.position.x=0;}});
   if(jb.cool>0){jb.cool-=dt;v.eyes.visible=false;}
   if(jb.popT>=0){
@@ -2685,6 +2805,9 @@ function initWorld(){
 
   // animatronics
   for(const id of['keevy','cado','poopy','lily']){const m=buildAnimatronic(id);scene.add(m);chars[id]={id,model:m};}
+  // Eater, Smiler and Jumpbox only join the shared night when a player picks them (otherwise each guard
+  // meets their own computer-run ones, see friendsTick); hidden and skipped by the AI until then
+  for(const id of SPECIAL_ANIMS){const m=buildAnimatronic(id);m.visible=false;scene.add(m);chars[id]={id,model:m,special:true};}
   golden=buildAnimatronic('golden');golden.visible=false;scene.add(golden);
   golden.userData.slump=true;golden.userData.legL.rotation.x=golden.userData.legR.rotation.x=-1.5;golden.userData.head.rotation.z=.35;golden.userData.armL.rotation.z=-.2;golden.userData.armR.rotation.z=.2;
 
@@ -3380,6 +3503,12 @@ function animSetup(animId){
   P.yaw=animId==='lily'?-Math.PI/2:Math.PI;P.pitch=0;
   S.lkFromKeevy=false;
   S.lkInHat=animId==='littlekeevy'; // Little Keevy starts hiding inside Keevy's hat
+  // Eater starts down the west hall, Smiler on a dining-hall chair, Jumpbox in a vent far from the office
+  S.jbPop=0;S.hopCD=0;S.popCD=0;S.myChair=-1;S.myVent=0;
+  if(animId==='eater'){P.x=17;P.z=20;P.yaw=Math.PI;P.ey=.62;}
+  if(animId==='smiler'){placeOnChair(Math.max(0,CHAIRS.findIndex(c=>c.z<12)));P.yaw=CHAIRS[S.myChair].ry+Math.PI;P.ey=1.25;}
+  if(animId==='jumpbox'&&VENTS.length){let bi=0,bd=-1;VENTS.forEach((v,i)=>{const d=Math.hypot(v.x-25,v.z-35);if(d>bd){bd=d;bi=i;}});placeInVent(bi);P.ey=.4;}
+  if(chars[animId]){chars[animId].x=P.x;chars[animId].z=P.z;}
   // Show animatronic HUD, hide normal HUD
   document.getElementById('hud').style.display='none';
   document.getElementById('anim-hud').style.display='block';
@@ -3389,7 +3518,7 @@ function animSetup(animId){
   if(animPosTimer)clearInterval(animPosTimer);
   animPosTimer=setInterval(()=>{
     if(!isAnimatronicPlayer)return;
-    if(mpHostConn)try{mpHostConn.send({type:'ANIM_POS',anim:myAnimatronic,x:P.x,z:P.z,heading:P.yaw});}catch(e){}
+    if(mpHostConn)try{mpHostConn.send({type:'ANIM_POS',anim:myAnimatronic,x:P.x,z:P.z,heading:P.yaw,pop:S.jbPop>0?1:0,mv:(keys.KeyW||keys.KeyA||keys.KeyS||keys.KeyD)?1:0});}catch(e){}
   },80);
 }
 
@@ -3404,6 +3533,9 @@ function setAnimHud(animId){
     animId==='keevy'?'WASD = move · MOUSE = look · press Q to call out LITTLE KEEVY'
     :animId==='littlekeevy'?(S.lkInHat?'🎩 Hiding in Keevy\'s hat · MOUSE = look · press Q to POP OUT'
       :`WASD = move · MOUSE = look · tag the guards (${LK_DAMAGE} damage each) · press Q to hop back in the hat`)
+    :animId==='eater'?'🕷️ WASD = crawl · SHIFT = scuttle faster · touch a guard to get them'
+    :animId==='smiler'?'😁 WASD = walk and chase · Q = hop to the chair you look at · guards who come near you get got · don\'t let them stare at you!'
+    :animId==='jumpbox'?'🎁 Q = crawl to the vent you look at · CLICK / E = POP OUT and get any guard right in front of your vent'
     :'WASD = move · MOUSE = look · hunt the security guard';
 }
 // Host: an animatronic player (pid) asks to call Little Keevy out ('summon' as Keevy, 'pop' as Little Keevy)
@@ -3478,16 +3610,29 @@ function updateAnimatronicPlayer(dt){
   // Movement (same as guard but no office restrictions, animatronic speed)
   const little=myAnimatronic==='littlekeevy';
   const inHat=little&&S.lkInHat;
+  const id=myAnimatronic,jbox=id==='jumpbox';
+  if(S.hopCD>0)S.hopCD-=dt;if(S.popCD>0)S.popCD-=dt;
   let f=0,s=0;
-  if(!inHat){if(keys.KeyW||keys.ArrowUp)f++;if(keys.KeyS||keys.ArrowDown)f--;if(keys.KeyD)s++;if(keys.KeyA)s--;}
+  // Jumpbox lives in the vents (Q crawls to another one); everyone else walks
+  if(!inHat&&!jbox){if(keys.KeyW||keys.ArrowUp)f++;if(keys.KeyS||keys.ArrowDown)f--;if(keys.KeyD)s++;if(keys.KeyA)s--;}
   if(f||s){
-    const spd=little?(keys.ShiftLeft||keys.ShiftRight?4.6:3.6):(keys.ShiftLeft||keys.ShiftRight?5.0:3.4);
+    const run=keys.ShiftLeft||keys.ShiftRight;
+    const spd=little?(run?4.6:3.6):id==='eater'?(run?4.4:3.2):id==='smiler'?(run?3.8:2.8):(run?5.0:3.4);
     const len=Math.hypot(f,s),fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw),rx=Math.cos(P.yaw),rz=-Math.sin(P.yaw);
     const vx=(fx*f+rx*s)/len*spd*dt,vz=(fz*f+rz*s)/len*spd*dt;
     if(free(P.x+vx,P.z))P.x+=vx;
     if(free(P.x,P.z+vz))P.z+=vz;
   }
-  P.ey+=((little?.55:1.6)+floorH(P.x,P.z)-P.ey)*Math.min(1,dt*10); // Little Keevy sees from knee height
+  // how high your eyes are: Little Keevy and Eater see from near the floor, Smiler from his chair, Jumpbox from the vent
+  if(jbox){
+    if(S.jbPop>0)S.jbPop-=dt;
+    const v=VENTS[S.myVent|0],out=S.jbPop>0?Math.min(1,(1.3-S.jbPop)/.15):0; // springing out of the vent
+    if(v){P.x=v.x+v.fx*(.3+out*.5);P.z=v.z+v.fz*(.3+out*.5);}
+  }
+  const onChair=id==='smiler'&&CHAIRS[S.myChair]&&Math.hypot(CHAIRS[S.myChair].x-P.x,CHAIRS[S.myChair].z-P.z)<.35;
+  if(id==='smiler'&&!onChair)S.myChair=-1; // got up and walked off
+  const eyeH=little?.55:id==='eater'?.62:id==='smiler'?(onChair?1.25:1.55):jbox?(S.jbPop>0?1.45:.4):1.6;
+  P.ey+=(eyeH+floorH(P.x,P.z)-P.ey)*Math.min(1,dt*10);
   camera.position.set(P.x,P.ey,P.z);
   // hiding in the hat: ride along on Keevy's head, peeking out over the brim
   if(inHat&&chars.keevy){
@@ -3500,7 +3645,8 @@ function updateAnimatronicPlayer(dt){
   const myCh=chars[myAnimatronic];
   if(myCh){
     myCh.x=P.x;myCh.z=P.z;myCh.goalHead=P.yaw+Math.PI;
-    myCh.model.visible=true;
+    myCh.model.visible=true;myCh.moving=!!(f||s);
+    if(jbox){myCh.pop=S.jbPop>0;myCh.moving=myCh.pop;}
   }
   // the host moves its own Little Keevy directly (other players send ANIM_POS)
   if(host&&little&&!inHat&&LK&&LK.player==='host'&&LK.phase==='chase'){
@@ -3517,6 +3663,7 @@ function animateNetChars(dt){
     let dh=ch.goalHead-ch.heading;while(dh>Math.PI)dh-=Math.PI*2;while(dh<-Math.PI)dh+=Math.PI*2;
     ch.heading+=dh*Math.min(1,dt*7);m.rotation.y=ch.heading;
   }
+  specialRender(dt);
   // Door meshes
   for(const s of['l','r']){const d=DOORS[s];d.mesh.position.y+=((d.closed?1.3:3.95)-d.mesh.position.y)*Math.min(1,dt*12);}
   updateLights();
@@ -3551,6 +3698,10 @@ function initState(night){
   DOORS.l.closed=DOORS.r.closed=false;
   Object.assign(P,{x:25,z:35,yaw:0,pitch:0,ey:1.6,stam:1,tired:false,flash:false,bobT:0});
   for(const id in chars){const ch=chars[id];
+    if(ch.special){ // only shows up when a player is playing it
+      Object.assign(ch,{room:'1A',idx:0,ai:0,mode:'idle',path:[],moving:false,hp:3,dead:false,stunT:0,hitCD:0,pop:false,watchT:0,goalHead:0,heading:0,x:25,z:12});
+      ch.model.visible=!!ch.playerControlled;continue;
+    }
     Object.assign(ch,{room:id==='lily'?'5':'1A',idx:0,ai:AI_LEVELS[id][night-1],timer:Math.random()*5,mode:'idle',path:[],side:null,waitT:0,lostT:0,repathT:0,stepT:0,peeks:0,peekT:0,goalHead:id==='lily'?-Math.PI/2:0,targetRoom:null,goal:null,banged:false,blocked:false,moving:false,lastClosed:false,hp:3,dead:false,stunT:0,hitCD:0});
     ch.heading=ch.goalHead;const sp=spotOf(id,ch.room);ch.x=sp[0];ch.z=sp[1];ch.model.visible=true;
   }
@@ -3655,6 +3806,7 @@ function update(dt){
     let dh=ch.goalHead-ch.heading;while(dh>Math.PI)dh-=Math.PI*2;while(dh<-Math.PI)dh+=Math.PI*2;
     ch.heading+=dh*Math.min(1,dt*7);m.rotation.y=ch.heading;
   }
+  specialRender(dt);
   if(golden.visible)golden.userData.eyeMat.emissiveIntensity=Math.random()<.2?.2:2.5;
   updateLights();
   updateMount(dt);
@@ -3697,9 +3849,24 @@ function free(x,z){
 function updateChar(ch,dt){
   if(ch.dead)return;
   if(ch.hitCD>0)ch.hitCD-=dt; // a short pause between hits so one touch is one hit
+  if(ch.special&&!ch.playerControlled){ch.model.visible=false;return;} // nobody is playing it
   // If an animatronic player controls this character, skip all AI: walking into a guard hits them
   if(ch.playerControlled){
-    if(S.running&&!(ch.hitCD>0))for(const g of guards())if(!g.downed&&!g.inv&&Math.hypot(ch.x-g.x,ch.z-g.z)<1.3){catchGuard(ch.id,g);break;}
+    if(ch.special)ch.model.visible=true;
+    // how close a guard has to be: Smiler gets anyone who comes near his chair, Jumpbox only while popped out of his vent
+    const onChair=ch.id==='smiler'&&(c=>Math.hypot(c.x-ch.x,c.z-ch.z)<.35)(CHAIRS[nearestIdx(CHAIRS,ch.x,ch.z)]);
+    const reach=ch.id==='smiler'?(onChair?2.2:1.3):ch.id==='jumpbox'?(ch.pop?2.6:0):1.3;
+    if(ch.id==='jumpbox')ch.moving=!!ch.pop; // tells everyone's game to show him popped out
+    if(S.running&&reach&&!(ch.hitCD>0))for(const g of guards())if(!g.downed&&!g.inv&&Math.hypot(ch.x-g.x,ch.z-g.z)<reach){catchGuard(ch.id,g);break;}
+    // a guard staring at the player's Smiler for a moment sends him to a far chair, just like the computer one
+    if(ch.id==='smiler'&&S.running){
+      const watched=guards().some(g=>!g.downed&&(g.local?playerCanSee(ch.x,1.1,ch.z,18):guardFaces(g,ch.x,ch.z,18)));
+      ch.watchT=watched?ch.watchT+dt:Math.max(0,ch.watchT-dt*.5);
+      if(ch.watchT>1.5){ch.watchT=0;
+        const ctrl=Object.entries(animatronicClaims).find(([,a])=>a==='smiler')?.[0];
+        if(ctrl==='host')animSmilerFound();else if(ctrl)coopSend(ctrl,{type:'ANIM_SMILER_FOUND'});
+        if(guards().some(g=>g.local))toast('😁 You found Smiler! He ran off to hide on another chair...',2500);}
+    }
     return;
   }
   // just landed a hit: stand there for a moment before going after anyone again
@@ -5246,7 +5413,7 @@ function tsShowOwnerBanner(name,kind){
 let pendingMode='solo',pendingJoinCode='';
 let myAnimatronic=null,isAnimatronicPlayer=false,animPosTimer=null;
 const animatronicClaims={}; // pid -> animName (host-side)
-const PLAYABLE_ANIMS=['keevy','cado','poopy','lily','littlekeevy'];
+const PLAYABLE_ANIMS=['keevy','cado','poopy','lily','littlekeevy','eater','smiler','jumpbox'];
 
 function tsShowNightPanel(mode,title){
   pendingMode=mode;
@@ -5474,6 +5641,7 @@ function hostOpenPeer(code){
           ch.x=d.x;ch.z=d.z;ch.goalHead=d.heading;
           ch.playerControlled=true;
           ch.mode='chase';
+          if(ch.special){ch.pop=!!d.pop;ch.moving=ch.id==='jumpbox'?ch.pop:!!d.mv;}
         }
       } else if(d.type==='COOP_ESCAPE'){
         // a teammate unlocked the gate with all six keys: the whole team escapes
@@ -5626,6 +5794,7 @@ function tsDoJoin(){
       if(d.type==='ANIM_DENY'){animPickerDeny(d.anim);}
       if(d.type==='ANIM_TAKEN'){animPickerMarkTaken(d.anim);}
       if(d.type==='ANIM_CAUGHT'){if(isAnimatronicPlayer){animCatchAlert();if(d.msg)toast(String(d.msg).slice(0,80),2200);}}
+      if(d.type==='ANIM_SMILER_FOUND'&&isAnimatronicPlayer)animSmilerFound();
       if(d.type==='NIGHT_DEAD'&&S.running&&!isAnimatronicPlayer)toast('💀 '+d.name+' was caught on Night '+d.night+'!',4000);
       if(d.type==='NIGHT_WIN'&&S.running&&!isAnimatronicPlayer)toast('🎉 '+d.name+' survived Night '+d.night+'!',4000);
       if(d.type==='HOST_DEAD'&&S.running&&!isAnimatronicPlayer)toast('💀 The host was caught! You\'re on your own...',5000);
@@ -5690,7 +5859,8 @@ addEventListener('keydown',e=>{
   if(caveActive){caveKey(e);return;}
   if(!S.running||e.repeat)return;
   // Q (or 0): Keevy calls Little Keevy out, Little Keevy pops out of the hat or hops back in
-  if(isAnimatronicPlayer&&(e.code==='KeyQ'||e.code==='Digit0'||e.code==='Numpad0')){animLkKey();return;}
+  if(isAnimatronicPlayer&&(e.code==='KeyQ'||e.code==='Digit0'||e.code==='Numpad0')){if(!animSpecialHop())animLkKey();return;}
+  if(isAnimatronicPlayer&&myAnimatronic==='jumpbox'&&(e.code==='KeyE'||e.code==='Space')){animJumpboxPop();return;}
   const io=inOffice(P.x,P.z);
   switch(e.code){
     case'KeyE':interact();break;
@@ -6552,7 +6722,8 @@ function gpPoll(){
     // the owner's bumpers work the doors when let go (unless they were part of the invisibility combo)
     const released=i=>gpPrev[i]&&!held(i);
     if(owner&&io&&!gpChordUsed){if(released(4)&&!held(5))toggleDoor('l');if(released(5)&&!held(4))toggleDoor('r');}
-    if(isAnimatronicPlayer&&tap(2))animLkKey(); // X = the Q key: Little Keevy pops out of Keevy's hat
+    if(isAnimatronicPlayer&&tap(2)&&!animSpecialHop())animLkKey(); // X = the Q key: Little Keevy's hat, Smiler's chairs, Jumpbox's vents
+    if(isAnimatronicPlayer&&(tap(0)||tap(7))&&myAnimatronic==='jumpbox')animJumpboxPop(); // A or RT: Jumpbox pops out
     if(tap(0))interact();
     if(tap(2)&&!isAnimatronicPlayer&&!chording)toggleFlash();
     if(tap(3))openCams();
@@ -6892,6 +7063,7 @@ function updatePlayerHPUI(){
 
 // Shoot on left click while in-game
 document.addEventListener('mousedown',e=>{
+  if(e.button===0&&locked&&S.running&&isAnimatronicPlayer&&myAnimatronic==='jumpbox'){animJumpboxPop();return;} // Jumpbox: click to pop out
   if(e.button!==0||!locked||!S.running||S.dead||S.camUp||isAnimatronicPlayer||lobbyActive)return;
   shootGun();
 });
