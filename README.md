@@ -30,6 +30,13 @@ You're the night guard at **Keevy's Family Pizzeria**. Survive from 12 AM to 6 A
 | Punch | O | B |
 | Heal (Med Kit) | H | R3 |
 | Team callouts | 1-4 | D-pad ↑ / ↓ |
+| Menus | Mouse | D-pad or left stick, A = choose, B = back |
+| Ride Big Blue (owner) | 8 | Back |
+| Fly up / down on Big Blue | R / Q | D-pad ↑ / ↓ |
+| Turn invisible (owner) | 1 | Start |
+| Little Keevy: pop out of the hat (as an animatronic) | Q | X |
+
+Plug in a controller (or turn on a Bluetooth one) and press any button. The game says **Controller connected** and the controls bar at the bottom switches to controller buttons.
 
 ## What's inside
 
