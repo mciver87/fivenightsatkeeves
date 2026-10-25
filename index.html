@@ -2368,6 +2368,50 @@ function buildFriendsWorld(){
   FR.eater=buildAnimatronic('eater');FR.smiler=buildAnimatronic('smiler');FR.jumpbox=jumpboxModel();
   Object.values(FR).forEach(m=>{m.visible=false;scene.add(m);});
 }
+// ── The shared Eater (host / solo only; everyone else sees him through the normal animatronic sync) ──
+function eaterFleeCh(ch,msg,g){
+  if(ch.eMode==='flee')return;
+  const c=farCell(22);ch.eMode='flee';ch.eFlee=10;ch.path=findPath(ch.x,ch.z,cc(c[0]),cc(c[1]),true)||[];
+  [2400,2000,1600].forEach((f,i)=>setTimeout(()=>beep(f,.04,'square',.08),i*50));
+  if(msg){if(g&&!g.local)coopSend(g.pid,{type:'COOP_TOAST',msg});else toast(msg,2200);}
+}
+function eaterAI(ch,dt){
+  const n=S.night||1;
+  if(ch.eMode==='wait'){ch.eWait-=dt;ch.model.visible=false;ch.moving=false;if(ch.eWait<=0)ch.eMode='wander';return;}
+  ch.model.visible=true;
+  const gs=guards().filter(g=>!g.downed&&!g.inv);
+  if(ch.eMode!=='flee'){
+    // anyone shining a flashlight at him scares him off
+    for(const g of gs){
+      if(!g.flash)continue;const d=Math.hypot(g.x-ch.x,g.z-ch.z);if(d>9)continue;
+      const lit=g.local?(!S.camUp&&playerCanSee(ch.x,.5,ch.z,9)):guardFaces(g,ch.x,ch.z,9);
+      if(lit){const told=ch.lightTold[g.pid];ch.lightTold[g.pid]=1;eaterFleeCh(ch,told?null:'🕷️ Eater hates the light! He ran away.',g);break;}
+    }
+  }
+  if(ch.eMode!=='flee'){
+    // chase the closest guard he can see (not inside the office)
+    let tg=null,bd=11;
+    for(const g of gs){const d=Math.hypot(g.x-ch.x,g.z-ch.z);if(d<bd&&!inOffice(g.x,g.z)&&los(ch.x,ch.z,g.x,g.z)){bd=d;tg=g;}}
+    if(tg){if(ch.eMode!=='chase'){ch.eMode='chase';beep(220,.12,'square',.12,330);}ch.target=tg.pid;}
+    if(ch.eMode==='chase'){
+      const t=gs.find(g=>g.pid===ch.target);
+      if(!t){ch.eMode='wander';ch.path=[];}
+      else{
+        ch.eRepath-=dt;if(ch.eRepath<=0){ch.eRepath=.35;ch.path=findPath(ch.x,ch.z,t.x,t.z,false)||[];if(!ch.path.length)ch.eMode='wander';}
+        if(Math.hypot(t.x-ch.x,t.z-ch.z)<.95){catchGuard('eater',t);eaterFleeCh(ch);}
+      }
+    }
+  }
+  if(ch.eMode==='wander'&&!ch.path.length){const c=friendCells[(Math.random()*friendCells.length)|0];if(c)ch.path=findPath(ch.x,ch.z,cc(c[0]),cc(c[1]),true)||[];}
+  if(ch.eMode==='flee'){ch.eFlee-=dt;if(ch.eFlee<=0||!ch.path.length){ch.eMode='wander';ch.path=[];}}
+  const spd=ch.eMode==='chase'?1.9+n*.2:ch.eMode==='flee'?3.2:1.15;
+  ch.moving=false;
+  if(ch.path.length){
+    const [tx,tz]=ch.path[0],dx=tx-ch.x,dz=tz-ch.z,dd=Math.hypot(dx,dz),mv=spd*dt;
+    if(!passable(cellOf(tx),cellOf(tz)))ch.path=[];
+    else{if(dd<=mv){ch.x=tx;ch.z=tz;ch.path.shift();}else{ch.x+=dx/dd*mv;ch.z+=dz/dd*mv;}if(dd>.01)ch.goalHead=Math.atan2(dx,dz);ch.moving=true;}
+  }
+}
 // ── Playing as Eater, Smiler or Jumpbox ──
 const playedBySomeone=id=>!!(chars[id]&&chars[id].model.visible); // shared, player-run copy is out
 function nearestIdx(list,x,z){let bi=0,bd=Infinity;list.forEach((o,i)=>{const d=Math.hypot(o.x-x,o.z-z);if(d<bd){bd=d;bi=i;}});return bi;}
@@ -2416,6 +2460,11 @@ function animSmilerFound(){
 // Draw the shared, player-run Eater / Smiler / Jumpbox on everyone's screen (after the normal animatronic placement)
 function specialRender(dt){
   const t=performance.now()/1000;
+  // everyone hears Eater's legs skittering when he's close
+  const ea=chars.eater;
+  if(ea&&ea.model.visible&&ea.moving&&!(isAnimatronicPlayer&&myAnimatronic==='eater')){
+    const d=distP(ea.x,ea.z);if(d<12){ea.skT=(ea.skT||0)-dt;if(ea.skT<=0){ea.skT=.11;beep(2600+Math.random()*900,.012,'square',.05*(1-d/12));}}
+  }
   const sm=chars.smiler;
   if(sm&&sm.model.visible){
     const m=sm.model,ci=nearestIdx(CHAIRS,sm.x,sm.z),c=CHAIRS[ci],sitting=Math.hypot(c.x-sm.x,c.z-sm.z)<.35;
@@ -2446,8 +2495,6 @@ function friendsReset(){
   friendsHideAll();
   if(!FR.eater)return;
   const n=S.night||1;
-  const ec=farCell(25);
-  S.eater={x:cc(ec[0]),z:cc(ec[1]),mode:'wait',t:25+Math.random()*20,path:[],head:0,speed:1.2,skT:0,flee:0,lightTold:false};
   let far=CHAIRS.map((c,i)=>i).filter(i=>Math.hypot(CHAIRS[i].x-25,CHAIRS[i].z-35)>20);
   S.smiler={chair:far[(Math.random()*far.length)|0]||0,moveT:Math.max(9,27-n*3),watchT:0,started:15};
   S.jumpbox={vent:(Math.random()*VENTS.length)|0,moveT:12,nearT:0,popT:-1,hit:false,rattleT:0,cool:0};
@@ -2471,52 +2518,11 @@ function playerCanSee(x,y,z,maxD){
   return los(P.x,P.z,x,z);
 }
 function giggle(v=.15){[880,1100,990,1320].forEach((f,i)=>setTimeout(()=>beep(f,.07,'triangle',v),i*80));}
-// Hitting Eater with a shot or a punch sends him running
-function friendsShot(fx,fz,range,cone){
-  const e=S.eater;if(!e||!FR.eater||!FR.eater.visible)return false;
-  const dx=e.x-P.x,dz=e.z-P.z,d=Math.hypot(dx,dz);
-  if(d>range||(dx*fx+dz*fz)/d<Math.cos(cone))return false;
-  eaterFlee('🕷️ Eater got hit and scurried away!');return true;
-}
-function eaterFlee(msg){
-  const e=S.eater;if(!e||e.mode==='flee')return;
-  const c=farCell(22);e.mode='flee';e.flee=10;e.path=findPath(e.x,e.z,cc(c[0]),cc(c[1]),true)||[];
-  [2400,2000,1600].forEach((f,i)=>setTimeout(()=>beep(f,.04,'square',.08),i*50));
-  if(msg)toast(msg,2200);
-}
 function friendsTick(dt){
-  if(!FR.eater||!S.eater)return;
+  if(!FR.smiler||!S.smiler)return;
+  FR.eater.visible=false; // Eater is now one shared character run through the normal animatronic system (eaterAI)
   if(!S.running||S.dead||isAnimatronicPlayer){if(!S.running||isAnimatronicPlayer)friendsHideAll();return;}
   const n=S.night||1,down=!!S.downed;
-  // ── Eater ──
-  const e=S.eater,em=FR.eater;
-  if(playedBySomeone('eater'))em.visible=false; // a player is being Eater tonight
-  else if(e.mode==='wait'){e.t-=dt;em.visible=false;if(e.t<=0){e.mode='wander';e.t=0;}}
-  else{
-    em.visible=true;
-    const d=distP(e.x,e.z);
-    if(e.mode!=='flee'&&!down){
-      // the flashlight scares him off
-      if(P.flash&&d<9&&!S.camUp&&playerCanSee(e.x,.5,e.z,9)){eaterFlee(e.lightTold?null:'🕷️ Eater hates the light! He ran away.');e.lightTold=true;}
-      else if(d<11&&los(e.x,e.z,P.x,P.z)&&!inOffice(P.x,P.z)){if(e.mode!=='chase'){e.mode='chase';beep(220,.12,'square',.12,330);}}
-    }
-    if(e.mode==='chase'){
-      e.t-=dt;if(e.t<=0){e.t=.35;e.path=findPath(e.x,e.z,P.x,P.z,false)||[];if(!e.path.length||down){e.mode='wander';}}
-      if(d<.95&&!down){jumpscare('eater');eaterFlee();}
-    }else if(e.mode==='wander'&&!e.path.length){const c=friendCells[(Math.random()*friendCells.length)|0];e.path=findPath(e.x,e.z,cc(c[0]),cc(c[1]),true)||[];}
-    else if(e.mode==='flee'){e.flee-=dt;if(e.flee<=0||!e.path.length){e.mode='wander';e.path=[];}}
-    const spd=e.mode==='chase'?1.9+n*.2:e.mode==='flee'?3.2:1.15;
-    let moving=false;
-    if(e.path.length){
-      const [tx,tz]=e.path[0],dx=tx-e.x,dz=tz-e.z,dd=Math.hypot(dx,dz),mv=spd*dt;
-      if(!passable(cellOf(tx),cellOf(tz))){e.path=[];}
-      else{if(dd<=mv){e.x=tx;e.z=tz;e.path.shift();}else{e.x+=dx/dd*mv;e.z+=dz/dd*mv;}
-        if(dd>.01){let a=Math.atan2(dx,dz)-e.head;while(a>Math.PI)a-=Math.PI*2;while(a<-Math.PI)a+=Math.PI*2;e.head+=a*Math.min(1,dt*8);}moving=true;}
-    }
-    em.position.set(e.x,floorH(e.x,e.z),e.z);em.rotation.y=e.head;animEater(em,dt,moving);
-    // skittering legs you can hear when he's close
-    if(moving&&d<12){e.skT-=dt;if(e.skT<=0){e.skT=.11;beep(2600+Math.random()*900,.012,'square',.05*(1-d/12));}}
-  }
   // ── Smiler ──
   const sm=S.smiler,smm=FR.smiler;
   if(!CHAIRS[sm.chair])sm.chair=0;
@@ -3698,8 +3704,9 @@ function initState(night){
   DOORS.l.closed=DOORS.r.closed=false;
   Object.assign(P,{x:25,z:35,yaw:0,pitch:0,ey:1.6,stam:1,tired:false,flash:false,bobT:0});
   for(const id in chars){const ch=chars[id];
-    if(ch.special){ // only shows up when a player is playing it
+    if(ch.special){ // only shows up when a player is playing it (Eater also roams on his own, see eaterAI)
       Object.assign(ch,{room:'1A',idx:0,ai:0,mode:'idle',path:[],moving:false,hp:3,dead:false,stunT:0,hitCD:0,pop:false,watchT:0,goalHead:0,heading:0,x:25,z:12});
+      if(id==='eater'){const c=farCell(25);Object.assign(ch,{x:cc(c[0]),z:cc(c[1]),eMode:'wait',eWait:25+Math.random()*20,eFlee:0,eRepath:0,lightTold:{}});}
       ch.model.visible=!!ch.playerControlled;continue;
     }
     Object.assign(ch,{room:id==='lily'?'5':'1A',idx:0,ai:AI_LEVELS[id][night-1],timer:Math.random()*5,mode:'idle',path:[],side:null,waitT:0,lostT:0,repathT:0,stepT:0,peeks:0,peekT:0,goalHead:id==='lily'?-Math.PI/2:0,targetRoom:null,goal:null,banged:false,blocked:false,moving:false,lastClosed:false,hp:3,dead:false,stunT:0,hitCD:0});
@@ -3849,7 +3856,10 @@ function free(x,z){
 function updateChar(ch,dt){
   if(ch.dead)return;
   if(ch.hitCD>0)ch.hitCD-=dt; // a short pause between hits so one touch is one hit
-  if(ch.special&&!ch.playerControlled){ch.model.visible=false;return;} // nobody is playing it
+  if(ch.special&&!ch.playerControlled){
+    if(ch.id==='eater'){eaterAI(ch,dt);return;} // one shared Eater for everyone, run by the host (or the solo game)
+    ch.model.visible=false;return; // nobody is playing it
+  }
   // If an animatronic player controls this character, skip all AI: walking into a guard hits them
   if(ch.playerControlled){
     if(ch.special)ch.model.visible=true;
@@ -6860,7 +6870,6 @@ function punchArm(){
       return;
     }
   }
-  friendsShot(fx,fz,2.5,.55);
 }
 
 function initCombat(){
@@ -6935,7 +6944,6 @@ function shootGun(){
     const dot=(fx*dx+fz*dz)/dist;
     if(dot>Math.cos(0.38)){hitAnimatronicGun(id,ch);hit=true;}
   }
-  if(friendsShot(fx,fz,14,.38))hit=true;
   if(!hit)beep(200,.04,'triangle',.06);
 }
 
@@ -6950,6 +6958,8 @@ function hitAnimatronicGun(id,ch,byG){
   if(onStage(ch)){stageBlocked(byG);return;}
   beep(280,.1,'sawtooth',.2);
   if(coopClient()){coopToHost({type:'COOP_HIT',id});return;}
+  // the computer-run Eater doesn't go down: getting hit just sends him scurrying away
+  if(id==='eater'&&!ch.playerControlled){eaterFleeCh(ch,'🕷️ Eater got hit and scurried away!',byG);return;}
   ch.hp=Math.max(0,ch.hp-1);
   updateAnimHealthBars();
   if(ch.hp<=0)killAnimatronic(id,ch,byG);

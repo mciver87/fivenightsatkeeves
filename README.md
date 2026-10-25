@@ -42,7 +42,7 @@ Plug in a controller (or turn on a Bluetooth one) and press any button. The game
 
 - **5 nights**, with Golden Keevy haunting the office from Night 3.
 - **Three sneaky extras** (their jumpscares are never scary):
-  - 🕷️ **Eater**, a big animatronic spider who crawls along the floor and chases you when he spots you. Shine your flashlight at him (or hit him) and he runs off.
+  - 🕷️ **Eater**, a big animatronic spider who crawls along the floor and chases you when he spots you. Shine your flashlight at him (or hit him) and he runs off. In co-op there's one Eater that everyone sees.
   - 😁 **Smiler**, a doll with a huge smile who hides on the chairs around the pizzeria. When nobody is looking he moves to a chair closer to you, and sometimes he gets up and chases you. He freezes while you look at him; look at him (or spot him on the cameras) long enough and he runs back to a far chair.
   - 🎁 **Jumpbox**, a jack-in-the-box clown in the vents. A rattling vent means he's inside: don't stand next to it, or he pops out and gets you.
   - You can **play as them** too (BE THE ANIMATRONIC, or BE AN ANIMATRONIC in a CPU server). As Eater you crawl around. As Smiler you walk or press Q to hop to the chair you're looking at, but a guard staring at you sends you to a far chair. As Jumpbox you press Q to crawl to the vent you're looking at and click / E / A to pop out.
