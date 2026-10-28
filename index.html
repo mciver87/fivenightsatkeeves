@@ -476,13 +476,21 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
     <div class="ts-hint">Content creators help make the game, but they're not the owner. They get a 🎬 badge, their own entrance, the 🎧 Creator Hoodie, a 📹 Camera Drone pet and +50% Faz-Tokens for every night they survive.</div>
     <div style="display:flex;flex-direction:column;gap:8px;width:100%">
       <input id="tsCreatorName" maxlength="16" placeholder="Their name..." autocomplete="off" style="padding:9px 10px;background:#0a0a0a;border:2px solid #6622aa;border-radius:10px;color:#fff;font-family:inherit;font-size:.9rem;letter-spacing:1px">
-      <input id="tsCreatorAbility" maxlength="60" list="tsAbilityList" placeholder="An ability to give them (like: speed, ride Big Blue, invisible)..." autocomplete="off" style="padding:9px 10px;background:#0a0a0a;border:2px solid #aa66ff;border-radius:10px;color:#fff;font-family:inherit;font-size:.85rem;letter-spacing:1px">
+      <input id="tsCreatorAbility" maxlength="60" list="tsAbilityList" placeholder="Name an ability, or make one up (like: Laser Eyes)..." autocomplete="off" style="padding:9px 10px;background:#0a0a0a;border:2px solid #aa66ff;border-radius:10px;color:#fff;font-family:inherit;font-size:.85rem;letter-spacing:1px">
       <datalist id="tsAbilityList">
-        <option value="Ride Big Blue"><option value="Invisibility"><option value="Super Speed"><option value="Extra Health"><option value="Endless Stamina"><option value="Double Tokens"><option value="Everything">
+        <option value="Ride Big Blue"><option value="Invisibility"><option value="Super Speed"><option value="Extra Health"><option value="Endless Stamina"><option value="Double Tokens">
+        <option value="Giant"><option value="Tiny"><option value="Glow"><option value="Scare Power"><option value="Shield"><option value="Night Vision"><option value="Everything">
       </datalist>
+      <select id="tsCreatorPower" style="padding:9px 10px;background:#0a0a0a;border:2px solid #aa66ff;border-radius:10px;color:#fff;font-family:inherit;font-size:.8rem">
+        <option value="auto">What does it do? 🤖 Figure it out from the words</option>
+        <option value="bigblue">🐦 Ride Big Blue</option><option value="invisible">👻 Turn invisible</option><option value="speed">⚡ Run faster</option>
+        <option value="health">❤️ Extra health (150 HP)</option><option value="stamina">🔋 Never get tired</option><option value="tokens">💰 Double tokens</option>
+        <option value="giant">🦖 Be a giant</option><option value="tiny">🐜 Be tiny</option><option value="glow">🌈 Rainbow glow</option>
+        <option value="scare">💥 Scare animatronics away (G)</option><option value="shield">🛡️ Block the first hit</option><option value="nightvision">🌙 See in the dark</option>
+      </select>
       <button class="ts-btn ts-owner-purple" onclick="tsAddCreator()" style="padding:9px 14px">➕ ADD / GIVE ABILITY</button>
     </div>
-    <div class="ts-hint" style="font-size:.6rem">Abilities: 🐦 Ride Big Blue · 👻 Invisibility · ⚡ Super Speed · ❤️ Extra Health · 🔋 Endless Stamina · 💰 Double Tokens · or "everything". Type a name that's already a creator to give them another ability.</div>
+    <div class="ts-hint" style="font-size:.6rem">Make up any ability name you like ("Laser Eyes", "Thunder Mode") and choose what it does, or use one of these: 🐦 Ride Big Blue · 👻 Invisibility · ⚡ Super Speed · ❤️ Extra Health · 🔋 Endless Stamina · 💰 Double Tokens · 🦖 Giant · 🐜 Tiny · 🌈 Glow · 💥 Scare Power · 🛡️ Shield · 🌙 Night Vision · or "everything". Type a name that's already a creator to give them another ability.</div>
     <div class="ts-err" id="tsCreatorErr"></div>
     <div id="tsCreatorList" style="width:100%;display:flex;flex-direction:column;gap:5px"></div>
     <button class="ts-btn ts-btn-back" onclick="tsCreatorBack()">← Back</button>
@@ -3063,6 +3071,22 @@ function buildAvatarFigure(g,cid,cdata,bodyCol,headCol,name){
   g.userData.parts=P;
   return P;
 }
+// Glow ability: rainbow sparkles swirling up around the guard and a shimmering ring on the floor
+function addRainbowGlow(g){
+  const N=40,pos=new Float32Array(N*3),col=new Float32Array(N*3),seed=[],c=new THREE.Color();
+  for(let i=0;i<N;i++){seed.push([Math.random()*Math.PI*2,.4+Math.random()*.25,Math.random()*2,.3+Math.random()*.4]);c.setHSL(i/N,1,.6);col.set([c.r,c.g,c.b],i*3);}
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+  const pts=new THREE.Points(geo,new THREE.PointsMaterial({size:.1,map:sparkTex(),vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+  pts.frustumCulled=false;pts.userData.human=true;g.add(pts);
+  const ring=new THREE.Mesh(new THREE.RingGeometry(.45,.65,40),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.4,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide}));
+  ring.rotation.x=-Math.PI/2;ring.position.y=.02;ring.userData.human=true;g.add(ring);
+  if(!g.userData.fx)g.userData.fx=[];
+  g.userData.fx.push(t=>{
+    for(let i=0;i<N;i++){const [a,r,y0,sp]=seed[i],y=(y0+t*sp)%2.1,aa=a+t*.8;pos[i*3]=Math.cos(aa)*r;pos[i*3+1]=y;pos[i*3+2]=Math.sin(aa)*r;}
+    geo.attributes.position.needsUpdate=true;ring.material.color.setHSL((t*.2)%1,1,.6);
+  });
+  avatarFX.add(g);
+}
 // Crewmate costume (Among Us style): the person disappears into a puffy, armless bean-shaped space suit
 // with a big shiny visor, a backpack and two stubby legs. Faces -z like every guard.
 function buildCrewmate(g,col){
@@ -3390,6 +3414,12 @@ function buildGuardAvatar(pid,name,costumeId,fallbackCol=0x334466,preview=false)
   }
   humanizeAvatar(g,parts);
   if(cdata&&cdata.crewmate)buildCrewmate(g,cdata.bodyCol);
+  // abilities everyone can see: Giant, Tiny and a rainbow Glow
+  if(!preview||pid==='mirror'){
+    if(hasAbility(name,'glow'))addRainbowGlow(g);
+    const sz=hasAbility(name,'giant')?1.3:hasAbility(name,'tiny')?.6:1;
+    if(sz!==1)g.scale.setScalar(sz);
+  }
   if(preview)return g;
   // Name tag
   const nTex=canvasTex(256,52,(gx,w,h)=>{gx.fillStyle='rgba(0,0,0,.75)';gx.fillRect(0,0,w,h);gx.strokeStyle='rgba(255,255,255,.2)';gx.lineWidth=2;gx.strokeRect(2,2,w-4,h-4);gx.fillStyle='#ffffff';gx.font='bold 26px Courier New';gx.textAlign='center';gx.textBaseline='middle';gx.fillText(roleIcon(name)+String(name||pid).slice(0,14),w/2,h/2);});
@@ -3720,7 +3750,7 @@ function findPath(x0,z0,x1,z1,avoidOffice){
   out.reverse();out[out.length-1]=[x1,z1];return out;
 }
 function los(x0,z0,x1,z1){const d=Math.hypot(x1-x0,z1-z0),n=Math.ceil(d/.25);for(let i=1;i<n;i++){const t=i/n;if(!seeThrough(cellOf(x0+(x1-x0)*t),cellOf(z0+(z1-z0)*t)))return false;}return true;}
-function sees(ch,g=P){if(g.inv||(g===P&&S.invis))return false;if(inOffice(g.x,g.z))return false;const d=Math.hypot(g.x-ch.x,g.z-ch.z);if(d>(g.flash?22:16))return false;if(d<2.2)return true;return los(ch.x,ch.z,g.x,g.z);}
+function sees(ch,g=P){if(g.inv||(g===P&&S.invis))return false;if(inOffice(g.x,g.z))return false;const d=Math.hypot(g.x-ch.x,g.z-ch.z);if(d>(g.flash?22:16)*(hasAbility(g===P?(MY_NAME||tsGetName()):g.name,'tiny')?.5:1))return false;/* Tiny guards are only spotted up close */if(d<2.2)return true;return los(ch.x,ch.z,g.x,g.z);}
 
 // ═══════════ GAME FLOW ═══════════
 function initState(night){
@@ -3754,6 +3784,7 @@ function startGame(night,keepKeys=false){
   // going on to the next night keeps the keys you found (and the ones still hidden stay put)
   if(keepKeys&&keyItems.length)keysCarryOver();else keysReset();
   friendsReset();
+  S.shield=myAbility('shield')?1:0; // Shield ability: the first hit each night is blocked
   invisFX();lkReset();
   document.getElementById('golden-fx').style.display='none';
   document.getElementById('win-token-reward').classList.remove('show');
@@ -3863,7 +3894,8 @@ function updatePlayer(dt){
   // Big Blue flies: R / D-pad up to climb, Q / D-pad down to sink
   const flyIn=S.mounted?(keys.KeyR?1:0)-(keys.KeyQ?1:0)+gpFly:0;
   flyH=S.mounted?Math.max(0,Math.min(FLY_MAX,flyH+Math.sign(flyIn)*2.4*dt)):0;
-  P.ey+=((S.mounted?2.35+flyH:1.6)+floorH(P.x,P.z)-P.ey)*Math.min(1,dt*10); // sitting up high on Big Blue
+  const stand=myAbility('giant')?2.05:myAbility('tiny')?.95:1.6; // Giant and Tiny abilities change your eye height
+  P.ey+=((S.mounted?2.35+flyH:stand)+floorH(P.x,P.z)-P.ey)*Math.min(1,dt*10); // sitting up high on Big Blue
   camera.position.set(P.x,P.ey+(moving?Math.sin(P.bobT)*.05:0),P.z);
   camera.rotation.set(P.pitch,P.yaw,0);
   updateFPArm(dt,moving);
@@ -4245,6 +4277,7 @@ function lkTarget(){
 }
 function lkHitLocal(){
   if(!S.running||S.dead||S.downed||isAnimatronicPlayer)return;
+  if(shieldBlock())return;
   if(S.armor>0){S.armor--;hitFlashT=.3;beep(500,.1,'square',.3);toast('🛡️ Your Armor Vest blocked Little Keevy\'s tag! (it\'s used up now)',2600);return;}
   playerHP=Math.max(0,playerHP-LK_DAMAGE);updatePlayerHPUI();
   hitFlashT=.45;gpRumble(220,.6,.4);beep(900,.07,'square',.22,500);
@@ -4434,7 +4467,7 @@ function updateLights(){
     Lt.amb.intensity=po?.35:.75;
     Lt.dining.intensity=Lt.supply.intensity=Lt.cove.intensity=Lt.kitchen.intensity=Lt.hallL.intensity=Lt.hallR.intensity=po?.2:1.2;
     Lt.stage.intensity=po?.3:2;
-    extraRoomLights(po);
+    extraRoomLights(po);nightVision();
     return;
   }
   Lt.office.intensity=po?0:(fl<.015?.35:1.1);
@@ -4447,7 +4480,33 @@ function updateLights(){
   Lt.amb.intensity=S.camUp?.7:(po?.02:.3);
   Lt.dining.intensity=po?0:.9;Lt.stage.intensity=po?0:1.8;Lt.supply.intensity=po?0:.8;Lt.cove.intensity=po?0:1;Lt.kitchen.intensity=po?0:.8;
   Lt.hallL.intensity=po?0:(Math.random()<.03?.1:.7);Lt.hallR.intensity=po?0:(Math.random()<.03?.1:.7);
-  extraRoomLights(po);
+  extraRoomLights(po);nightVision();
+}
+// Night Vision ability: the dark looks much brighter and the haze thins out (only for the player who has it)
+function nightVision(){
+  const on=!!(S.running&&!isAnimatronicPlayer&&!S.camUp&&myAbility('nightvision'));
+  if(on)Lt.amb.intensity=Math.max(Lt.amb.intensity,1.5);
+  if(scene&&scene.fog){const want=on?.005:(kidMode?.012:.04);if(scene.fog.density!==want)scene.fog.density=want;}
+}
+// Scare Power ability: G (LB+RB+Y on a controller) makes nearby animatronics stumble back and run, every 30 seconds
+function useScarePower(){
+  if(!S.running||S.dead||S.downed||isAnimatronicPlayer||!myAbility('scare'))return false;
+  if((S.scareCD||0)>performance.now()){toast(`💥 Scare Power is recharging... (${Math.ceil((S.scareCD-performance.now())/1000)}s)`,1500);return true;}
+  S.scareCD=performance.now()+30000;
+  [90,70,50].forEach((f,i)=>setTimeout(()=>beep(f,.25,'sawtooth',.35,f*.6),i*90));beep(1200,.3,'square',.15,300);gpRumble(400,1,.8);
+  hitFlashT=.25;toast('💥 SCARE POWER! The animatronics run away!',2200);
+  // the computer Smiler chasing you runs back to his chair
+  if(S.smiler&&S.smiler.chase){S.smiler.chase=false;S.smiler.moveT=20;}
+  if(coopClient())coopToHost({type:'COOP_SCARE'});else applyScare(P.x,P.z);
+  return true;
+}
+function applyScare(x,z){
+  const g={x,z};
+  for(const [id,ch] of Object.entries(chars)){
+    if(ch.dead||!ch.model.visible||ch.playerControlled||Math.hypot(ch.x-x,ch.z-z)>10)continue;
+    if(id==='eater')eaterFleeCh(ch);
+    else{staggerChar(id,g);ch.stunT=4;if(ch.mode==='chase'){ch.lostT=99;}}
+  }
 }
 function updateButtons(){
   btnMats.ldoor.emissiveIntensity=DOORS.l.closed?1.6:.15;btnMats.rdoor.emissiveIntensity=DOORS.r.closed?1.6:.15;
@@ -4579,8 +4638,14 @@ function catchGuard(id,g){
   if(g.bot){cpuHurt(g,CATCH_DAMAGE,id);return;}
   coopSend(g.pid,{type:'COOP_CAUGHT',by:id});
 }
+function shieldBlock(){
+  if(!(S.shield>0))return false;
+  S.shield--;hitFlashT=.3;gpRumble(200,.5,.4);beep(1400,.08,'square',.2);beep(900,.15,'triangle',.2);
+  toast('🛡️ Your Shield ability blocked the hit!',2600);return true;
+}
 function jumpscare(id){
   if(S.dead||S.downed)return;
+  if(shieldBlock())return;
   if(S.armor>0){
     S.armor--;hitFlashT=.3;gpRumble(250,.6,.4);
     beep(500,.1,'square',.3);beep(250,.2,'square',.2);
@@ -5230,18 +5295,30 @@ const ABILITIES={
   speed:    {label:'Super Speed',     icon:'⚡',desc:'you run 35% faster',words:['speed','fast','faster','quick','run','sprint','zoom']},
   health:   {label:'Extra Health',    icon:'❤️',desc:'you start every night with 150 HP',words:['health','hp','heart','tough','tank','strong','life','lives']},
   stamina:  {label:'Endless Stamina', icon:'🔋',desc:'you never get tired from running',words:['stamina','energy','endless','tired','breath','sprint forever']},
-  tokens:   {label:'Double Tokens',   icon:'💰',desc:'you earn double Faz-Tokens every night',words:['token','tokens','coin','coins','money','rich','double','cash']}
+  tokens:   {label:'Double Tokens',   icon:'💰',desc:'you earn double Faz-Tokens every night',words:['token','tokens','coin','coins','money','rich','double','cash']},
+  giant:    {label:'Giant',           icon:'🦖',desc:'you are 30% bigger (everyone sees it)',words:['giant','huge','tall','grow','enormous','massive']},
+  tiny:     {label:'Tiny',            icon:'🐜',desc:'you are small and hard to spot',words:['tiny','small','mini','shrink','little','ant-size']},
+  glow:     {label:'Glow',            icon:'🌈',desc:'rainbow sparkles swirl around you (everyone sees it)',words:['glow','shine','shiny','sparkle','rainbow','aura','light up','bright','star']},
+  scare:    {label:'Scare Power',     icon:'💥',desc:'press G (LB+RB+Y on a controller) to make nearby animatronics run away, every 30 seconds',words:['scare','laser','fire','power','blast','zap','roar','boom','attack','beam','thunder','punch']},
+  shield:   {label:'Shield',          icon:'🛡️',desc:'blocks the first hit you take each night',words:['shield','armor','armour','protect','block','invincible','safe','force field']},
+  nightvision:{label:'Night Vision',  icon:'🌙',desc:'you can see much better in the dark',words:['night vision','vision','see','eyes','eye','dark','owl','x-ray','xray']}
 };
 let CREATOR_AB={};
 try{CREATOR_AB=JSON.parse(localStorage.getItem('keevys_creator_abilities')||'{}')||{};}catch(e){}
-// Turn whatever the owner typed ("make him super fast", "big blue + invisible", "everything") into abilities
+// Turn whatever the owner typed ("make him super fast", "big blue + invisible", "everything") into powers
 function parseAbilities(text){
   const t=' '+String(text||'').toLowerCase()+' ';
   if(/\b(all|every|everything|max)\b/.test(t))return Object.keys(ABILITIES);
   return Object.keys(ABILITIES).filter(k=>ABILITIES[k].words.some(w=>t.includes(w)));
 }
 function creatorAbilities(n){const u=String(n||'').trim().toUpperCase();for(const k in CREATOR_AB)if(k.toUpperCase()===u&&isCreatorName(n))return CREATOR_AB[k]||[];return [];}
-function hasAbility(n,ab){return creatorAbilities(n).includes(ab);}
+// Abilities are either a built-in power ("speed") or one the owner made up: "c:<power>:<their name for it>"
+function abilityPower(entry){return String(entry).startsWith('c:')?String(entry).split(':')[1]:String(entry);}
+function abilityInfo(entry){
+  const p=abilityPower(entry),b=ABILITIES[p]||{label:p,icon:'✨',desc:''};
+  return String(entry).startsWith('c:')?{icon:b.icon,label:String(entry).split(':').slice(2).join(':'),power:b.label,desc:b.desc}:{icon:b.icon,label:b.label,power:b.label,desc:b.desc};
+}
+function hasAbility(n,ab){return creatorAbilities(n).some(e=>abilityPower(e)===ab);}
 // Owner powers that can be handed out
 function canRideBird(n){return isOwnerName(n)||hasAbility(n,'bigblue');}
 function canGoInvisible(n){return isOwnerName(n)||hasAbility(n,'invisible');}
@@ -5261,7 +5338,7 @@ function setCreators(data){
   }
   // tell a creator about any new ability the owner just gave them
   const fresh=creatorAbilities(me).filter(a=>!hadAb.includes(a));
-  if(fresh.length&&setCreators.loaded)setTimeout(()=>toast('🎁 The owner gave you a new ability! '+fresh.map(a=>ABILITIES[a].icon+' '+ABILITIES[a].label+': '+ABILITIES[a].desc).join(' · '),7000),wasCreator?0:6500);
+  if(fresh.length&&setCreators.loaded)setTimeout(()=>toast('🎁 The owner gave you a new ability! '+fresh.map(a=>{const i=abilityInfo(a);return i.icon+' '+i.label+': '+i.desc;}).join(' · '),7000),wasCreator?0:6500);
   setCreators.loaded=true;
   try{localStorage.setItem('keevys_creators',JSON.stringify(CREATORS));localStorage.setItem('keevys_creator_abilities',JSON.stringify(CREATOR_AB));}catch(e){}
   updateRoleUI();
@@ -5323,14 +5400,20 @@ function tsAddCreator(){
   if(!isOwnerName(tsGetName()))return;
   if(!name){err.textContent='Type their name first!';err.className='ts-err';return;}
   if(isOwnerName(name)){err.textContent='That\'s you, the owner! 👑';err.className='ts-err';return;}
-  const typed=abInp.value.trim(),abs=parseAbilities(typed);
-  if(typed&&!abs.length){err.innerHTML='I don\'t know that ability. Try: '+Object.values(ABILITIES).map(a=>a.icon+' '+a.label).join(', ')+' (or "everything").';err.className='ts-err';return;}
+  const typed=abInp.value.trim().replace(/[|,:"\\<>]/g,' ').replace(/\s+/g,' ').trim(),pick=document.getElementById('tsCreatorPower').value;
+  // Work out what to give. A short made-up name ("Laser Eyes") becomes the owner's own ability with that name;
+  // a sentence ("make him fast and let him ride big blue") or a built-in name gives the built-in powers.
+  const powers=pick!=='auto'?[pick]:parseAbilities(typed);
+  if(typed&&!powers.length){err.textContent=`What does "${typed}" do? Pick its power in the "What does it do?" list.`;err.className='ts-err';document.getElementById('tsCreatorPower').focus();return;}
+  const lc=typed.toLowerCase(),builtinName=Object.keys(ABILITIES).some(k=>k===lc||ABILITIES[k].label.toLowerCase()===lc);
+  const sentence=typed.length>24||/\b(and|everything|every|all)\b|\+/.test(lc);
+  const abs=!typed?(pick!=='auto'?[pick]:[]):(builtinName||sentence)?powers:powers.map(p=>'c:'+p+':'+typed);
   const already=isCreatorName(name),have=creatorAbilities(name);
   if(already&&!abs.filter(a=>!have.includes(a)).length){err.textContent=name+' is already a content creator'+(typed?' with that ability.':'. Type an ability to give them!');err.className='ts-err';return;}
-  err.textContent='';inp.value='';abInp.value='';
-  const what=abs.map(a=>ABILITIES[a].icon+' '+ABILITIES[a].label).join(', ');
+  err.textContent='';inp.value='';abInp.value='';document.getElementById('tsCreatorPower').value='auto';
+  const what=[...new Set(abs.map(a=>{const i=abilityInfo(a);return i.icon+' '+i.label+(a.startsWith('c:')?' ('+i.power+')':'');}))].join(', ');
   const done=()=>{toast(already?`🎁 ${name} got ${what}!`:`🎬 ${name} is now a CONTENT CREATOR!${what?' With '+what+'!':''}`,3500);[523,659,784].forEach((f,i)=>setTimeout(()=>beep(f,.12,'triangle',.25),i*90));};
-  if(LAN_MODE)loadCreators('?owner='+encodeURIComponent(tsGetName())+'&add='+encodeURIComponent(name)+(abs.length?'&abilities='+abs.join(','):'')).then(done);
+  if(LAN_MODE)loadCreators('?owner='+encodeURIComponent(tsGetName())+'&add='+encodeURIComponent(name)+(abs.length?'&abilities='+encodeURIComponent(abs.join(',')):'')).then(done);
   else{
     const real=CREATORS.find(c=>c.toUpperCase()===name.toUpperCase())||name;
     const ab={...CREATOR_AB};ab[real]=[...new Set([...(ab[real]||[]),...abs])];
@@ -5350,8 +5433,10 @@ function renderCreatorList(){
   for(const c of CREATORS){
     const row=document.createElement('div');row.className='creator-row';
     const abs=creatorAbilities(c);
-    const nm=document.createElement('span');nm.textContent='🎬 '+c+(abs.length?'  '+abs.map(a=>ABILITIES[a]?ABILITIES[a].icon:'').join(''):'');
-    if(abs.length)nm.title=abs.map(a=>ABILITIES[a]?ABILITIES[a].label:a).join(', ');
+    // built-in powers show as icons; made-up abilities also show their name
+    const custom=[...new Set(abs.filter(a=>String(a).startsWith('c:')).map(a=>abilityInfo(a).label))];
+    const nm=document.createElement('span');nm.textContent='🎬 '+c+(abs.length?'  '+[...new Set(abs.map(a=>abilityInfo(a).icon))].join('')+(custom.length?'  “'+custom.join('”, “')+'”':''):'');
+    if(abs.length)nm.title=abs.map(a=>{const i=abilityInfo(a);return i.label+(String(a).startsWith('c:')?' ('+i.power+')':'');}).join(', ');
     const x=document.createElement('button');x.textContent='✕ REMOVE';
     x.onclick=()=>{ // ask first so nobody gets removed by accident
       if(x.dataset.sure){tsRemoveCreator(c);return;}
@@ -5725,6 +5810,10 @@ function hostOpenPeer(code){
         if(S.running)coopOnPos(conn.peer,d);
       } else if(d.type==='COOP_ACT'){
         coopOnAct(conn.peer,d);
+      } else if(d.type==='COOP_SCARE'){
+        // a creator with Scare Power used it: scare the animatronics around them
+        const g=coopGuardsMap[conn.peer];
+        if(S.running&&g&&!g.downed&&hasAbility(g.name,'scare'))applyScare(g.x,g.z);
       } else if(d.type==='COOP_HIT'){
         const ch=chars[d.id],g=coopGuardsMap[conn.peer];
         if(S.running&&ch&&!ch.dead&&g&&!g.downed)hitAnimatronicGun(d.id,ch,g);
@@ -5945,6 +6034,7 @@ addEventListener('keydown',e=>{
     case'Digit1':case'Numpad1':if(canGoInvisible(MY_NAME||tsGetName())){toggleInvisible();break;}if(e.code==='Numpad1')break;
     case'Digit2':case'Digit3':case'Digit4':coopChat(+e.code.slice(5));break;
     case'Digit8':case'Numpad8':toggleMount();break;
+    case'KeyG':useScarePower();break;
     case'Space':case'KeyC':S.camUp?closeCams(true):openCams();break;
     case'KeyZ':if(io)toggleDoor('l');break;
     case'KeyX':if(io)toggleDoor('r');break;
@@ -6790,8 +6880,10 @@ function gpPoll(){
   } else {
     const io=inOffice(P.x,P.z);
     // Owner only: X + LB + RB together turns you invisible (and back). It replaces those buttons' normal jobs for that press.
-    const owner=canGoInvisible(MY_NAME||tsGetName()); // the owner, or a creator given Invisibility
-    if(owner&&held(2)&&held(4)&&held(5)&&(tap(2)||tap(4)||tap(5))){gpChordUsed=true;toggleInvisible();gpPrev=gp.buttons.map((_,i)=>held(i));return;}
+    const owner=canGoInvisible(MY_NAME||tsGetName())||myAbility('scare'); // the owner, or a creator with a bumper-combo ability
+    // Scare Power: LB + RB + Y together
+    if(myAbility('scare')&&held(4)&&held(5)&&tap(3)){gpChordUsed=true;useScarePower();gpPrev=gp.buttons.map((_,i)=>held(i));return;}
+    if(canGoInvisible(MY_NAME||tsGetName())&&held(2)&&held(4)&&held(5)&&(tap(2)||tap(4)||tap(5))){gpChordUsed=true;toggleInvisible();gpPrev=gp.buttons.map((_,i)=>held(i));return;}
     if(!held(2)&&!held(4)&&!held(5)&&!gpPrev[4]&&!gpPrev[5])gpChordUsed=false;
     const chording=owner&&(held(4)&&held(5)); // holding both bumpers: don't flick the flashlight while going for X
     // the owner's bumpers work the doors when let go (unless they were part of the invisibility combo)
@@ -6813,7 +6905,7 @@ function gpPoll(){
     if(!S.mounted&&tap(13))coopChat(3);
     if(tap(11))useMedkit();
     if(tap(8))toggleMount();
-    if(tap(9)&&owner)toggleInvisible(); // Start also works for the owner's invisibility (key 1)
+    if(tap(9)&&canGoInvisible(MY_NAME||tsGetName()))toggleInvisible(); // Start also works for invisibility (key 1)
   }
   gpPrev=gp.buttons.map((_,i)=>held(i));
 }

@@ -164,7 +164,8 @@ public static class LanServer {
   // Each line is "Name" or "Name|ability,ability" (abilities the owner gave them, like speed or bigblue).
   static readonly List<string> Creators = new List<string>();
   static readonly Dictionary<string, List<string>> Abilities = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-  static readonly string[] KnownAbilities = { "bigblue", "invisible", "speed", "health", "stamina", "tokens" };
+  // Built-in powers. The owner can also make up their own ability names: those are saved as "c:<power>:<name>".
+  static readonly string[] KnownAbilities = { "bigblue", "invisible", "speed", "health", "stamina", "tokens", "giant", "tiny", "glow", "scare", "shield", "nightvision" };
   static string CreatorsFile;
 
   static void LoadCreators() {
@@ -180,8 +181,22 @@ public static class LanServer {
     } catch { }
   }
   static void AddAbility(string name, string ab) {
-    ab = (ab ?? "").Trim().ToLowerInvariant();
-    if (Array.IndexOf(KnownAbilities, ab) < 0) return;
+    ab = (ab ?? "").Trim();
+    if (ab.StartsWith("c:", StringComparison.OrdinalIgnoreCase)) {
+      // a made-up ability: c:<power>:<the owner's name for it>
+      string[] p = ab.Split(new char[] { ':' }, 3);
+      if (p.Length < 3) return;
+      string power = p[1].Trim().ToLowerInvariant();
+      if (Array.IndexOf(KnownAbilities, power) < 0) return;
+      StringBuilder lb = new StringBuilder();
+      foreach (char ch in p[2]) if (ch >= 32 && ch != '|' && ch != ',' && ch != '"' && ch != '\\' && ch != '<' && ch != '>' && ch != ':') lb.Append(ch);
+      string label = lb.ToString().Trim(); if (label.Length > 24) label = label.Substring(0, 24);
+      if (label == "") return;
+      ab = "c:" + power + ":" + label;
+    } else {
+      ab = ab.ToLowerInvariant();
+      if (Array.IndexOf(KnownAbilities, ab) < 0) return;
+    }
     List<string> l; if (!Abilities.TryGetValue(name, out l)) { l = new List<string>(); Abilities[name] = l; }
     if (!l.Contains(ab)) l.Add(ab);
   }
@@ -243,7 +258,7 @@ public static class LanServer {
         List<string> l; if (!Abilities.TryGetValue(c, out l) || l.Count == 0) continue;
         if (!first) sb.Append(','); first = false;
         sb.Append("\"" + Esc(c) + "\":[");
-        for (int i = 0; i < l.Count; i++) { if (i > 0) sb.Append(','); sb.Append("\"" + l[i] + "\""); }
+        for (int i = 0; i < l.Count; i++) { if (i > 0) sb.Append(','); sb.Append("\"" + Esc(l[i]) + "\""); }
         sb.Append(']');
       }
       return sb.Append("}}").ToString();
