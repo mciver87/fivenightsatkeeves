@@ -2564,6 +2564,86 @@ function eaterAI(ch,dt){
     else{if(dd<=mv){ch.x=tx;ch.z=tz;ch.path.shift();}else{ch.x+=dx/dd*mv;ch.z+=dz/dd*mv;}if(dd>.01)ch.goalHead=Math.atan2(dx,dz);ch.moving=true;}
   }
 }
+// ── The shared Smiler and Jumpbox (host / solo only, like Eater): every guard meets the same ones ──
+const guardDist=(g,x,z)=>Math.hypot(g.x-x,g.z-z);
+function tellGuard(g,msg,ms){if(!g||g.local)toast(msg,ms||2500);else coopSend(g.pid,{type:'COOP_TOAST',msg});}
+// Is any guard looking at this spot? (your own view, or which way a teammate is facing)
+function watchedBy(x,y,z,maxD){return guards().find(g=>!g.downed&&!g.inv&&(g.local?playerCanSee(x,y,z,maxD):guardFaces(g,x,z,maxD)))||null;}
+function smilerAI(ch,dt){
+  const n=S.night||1;
+  if(ch.sStart>0){ch.sStart-=dt;ch.model.visible=false;ch.moving=false;return;}
+  ch.model.visible=true;
+  const gs=guards().filter(g=>!g.downed&&!g.inv);if(!gs.length){ch.moving=false;return;}
+  const nearest=(x,z)=>gs.reduce((b,g)=>!b||guardDist(g,x,z)<guardDist(b,x,z)?g:b,null);
+  const farChair=()=>{const far=CHAIRS.map((c,i)=>i).filter(i=>i!==ch.sChair&&gs.every(g=>guardDist(g,CHAIRS[i].x,CHAIRS[i].z)>18));
+    const pick=far.length?far:CHAIRS.map((c,i)=>i).filter(i=>i!==ch.sChair);return pick[(Math.random()*pick.length)|0];};
+  const sit=i=>{ch.sChair=i;ch.x=CHAIRS[i].x;ch.z=CHAIRS[i].z;ch.goalHead=CHAIRS[i].ry;ch.sChase=false;ch.watchT=0;ch.moving=false;};
+  const watcher=watchedBy(ch.x,ch.sChase?1.3:1.1,ch.z,18);
+  if(watcher){ // being looked at: he freezes, and if they keep looking he runs off to a far chair
+    ch.watchT=(ch.watchT||0)+dt;ch.moving=false;
+    if(ch.watchT>1.1){const was=ch.sChase;sit(farChair());ch.sMoveT=Math.max(9,27-n*3);giggle(.12);
+      tellGuard(watcher,was?'😁 You stared Smiler down! He ran back to hide on a chair...':'😁 You found Smiler! He ran off to hide on another chair...');}
+    return;
+  }
+  ch.watchT=Math.max(0,(ch.watchT||0)-dt*.5);
+  if(ch.sChase){
+    const tg=gs.find(g=>g.pid===ch.target)||nearest(ch.x,ch.z);
+    ch.sChaseT-=dt;ch.sRepath-=dt;
+    if(ch.sRepath<=0){ch.sRepath=.4;ch.sPath=findPath(ch.x,ch.z,tg.x,tg.z,false)||[];}
+    ch.moving=false;
+    if(ch.sPath.length){const [tx,tz]=ch.sPath[0],dx=tx-ch.x,dz=tz-ch.z,dd=Math.hypot(dx,dz),mv=(2.1+n*.2)*dt;
+      if(dd<=mv){ch.x=tx;ch.z=tz;ch.sPath.shift();}else{ch.x+=dx/dd*mv;ch.z+=dz/dd*mv;}if(dd>.01)ch.goalHead=Math.atan2(dx,dz);ch.moving=true;}
+    if(guardDist(tg,ch.x,ch.z)<1){catchGuard('smiler',tg);sit(farChair());ch.sMoveT=Math.max(9,27-n*3);}
+    else if(ch.sChaseT<=0||!ch.sPath.length&&!ch.moving)sit(farChair()); // gave up
+    return;
+  }
+  // sitting: close by and someone has turned their back? sometimes he hops off and chases them
+  const c=CHAIRS[ch.sChair]||CHAIRS[0],tg=nearest(c.x,c.z),dc=guardDist(tg,c.x,c.z);
+  if(dc>3.2&&dc<13&&!inOffice(tg.x,tg.z)&&los(c.x,c.z,tg.x,tg.z)&&Math.random()<dt*(.08+n*.04)){
+    Object.assign(ch,{sChase:true,target:tg.pid,sPath:[],sRepath:0,sChaseT:14});giggle(.14);
+    tellGuard(tg,'😁 Smiler got off his chair and is chasing you! Look at him to freeze him!',3500);return;
+  }
+  ch.sMoveT-=dt;
+  if(ch.sMoveT<=0){ // when nobody's looking, he moves to a chair closer to someone
+    ch.sMoveT=Math.max(8,26-n*3)*(.8+Math.random()*.4);
+    if(dc<3.2){catchGuard('smiler',tg);sit(farChair());return;}
+    const closer=CHAIRS.map((cc2,i)=>({i,d:guardDist(tg,cc2.x,cc2.z)})).filter(o=>o.i!==ch.sChair&&o.d<dc-2);
+    if(closer.length){
+      const step=closer.filter(o=>o.d>dc*.45),pick=(step.length?step:closer)[(Math.random()*(step.length||closer.length))|0];
+      if(pick.d<3.2){catchGuard('smiler',tg);sit(farChair());}else{sit(pick.i);if(pick.d<16)giggle(.06);}
+    }
+  }
+}
+function jumpboxAI(ch,dt){
+  const n=S.night||1,v=VENTS[ch.vent];if(!v){ch.model.visible=false;return;}
+  ch.model.visible=true;
+  const gs=guards().filter(g=>!g.downed&&!g.inv);
+  const front=[v.x+v.fx*.3,v.z+v.fz*.3];
+  if(ch.jPopT>=0){ // popping out of the vent: everyone in front of it gets got
+    ch.jPopT+=dt;ch.pop=ch.jPopT<1.3;ch.moving=ch.pop;
+    if(!ch.jHit&&ch.jPopT>=.22){ch.jHit=true;
+      const hit=gs.filter(g=>guardDist(g,v.x+v.fx*.45,v.z+v.fz*.45)<2.6);
+      hit.forEach(g=>{ch.hitCD=0;catchGuard('jumpbox',g);});
+      if(!hit.length){const near=gs.filter(g=>guardDist(g,v.x,v.z)<8);near.forEach(g=>tellGuard(g,'🎁 Jumpbox popped out... and missed you!',2000));}}
+    if(ch.jPopT>1.6){ch.jPopT=-1;ch.pop=false;ch.moving=false;ch.jCool=6;ch.jNear=0;
+      let nv=(Math.random()*VENTS.length)|0;if(nv===ch.vent)nv=(nv+1)%VENTS.length;ch.vent=nv;const w=VENTS[nv];ch.x=w.x+w.fx*.3;ch.z=w.z+w.fz*.3;}
+    return;
+  }
+  ch.x=front[0];ch.z=front[1];ch.pop=false;ch.moving=false;
+  if(ch.jCool>0){ch.jCool-=dt;return;}
+  // someone standing right next to his rattling vent for too long? POP!
+  const close=gs.some(g=>guardDist(g,v.x,v.z)<2.3);
+  ch.jNear=close?ch.jNear+dt:Math.max(0,ch.jNear-dt);
+  if(ch.jNear>Math.max(.7,1.9-n*.22)){ch.jPopT=0;ch.jHit=false;return;}
+  ch.jMoveT-=dt;
+  if(ch.jMoveT<=0){ // crawl to another vent (from Night 3 he often picks the one nearest someone)
+    ch.jMoveT=Math.max(10,22-n*2.5)*(.8+Math.random()*.4);
+    let nv;
+    if(n>=3&&Math.random()<.5&&gs.length){const g=gs[(Math.random()*gs.length)|0];let bd=Infinity;VENTS.forEach((o,i)=>{const d=guardDist(g,o.x,o.z);if(i!==ch.vent&&d<bd&&d>3){bd=d;nv=i;}});}
+    if(nv===undefined){nv=(Math.random()*VENTS.length)|0;if(nv===ch.vent)nv=(nv+1)%VENTS.length;}
+    ch.vent=nv;ch.jNear=0;const w=VENTS[nv];ch.x=w.x+w.fx*.3;ch.z=w.z+w.fz*.3;
+  }
+}
 // ── Playing as Eater, Smiler or Jumpbox ──
 const playedBySomeone=id=>!!(chars[id]&&chars[id].model.visible); // shared, player-run copy is out
 function nearestIdx(list,x,z){let bi=0,bd=Infinity;list.forEach((o,i)=>{const d=Math.hypot(o.x-x,o.z-z);if(d<bd){bd=d;bi=i;}});return bi;}
@@ -4069,6 +4149,8 @@ function initState(night){
   for(const id in chars){const ch=chars[id];
     if(ch.special){ // only shows up when a player is playing it (Eater also roams on his own, see eaterAI)
       Object.assign(ch,{room:'1A',idx:0,ai:0,mode:'idle',path:[],moving:false,hp:3,dead:false,stunT:0,hitCD:0,pop:false,watchT:0,goalHead:0,heading:0,x:25,z:12});
+      if(id==='smiler'&&CHAIRS.length){const far=CHAIRS.map((c,i)=>i).filter(i=>Math.hypot(CHAIRS[i].x-25,CHAIRS[i].z-35)>20);const ci=far[(Math.random()*far.length)|0]||0;Object.assign(ch,{sChair:ci,x:CHAIRS[ci].x,z:CHAIRS[ci].z,sStart:15,sMoveT:24,sChase:false,sPath:[],sRepath:0,sChaseT:0});}
+      if(id==='jumpbox'&&VENTS.length){const vi=(Math.random()*VENTS.length)|0,v=VENTS[vi];Object.assign(ch,{vent:vi,x:v.x+v.fx*.3,z:v.z+v.fz*.3,jMoveT:12,jNear:0,jPopT:-1,jCool:0,pop:false});}
       if(id==='eater'){const c=farCell(25);Object.assign(ch,{x:cc(c[0]),z:cc(c[1]),eMode:'wait',eWait:25+Math.random()*20,eFlee:0,eRepath:0,lightTold:{}});}
       ch.model.visible=!!ch.playerControlled;continue;
     }
@@ -4223,6 +4305,8 @@ function updateChar(ch,dt){
   if(ch.hitCD>0)ch.hitCD-=dt; // a short pause between hits so one touch is one hit
   if(ch.special&&!ch.playerControlled){
     if(ch.id==='eater'){eaterAI(ch,dt);return;} // one shared Eater for everyone, run by the host (or the solo game)
+    if(ch.id==='smiler'){smilerAI(ch,dt);return;}   // the same goes for Smiler...
+    if(ch.id==='jumpbox'){jumpboxAI(ch,dt);return;} // ...and Jumpbox
     ch.model.visible=false;return; // nobody is playing it
   }
   // If an animatronic player controls this character, skip all AI: walking into a guard hits them
