@@ -396,6 +396,10 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
     <div class="char-card"><div class="emoji">🕷️</div><div class="lbl">EATER</div></div>
     <div class="char-card"><div class="emoji">😁</div><div class="lbl">SMILER</div></div>
     <div class="char-card"><div class="emoji">🎁</div><div class="lbl">JUMPBOX</div></div>
+    <div class="char-card"><div class="emoji">🧸</div><div class="lbl">LITTLE KEEVY</div></div>
+    <div class="char-card"><div class="emoji">🔩</div><div class="lbl">ROBOT</div></div>
+    <div class="char-card"><div class="emoji">🐰</div><div class="lbl">LEETRAP</div></div>
+    <div class="char-card"><div class="emoji">🎭</div><div class="lbl">MIL-MIL</div></div>
   </div>
   <div id="ts-name-row">
     <label>NAME:</label>
@@ -730,6 +734,7 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
   <div id="ahp-cado" class="anim-hpbar"><div class="ahp-outer"><div class="ahp-fill"></div></div></div>
   <div id="ahp-poopy" class="anim-hpbar"><div class="ahp-outer"><div class="ahp-fill"></div></div></div>
   <div id="ahp-lily" class="anim-hpbar"><div class="ahp-outer"><div class="ahp-fill"></div></div></div>
+  <div id="ahp-robot" class="anim-hpbar"><div class="ahp-outer"><div class="ahp-fill"></div></div></div>
   <div id="ahp-golden" class="anim-hpbar"><div class="ahp-outer"><div class="ahp-fill"></div></div></div>
 
   <!-- GAME OVER -->
@@ -789,16 +794,19 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
 // ═══════════════════════════════════════
 
 const CAM_NAMES={'1A':'Show Stage','1B':'Dining Hall','1C':'Supply Room','2A':'West Hall','2B':'West Corner','3':'East Hall','4A':'East Corner','5':'Pirate Cove','6':'Kitchen','7':'Arcade','8':'Party Room','9':'Ball Pit','10':'Prize Corner','11':'Laser Tag','12':'Basement','13':'Front Lobby','14':'Parking Lot'};
-const ROUTES={keevy:['1A','1B','2A','2B','L'],cado:['1A','1B','1C','2A','2B','L'],poopy:['1A','1B','6','3','4A','R'],lily:['5','3','4A','R']};
-const AI_LEVELS={keevy:[0,3,6,9,13],cado:[3,5,8,11,15],poopy:[0,2,5,8,12],lily:[1,3,6,9,14]};
+const ROUTES={robot:['1A','1B','3','4A','R'],keevy:['1A','1B','2A','2B','L'],cado:['1A','1B','1C','2A','2B','L'],poopy:['1A','1B','6','3','4A','R'],lily:['5','3','4A','R']};
+const AI_LEVELS={robot:[1,3,5,8,12],keevy:[0,3,6,9,13],cado:[3,5,8,11,15],poopy:[0,2,5,8,12],lily:[1,3,6,9,14]};
 const CHARS={keevy:{name:'Keevy',emoji:'🤖',color:'#ff3333',msg:"IT'S ME"},cado:{name:'Balloon Boy',emoji:'🎈',color:'#44aaff',msg:"HA HA HA! I'M SO HAPPY!"},poopy:{name:'Poopy',emoji:'💩',color:'#8B4513',msg:'YOU STEPPED IN IT'},lily:{name:'Lily',emoji:'🤖',color:'#2288ff',msg:'ARRR'},golden:{name:'Golden Keevy',emoji:'👾',color:'#FFD700',msg:"I'M STILL HERE"},
   littlekeevy:{name:'Little Keevy',emoji:'🧸',color:'#ff6699',msg:'YAY, I WON!'},
   eater:{name:'Eater',emoji:'🕷️',color:'#b36bff',msg:'NOM NOM... JUST KIDDING!'},
   smiler:{name:'Smiler',emoji:'😁',color:'#ffdd55',msg:'YOU FORGOT TO LOOK! SMILE!'},
-  jumpbox:{name:'Jumpbox',emoji:'🎁',color:'#ff5577',msg:'POP! SURPRISE!'}};
+  jumpbox:{name:'Jumpbox',emoji:'🎁',color:'#ff5577',msg:'POP! SURPRISE!'},
+  robot:{name:'Robot',emoji:'🔩',color:'#66ddff',msg:'SYSTEM ERROR... GUARD FOUND'},
+  leetrap:{name:'Leetrap',emoji:'🐰',color:'#a8b04a',msg:'YOU WOKE ME UP'},
+  milmil:{name:'Mil-Mil',emoji:'🎭',color:'#dddddd',msg:'POP GOES THE GUARD'}};
 // Eater, Smiler and Jumpbox never have scary jumpscares (always the friendly pop-up and a silly sound)
 const FRIENDLY_JS=['eater','smiler','jumpbox'];
-const SPECIAL_ANIMS=['eater','smiler','jumpbox']; // playable, but not part of the normal stage-to-office AI
+const SPECIAL_ANIMS=['eater','smiler','jumpbox','leetrap','milmil']; // playable, but not part of the normal stage-to-office AI
 const HOUR_LEN=45; // seconds per in-game hour
 
 // ── MAP (grid of 2m cells) ── 0 floor · 1 wall · 2 window · 3 door · 4 table · 5 solid prop (drawn separately)
@@ -836,6 +844,7 @@ carve(17,1,19,1);grid[1][16]=6;           // backstage corridor, behind the show
 carve(25,7,28,9);grid[8][24]=6;           // the freezer, behind the kitchen
 carve(20,23,22,27);grid[25][19]=6;        // Keevy's secret lab, inside the basement
 carve(27,26,31,28);grid[25][29]=6;        // the treasure vault, behind laser tag
+carve(24,26,25,29);grid[25][25]=6;grid[29][24]=grid[29][25]=5; // Leetrap's throne room, behind laser tag (the throne fills the back)
 // Outside: the front lobby opens onto the parking lot, and a staff exit leads out back
 carve(25,2,33,5);grid[4][24]=0;           // front lobby (through the back of Pirate Cove)
 grid[3][34]=0;grid[4][34]=0;              // the front doors
@@ -886,9 +895,9 @@ function roomAt(x,z){
   return'?';
 }
 
-const STAGE_SPOT={keevy:[25,3.6],cado:[21.5,3.8],poopy:[28.5,3.8]};
+const STAGE_SPOT={keevy:[25,3.6],cado:[21.5,3.8],poopy:[28.5,3.8],robot:[31.3,4]};
 const ROOMS={'1B':[25,11],'1C':[6,10],'6':[43,16],'2A':[17,22],'2B':[17,30.6],'3':[33,22],'4A':[33,30.6],'L':[17,33],'R':[33,33],'5':[45,9]};
-const OFF={keevy:[-1.3,0],cado:[1.3,0],poopy:[0,1.3],lily:[0,-1.3]};
+const OFF={keevy:[-1.3,0],cado:[1.3,0],poopy:[0,1.3],lily:[0,-1.3],robot:[1.3,-1.3]};
 function spotOf(id,room){
   if(room==='1A')return(STAGE_SPOT[id]||[25,4]).slice();
   const b=ROOMS[room];
@@ -921,7 +930,7 @@ const YARD_SPOTS=[[78,18],[82,37],[80,58],[60,72],[30,70],[12,74],[60,7]];
 
 // ── STATE ──
 const kidMode=true; // always on — keeps the game friendly for kids
-const KID_MSG={keevy:'BOOP! TAG, YOU\'RE IT!',cado:'HA HA HA! GOT YA!',poopy:'SPLOOSH! TICKLE TICKLE!',lily:'AHOY! CAUGHT YA, MATEY!',golden:'PEEKABOO!',littlekeevy:'YAY, I WON!',eater:'NOM NOM! ...JUST KIDDING! 🕷️',smiler:'SMILE! YOU FOUND ME! 😁',jumpbox:'POP! SURPRISE! 🎁'};
+const KID_MSG={keevy:'BOOP! TAG, YOU\'RE IT!',cado:'HA HA HA! GOT YA!',poopy:'SPLOOSH! TICKLE TICKLE!',lily:'AHOY! CAUGHT YA, MATEY!',golden:'PEEKABOO!',littlekeevy:'YAY, I WON!',eater:'NOM NOM! ...JUST KIDDING! 🕷️',smiler:'SMILE! YOU FOUND ME! 😁',jumpbox:'POP! SURPRISE! 🎁',robot:'BEEP BOOP! TAG, YOU ARE IT! 🔩',leetrap:'YAWN... YOU WOKE ME UP! TAG! 🐰',milmil:'POP GOES THE GUARD! 🎭'};
 let S={running:false},selectedNight=1,audioCtx=null,started=false;
 let renderer,scene,camera,secCam,raycaster,clock;
 const Lt={};let buttons=[],btnMats={},lampMats={},chars={},golden=null,battery=null,jsModel=null,fan=null;
@@ -1360,6 +1369,13 @@ function fnafBear(o){
   if(o.ears==='round')[-1,1].forEach(s=>{mesh(G.sph(.13,14),fur,s*.3,.34,-.04,head).scale.set(1,1,.45);mesh(G.sph(.075),dark,s*.3,.34,.02,head).scale.set(1,1,.3);});
   if(o.ears==='fox')[-1,1].forEach(s=>{const e=mesh(G.cone(.12,s>0?.26:.38,6),fur,s*.24,s>0?.36:.4,-.02,head);e.rotation.z=-s*.35;const i=mesh(G.cone(.07,s>0?.16:.26,6),dark,s*.235,s>0?.35:.38,.04,head);i.rotation.z=-s*.35;
     if(s>0)mesh(G.cyl(.012,.012,.12,6),metal,s*.29,.5,-.02,head).rotation.z=-s*.35;}); // one ear torn short, its metal frame poking out
+  // long rabbit ears; on a torn suit the right one is ripped off halfway, showing its metal frame
+  if(o.ears==='bunny')[-1,1].forEach(s=>{
+    const torn=o.torn&&s>0,e=new THREE.Group();e.position.set(s*.17,.3,-.04);e.rotation.z=-s*(torn?.5:.14);e.rotation.x=-.12;head.add(e);
+    const len=torn?.34:.78;
+    mesh(G.box(.15,len,.07),fur,0,len/2,0,e).scale.set(1,1,1);mesh(G.box(.07,len*.85,.02),dark,0,len*.45,.04,e);
+    if(torn){mesh(G.cyl(.012,.012,.36,6),metal,.02,len+.16,0,e);mesh(G.cyl(.012,.012,.3,6),metal,-.03,len+.13,0,e).rotation.z=.2;}
+  });
   // hats sit on the slightly bigger head
   const hatG=new THREE.Group();hatG.scale.setScalar(1.1);hatG.position.y=-.02;head.add(hatG);
   bearHats(o,hatG,u,acc);
@@ -1574,7 +1590,121 @@ function jumpboxModel(){
   for(let i=0;i<10;i++){const a=i/10*Math.PI*2;mesh(G.sph(.07,8),M(i%2?0xffffff:0xffcc22),Math.cos(a)*.17,-.24,Math.sin(a)*.17,head);}
   return g;
 }
+// ── ROBOT: a tall plated animatronic with a hole right through his chest and a giant bolt for a head (faces +z) ──
+function robotModel(){
+  const g=new THREE.Group(),u=g.userData;
+  u.t=Math.random()*10;u.headY=2.66;u.eyeI=2.4;u.bob=0;
+  const plate=M(0xa8b4c4,{metalness:.35,roughness:.4}),dark=M(0x3a3f47,{metalness:.4,roughness:.45}),metal=endoM();
+  const rust=M(0x6a4a30,{metalness:.4,roughness:.8}),glow=E(0x33ddff,1.6),brass=M(0xc9a24a,{metalness:.5,roughness:.3});
+  u.eyeMat=E(0xff2a2a,u.eyeI);
+  const box=(w,h,d,r,m,x,y,z,p)=>mesh(guardRoundedBox(w,h,d,r),m,x,y,z,p||g);
+  // legs: plated thigh and shin with bare metal knees and ankles
+  const leg=s=>{const pv=new THREE.Group();pv.position.set(s*.2,1.08,0);g.add(pv);
+    mesh(G.sph(.1,12),metal,0,0,0,pv);box(.2,.4,.22,.05,plate,0,-.25,0,pv);
+    mesh(G.cyl(.05,.05,.1,8),metal,0,-.5,0,pv);mesh(G.sph(.07,10),metal,0,-.5,0,pv);
+    box(.18,.38,.2,.05,plate,0,-.74,0,pv);box(.16,.04,.21,.01,glow,0,-.62,.01,pv);
+    pv.userData.end=box(.24,.13,.36,.04,dark,0,-1.0,.06,pv);return pv;};
+  u.legL=leg(-1);u.legR=leg(1);
+  box(.44,.22,.28,.07,dark,0,1.12,0);
+  // the torso is a thick plate with a round hole straight through the middle, rimmed with glowing light
+  const sh=new THREE.Shape();sh.moveTo(-.36,-.42);sh.lineTo(.36,-.42);sh.lineTo(.42,.4);sh.lineTo(-.42,.4);sh.closePath();
+  const hole=new THREE.Path();hole.absarc(0,-.02,.17,0,Math.PI*2,true);sh.holes.push(hole);
+  const tg=new THREE.ExtrudeGeometry(sh,{depth:.3,bevelEnabled:true,bevelSize:.04,bevelThickness:.04,bevelSegments:2,curveSegments:28});tg.translate(0,0,-.15);
+  mesh(tg,plate,0,1.62,0,g);
+  [-.2,.2].forEach(z=>mesh(new THREE.TorusGeometry(.175,.022,8,32),glow,0,1.6,z,g));
+  // gears, rivets, wires and a little rust, so he looks like an old machine
+  for(let i=0;i<8;i++){const a=i/8*Math.PI*2;mesh(G.sph(.018,6),dark,Math.cos(a)*.3,1.62+Math.sin(a)*.33,.2,g);}
+  [[-.27,1.92],[.27,1.32]].forEach(([x,y])=>{const r=mesh(G.sph(.07,8),rust,x,y,.19,g);r.scale.set(1,.6,.2);});
+  [-1,1].forEach(s=>{const w=tailTube([[s*.1,1.75,.18],[s*.14,1.6,.24],[s*.08,1.45,.2]],.01,M(s>0?0xaa2222:0x2244aa));g.add(w);});
+  box(.62,.06,.34,.02,glow,0,1.98,0);
+  // arms
+  const arm=s=>{const pv=new THREE.Group();pv.position.set(s*.52,1.92,0);g.add(pv);
+    mesh(G.sph(.12,14),plate,0,0,0,pv);mesh(G.sph(.06,10),metal,0,0,0,pv);
+    box(.15,.36,.16,.05,plate,0,-.22,0,pv);mesh(G.sph(.06,10),metal,0,-.44,0,pv);
+    box(.13,.34,.14,.04,plate,0,-.64,0,pv);box(.14,.03,.15,.01,glow,0,-.55,.005,pv);
+    fnafHand(pv,-.88,dark,metal).scale.setScalar(.9);return pv;};
+  u.armL=arm(-1);u.armR=arm(1);
+  // the bolt: a threaded neck, a washer and a big six-sided bolt head with the face on its front
+  const shank=new THREE.Group();shank.position.y=2.2;g.add(shank);
+  mesh(G.cyl(.11,.11,.46,16),brass,0,0,0,shank);
+  for(let i=0;i<6;i++){const th=mesh(new THREE.TorusGeometry(.115,.018,6,20),brass,0,-.18+i*.07,0,shank);th.rotation.x=Math.PI/2+.12;}
+  mesh(G.cyl(.4,.4,.05,24),brass,0,2.43,0,g);
+  const head=new THREE.Group();head.position.y=u.headY;g.add(head);u.head=head;
+  const hex=mesh(G.cyl(.37,.37,.42,6),brass,0,0,0,head);hex.rotation.y=Math.PI/6; // a flat face points forward
+  const fz=.37*Math.cos(Math.PI/6);
+  mesh(G.box(.3,.05,.05),M(0x111111),0,.22,0,head);mesh(G.box(.05,.05,.3),M(0x111111),0,.22,0,head); // the slot on top
+  [-1,1].forEach(s=>{
+    mesh(G.cyl(.075,.075,.04,16),M(0x050505),s*.11,.06,fz,head).rotation.x=Math.PI/2;
+    mesh(new THREE.CircleGeometry(.04,16),u.eyeMat,s*.11,.06,fz+.022,head);
+    mesh(G.box(.11,.022,.02),M(0x111111),s*.11,.14,fz+.01,head).rotation.z=s*.25; // stern brows
+  });
+  const jaw=new THREE.Group();jaw.position.set(0,-.09,fz);head.add(jaw);u.jaw=jaw;
+  mesh(G.box(.26,.07,.03),M(0x050505),0,0,0,jaw);
+  for(let i=-2;i<=2;i++)mesh(G.box(.038,.03,.02),M(0xdddddd,{metalness:.6}),i*.05,.02,.012,jaw);
+  return g;
+}
+// ── MIL-MIL: a striped puppet hiding in a big wind-up jack-in-the-box (faces +z) ──
+function milmilModel(){
+  const g=new THREE.Group(),u=g.userData;
+  u.t=Math.random()*10;u.headY=1.95;u.eyeI=2;u.bob=0;
+  const black=M(0x0d0d10,{roughness:.6}),white=M(0xf2f2f2,{roughness:.4}),mask=M(0xf5f0ea,{roughness:.25});
+  u.eyeMat=E(0xffffff,u.eyeI);
+  const striped=(len,r,par,y)=>{const grp=new THREE.Group();grp.position.y=y;par.add(grp);
+    for(let i=0;i<6;i++)mesh(G.cyl(r,r,len/6,10),i%2?white:black,0,-len/12-i*len/6,0,grp);return grp;};
+  // long thin striped legs and arms, a skinny black body with three white buttons
+  [-1,1].forEach(s=>{const l=striped(.9,.04,g,.95);l.position.x=s*.1;});
+  mesh(G.cyl(.13,.17,.7,14),black,0,1.3,0,g);
+  [1.45,1.3,1.15].forEach(y=>mesh(G.sph(.03,8),white,0,y,.15,g));
+  u.armL=new THREE.Group();u.armL.position.set(-.19,1.6,0);g.add(u.armL);
+  u.armR=new THREE.Group();u.armR.position.set(.19,1.6,0);g.add(u.armR);
+  [u.armL,u.armR].forEach(a=>{striped(.95,.032,a,0);mesh(G.cone(.03,.16,6),black,0,-1.02,0,a).rotation.x=Math.PI;});
+  // white mask face: hollow black eyes with glowing pupils, purple tear lines, rosy cheeks and a red smile
+  const head=new THREE.Group();head.position.y=u.headY;g.add(head);u.head=head;
+  mesh(G.sph(.2,22),mask,0,0,0,head).scale.set(.9,1.05,.95);
+  [-1,1].forEach(s=>{
+    mesh(G.sph(.05,12),M(0x000000),s*.07,.04,.16,head).scale.set(1,1.2,.5);
+    mesh(G.sph(.014,8),u.eyeMat,s*.07,.04,.185,head);
+    mesh(G.box(.012,.12,.01),M(0x7a2aa8),s*.07,-.05,.175,head);                // tear line
+    mesh(G.sph(.035,10),M(0xe0405a),s*.11,-.06,.15,head).scale.set(1,1,.4);   // rosy cheek
+  });
+  const jaw=new THREE.Group();jaw.position.set(0,-.1,.17);head.add(jaw);u.jaw=jaw;
+  mesh(new THREE.TorusGeometry(.04,.012,6,14,Math.PI),M(0xcc1122),0,0,0,jaw).rotation.z=Math.PI;
+  return g;
+}
+function milmilBox(){
+  const g=new THREE.Group();
+  const black=M(0x111114,{roughness:.5}),white=M(0xeeeeee,{roughness:.5}),gold=M(0xd4a017,{metalness:.85,roughness:.25});
+  // a big black-and-white striped box with gold trim and a gold star
+  for(let i=0;i<4;i++){const side=new THREE.Group();side.rotation.y=i*Math.PI/2;g.add(side);
+    for(let k=0;k<5;k++)mesh(G.box(.18,.9,.05),k%2?white:black,-.36+k*.18,.45,.45,side);
+    mesh(G.box(.94,.05,.06),gold,0,.9,.46,side);mesh(G.box(.94,.05,.06),gold,0,.02,.46,side);}
+  const star=new THREE.Shape();for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,r=i%2?.06:.14;i?star.lineTo(Math.cos(a)*r,Math.sin(a)*r):star.moveTo(Math.cos(a)*r,Math.sin(a)*r);}
+  mesh(new THREE.ShapeGeometry(star),gold,0,.5,.48,g);
+  const lid=new THREE.Group();lid.position.set(0,.92,-.45);g.add(lid);g.userData.lid=lid;
+  mesh(G.box(.94,.05,.94),black,0,0,.45,lid);
+  // the crank on the side
+  const crank=new THREE.Group();crank.position.set(.5,.55,0);g.add(crank);g.userData.crank=crank;
+  mesh(G.cyl(.03,.03,.16,8),gold,.08,0,0,crank).rotation.z=Math.PI/2;
+  mesh(G.box(.04,.26,.04),gold,.16,.1,0,crank);
+  mesh(G.cyl(.04,.04,.12,8),M(0xaa1122),.22,.22,0,crank).rotation.z=Math.PI/2;
+  return g;
+}
+// The giant chair Leetrap sleeps in: red velvet, carved dark wood and gold (the sitter faces +z)
+function giantThrone(){
+  const g=new THREE.Group();
+  const wood=M(0x2a160c,{roughness:.6}),velvet=M(0x5a0d16,{roughness:.95}),gold=M(0xd4a017,{metalness:.85,roughness:.28});
+  [[-1,-1],[-1,1],[1,-1],[1,1]].forEach(([a,b])=>mesh(G.cyl(.08,.1,.85,10),wood,a*.85,.42,b*.6,g));
+  mesh(G.box(1.9,.18,1.45),wood,0,.9,0,g);mesh(G.box(1.7,.16,1.3),velvet,0,1.06,.02,g);
+  mesh(G.box(1.9,3.2,.22),wood,0,2.5,-.72,g);mesh(G.box(1.55,2.6,.08),velvet,0,2.5,-.6,g);
+  [-1,1].forEach(s=>{mesh(G.box(.2,.55,1.3),wood,s*.95,1.25,0,g);mesh(G.box(.24,.06,1.36),gold,s*.95,1.54,0,g);mesh(G.sph(.1,10),gold,s*.95,1.6,.66,g);});
+  mesh(G.box(2,.08,.26),gold,0,4.1,-.72,g);
+  for(let i=0;i<5;i++){const c=mesh(G.cone(.09,.34,6),gold,-.7+i*.35,4.3,-.72,g);}
+  mesh(G.sph(.12,12),M(0x22aa44,{metalness:.3,roughness:.1,emissive:0x0a3a14}),0,3.75,-.6,g); // a green jewel
+  return g;
+}
 function buildAnimatronic(id){
+  if(id==='robot')return robotModel();
+  if(id==='milmil')return milmilModel();
   if(id==='eater')return eaterModel();
   if(id==='smiler')return smilerModel();
   if(id==='jumpbox'){const m=jumpboxModel();m.userData.spring.scale.y=1;return m;}
@@ -1584,7 +1714,9 @@ function buildAnimatronic(id){
     keevy:{body:0x5a5a5a,belly:0x7a7a7a,dark:0x1a1a1a,accent:0xaa0000,eye:0xff1a1a,ears:'round',hat:'top',bow:true,hatFace:true,mic:true},
     lily:{body:0x2e5a8c,belly:0x4878aa,dark:0x0a1018,accent:0x0055ee,eye:0x2a8cff,ears:'fox',hat:'pirate',patch:true,hook:true,snout:1.45,fangs:true,torn:true},
     golden:{body:0x7a6418,belly:0x8a7424,dark:0x1c1600,accent:0x3e3600,eye:0xffcc00,ears:'round',hat:'top',bow:true,oneEye:true},
-    littlekeevy:{body:0x6e6e6e,belly:0xa0a0a0,dark:0x1a1a1a,accent:0xff3366,eye:0x66ddff,eyeI:2.6,ears:'round',bow:true}
+    littlekeevy:{body:0x6e6e6e,belly:0xa0a0a0,dark:0x1a1a1a,accent:0xff3366,eye:0x66ddff,eyeI:2.6,ears:'round',bow:true},
+    // a withered, rotting olive-green rabbit suit, torn open everywhere
+    leetrap:{body:0x6e6a34,belly:0x8c8650,dark:0x1a1a0e,accent:0x3a3a1a,eye:0xffffff,eyeI:2.4,ears:'bunny',torn:true,fangs:false}
   }[id];
   if(!P)return buildModel(id);
   const m=fnafBear(P);
@@ -1608,7 +1740,7 @@ const GFX_GPU=(()=>{
 })();
 // 0 = full, 1 = lower resolution, 2 = also fewer lights, 3 = lowest resolution
 let gfxLevel=GFX_GPU.software?3:0;
-const GFX_MINOR_LIGHTS=['supply','cove','kitchen','doorLfill','doorRfill','js','arcade','party','ballpit','prize','basement','lobby','lotE','lotS'];
+const GFX_MINOR_LIGHTS=['supply','cove','kitchen','doorLfill','doorRfill','js','arcade','party','ballpit','prize','basement','lobby','lotE','lotS','leetrap'];
 function gfxPixelRatio(){
   const dpr=window.devicePixelRatio||1;
   if(gfxMode==='high')return Math.min(dpr,1.5);
@@ -1760,6 +1892,7 @@ const SECRETS=[
   {id:'freezer',  name:'The Freezer',    c:24,r:8, fx:48,  fz:17,  ry:-Math.PI/2},
   {id:'lab',      name:'Keevy\'s Secret Lab',c:19,r:25,fx:38,fz:51, ry:-Math.PI/2},
   {id:'vault',    name:'The Treasure Vault',c:29,r:25,fx:59,fz:50, ry:Math.PI},
+  {id:'throne',   name:'Leetrap\'s Throne Room',c:25,r:25,fx:51,fz:50, ry:Math.PI},
 ];
 const SECRET_REWARD=25;
 let secretsFound=new Set();try{secretsFound=new Set(JSON.parse(localStorage.getItem('keevys_secrets')||'[]'));}catch(e){}
@@ -1859,10 +1992,13 @@ function buildMoreRooms(){
   const chest=new THREE.Group();chest.position.set(59,0,53);scene.add(chest);
   mesh(G.box(1.2,.7,.8),M(0x6b3a1a),0,.35,0,chest);mesh(G.box(1.25,.12,.85),gold,0,.72,0,chest);mesh(G.box(.15,.2,.05),gold,0,.5,-.42,chest);
   const vs=textPlane(3,.5,"👑 KEEVE'S VAULT 👑",{bg:'#2a1a00',color:'#ffd700',size:40});vs.position.set(56,2.4,52.06);scene.add(vs);
-  // a faint clue on the room side of every secret wall
+  // a button on the wall of every secret room: red for Leetrap's throne room, blue for all the others
   for(const s of SECRETS){
-    const clue=new THREE.Mesh(new THREE.PlaneGeometry(.55,.55),new THREE.MeshBasicMaterial({transparent:true,opacity:.55,depthWrite:false,map:canvasTex(64,64,(g,W,H)=>{g.clearRect(0,0,W,H);g.font='44px serif';g.textAlign='center';g.textBaseline='middle';g.globalAlpha=.8;g.fillText('✋',W/2,H/2);})}));
-    clue.position.set(s.fx+(s.ry===Math.PI?0:-.02),1.3,s.fz+(s.ry===Math.PI?-.02:0));clue.rotation.y=s.ry;scene.add(clue);s.clue=clue;
+    const red=s.id==='throne',col=red?0xff2233:0x2a7bff;
+    const btn=new THREE.Group();btn.position.set(s.fx+(s.ry===Math.PI?0:-.01),1.3,s.fz+(s.ry===Math.PI?-.01:0));btn.rotation.y=s.ry;scene.add(btn);
+    mesh(G.box(.34,.34,.04),M(0x2a2c30,{metalness:.7,roughness:.4}),0,0,.02,btn);
+    const cap=mesh(G.cyl(.1,.11,.07,20),new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:.9,roughness:.3}),0,0,.07,btn);cap.rotation.x=Math.PI/2;
+    btn.userData.cap=cap;s.clue=btn;s.color=red?'red':'blue';
   }
 }
 function moreRoomLights(po){
@@ -1916,9 +2052,11 @@ function stairsGo(x,z,yaw,msg){
 function moreRoomsHint(){
   if(S.camUp||S.downed)return;
   const h=document.getElementById('hint');
-  if(secretAt()){h.className='';h.textContent='[E] Something is odd about this wall...';}
+  const sa=secretAt();
+  if(sa){h.className='';h.textContent=`[E] Press the ${sa.color||'blue'} button`;}
   else if(nearAndFacing(25,37.9,2.2)){h.className='';h.textContent='[E] EXIT';}
   else if(nearAndFacing((GW-1)*C,40,2.6)){h.className='';h.textContent='[E] Front gate';}
+  else if(S.milmil&&!S.milmil.done&&S.milmil.popT<0&&!playedBySomeone('milmil')&&nearAndFacing(S.milmil.x,S.milmil.z,2.1)){h.className='';h.textContent=`[E] Crank the box... (${S.milmil.cranks}/${MILMIL_CRANKS})`;}
 }
 
 // ═══════════ OUTSIDE: parking lot, back lot and the property fence ═══════════
@@ -2380,6 +2518,7 @@ function buildFriendsWorld(){
   friendCells=[...seen].map(i=>[i%GW,(i/GW)|0]).filter(([c,r])=>!isOfficeCell(c,r)&&grid[r][c]===0);
   FR.eater=buildAnimatronic('eater');FR.smiler=buildAnimatronic('smiler');FR.jumpbox=jumpboxModel();
   Object.values(FR).forEach(m=>{m.visible=false;scene.add(m);});
+  buildLeetrapMilmil();
 }
 // ── The shared Eater (host / solo only; everyone else sees him through the normal animatronic sync) ──
 function eaterFleeCh(ch,msg,g){
@@ -2501,12 +2640,173 @@ function specialRender(dt){
     else v.gr.position.x=0;
   }
 }
+// ═══════════ LEETRAP & MIL-MIL ═══════════
+//  🐰 Leetrap sleeps on a giant throne in a secret room behind Laser Tag. Stay near him too long and he wakes up and chases you.
+//  🎭 Mil-Mil hides in one big jack-in-the-box somewhere in the pizzeria. Stand next to it and press E to crank it; he pops out with a prize.
+// Like Golden Keevy, each guard has their own (unless a player is playing as them).
+const THRONE={x:50,z:58.7},LT={model:null,throne:null},MM={box:null,model:null};
+const MILMIL_SPOTS=[[57,27,'Prize Corner'],[11,25.5,'Arcade'],[38,24,'Party Room'],[65,9,'Front Lobby'],[8,36,'Ball Pit'],[56,40,'Laser Tag'],[52,70,'Back Lot'],[27,51,'Basement']];
+const MILMIL_CRANKS=10;
+function buildLeetrapMilmil(){
+  LT.throne=giantThrone();LT.throne.position.set(THRONE.x,0,THRONE.z);LT.throne.rotation.y=Math.PI;scene.add(LT.throne); // faces the door (north)
+  LT.model=buildAnimatronic('leetrap');LT.model.visible=false;scene.add(LT.model);
+  Lt.leetrap=new THREE.PointLight(0x99aa55,.7,9,1.5);Lt.leetrap.position.set(50,3.6,55);scene.add(Lt.leetrap);
+  const sign=textPlane(2.6,.5,'DO NOT WAKE HIM',{bg:'#1a1a0a',color:'#a8b04a',size:42});sign.position.set(50,3.2,52.06);scene.add(sign);
+  MM.box=milmilBox();MM.box.visible=false;scene.add(MM.box);
+  MM.model=buildAnimatronic('milmil');MM.model.visible=false;scene.add(MM.model);
+}
+// Sitting on the throne (legs dangling off the giant seat) or standing to chase
+function leetrapPose(m,sit,asleep){
+  const u=m.userData;
+  if(sit){u.legL.rotation.x=u.legR.rotation.x=-1.45;u.armL.rotation.set(-.55,0,-.12);u.armR.rotation.set(-.55,0,.12);u.head.rotation.x=asleep?.45:0;}
+  else u.head.rotation.x=0;
+}
+function leetrapReset(){
+  S.leetrap={mode:'sleep',wake:0,x:THRONE.x,z:THRONE.z-.2,head:Math.PI,path:[],repath:0,lost:0,snoreT:3,stun:0};
+  const m=LT.model;if(m){m.visible=true;m.position.set(THRONE.x,-.08,THRONE.z-.2);m.rotation.y=Math.PI;leetrapPose(m,true,true);}
+}
+function milmilReset(){
+  const sp=MILMIL_SPOTS[(Math.random()*MILMIL_SPOTS.length)|0];
+  S.milmil={x:sp[0],z:sp[1],room:sp[2],cranks:0,crankCD:0,popT:-1,done:false};
+  MM.box.visible=true;MM.box.position.set(sp[0],floorH(sp[0],sp[1]),sp[1]);MM.box.rotation.y=Math.random()*Math.PI*2;
+  MM.box.userData.lid.rotation.x=0;MM.model.visible=false;
+}
+// E next to the box: give the crank a turn (it plays a little tune); enough turns and Mil-Mil pops out
+const MM_TUNE=[523,587,659,698,659,587,523,440,494,523];
+function milmilTry(){
+  const m=S.milmil;if(!m||m.done||m.popT>=0||playedBySomeone('milmil'))return false;
+  if(!nearAndFacing(m.x,m.z,2.1))return false;
+  if(m.crankCD>performance.now())return true;
+  m.crankCD=performance.now()+170;m.cranks++;
+  beep(MM_TUNE[(m.cranks-1)%MM_TUNE.length],.18,'triangle',.22);
+  MM.box.userData.crank.rotation.x-=Math.PI/2.5;
+  if(m.cranks>=MILMIL_CRANKS){m.popT=0;[400,700,1100,1600].forEach((f,i)=>setTimeout(()=>beep(f,.08,'square',.25),i*45));}
+  return true;
+}
+function milmilPrize(){
+  shopGiveTokens(25);
+  const gifts=['ammo','heal'];if(!coopClient())gifts.push('power');
+  const gift=gifts[(Math.random()*gifts.length)|0];let msg='';
+  if(gift==='ammo'){gunHeld=true;gunAmmo+=6;updateGunHUD();msg='a gun with 6 bullets 🔫';}
+  else if(gift==='heal'){playerHP=Math.min(maxHP(),playerHP+50);updatePlayerHPUI();msg='+50 health ❤️';}
+  else{S.power=Math.min(100,S.power+15);msg='+15% power ⚡';}
+  toast(`🎭 POP! Mil-Mil jumped out of his box! He gave you ${msg} and 25 Faz-Tokens!`,4500);
+}
+// A quick, friendly pop-up jumpscare (like the kid-mode ones) for a hit that doesn't end your night
+function miniJumpscare(id){
+  if(S.dead||S.downed)return;
+  const fatal=playerHP-CATCH_DAMAGE<=0&&!(S.shield>0)&&!(S.armor>0);
+  if(fatal){jumpscare(id);return;} // the normal friendly game-over jumpscare takes it from here
+  const m=buildAnimatronic(id);m.userData.jsT=0;m.userData.friendly=true;camera.add(m);
+  m.position.set(0,-m.userData.headY-.35,-2.4);
+  sillySound();
+  const ov=document.getElementById('js-overlay'),msg=document.getElementById('js-msg');
+  msg.textContent=KID_MSG[id]||'BOO!';msg.style.color=(CHARS[id]||{}).color||'#fff';ov.className='';ov.style.display='block';
+  const t0=performance.now();
+  const step=()=>{
+    const t=(performance.now()-t0)/1000;
+    if(t>1.3||!m.parent){camera.remove(m);ov.style.display='none';return;}
+    const k=Math.min(1,t/.35);m.position.z=-3.2+k*1.1;m.position.y=-m.userData.headY-.35+Math.abs(Math.sin(t*9))*.12;m.rotation.z=Math.sin(t*7)*.12;
+    if(m.userData.armL){m.userData.armL.rotation.x=-2.6+Math.sin(t*10)*.4;m.userData.armR.rotation.x=-2.6-Math.sin(t*10)*.4;}
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+  setTimeout(()=>jumpscare(id),350); // then the hit: lose some health
+}
+// The lights go out while you're looking at sleeping Leetrap... and when they come back on, his throne is empty
+function leetrapBlackout(){
+  const l=S.leetrap;l.mode='gone';l.goneT=2.4+Math.random()*2;
+  let bo=document.getElementById('blackout');
+  if(!bo){bo=document.createElement('div');bo.id='blackout';bo.style.cssText='position:fixed;inset:0;background:#000;z-index:900;pointer-events:none;opacity:0';document.body.appendChild(bo);}
+  bo.style.transition='opacity .08s';bo.style.opacity=1;
+  beep(110,.5,'sawtooth',.3,40);setTimeout(()=>beep(60,.3,'square',.2),200);
+  setTimeout(()=>{LT.model.visible=false;},300);                                        // he slips away in the dark
+  setTimeout(()=>{bo.style.transition='opacity .4s';bo.style.opacity=0;beep(700,.06,'square',.12);
+    if(S.running&&!S.dead)toast('🐰 ...the throne is empty. Where did Leetrap go?',2600);},1700);
+}
+// Hitting Leetrap knocks him back for a few seconds
+function leetrapShot(fx,fz,range,cone){
+  const l=S.leetrap;if(!l||!LT.model||!LT.model.visible||l.mode==='sleep'||playedBySomeone('leetrap'))return false;
+  const dx=l.x-P.x,dz=l.z-P.z,d=Math.hypot(dx,dz);
+  if(d>range||(dx*fx+dz*fz)/d<Math.cos(cone))return false;
+  l.stun=3;beep(140,.2,'sawtooth',.25);toast('🐰 Leetrap staggered back!',1500);return true;
+}
+function extrasTick(dt){
+  if(!S.leetrap||!S.milmil||!LT.model)return;
+  const running=S.running&&!S.dead&&!isAnimatronicPlayer,down=!!S.downed,n=S.night||1,t=performance.now()/1000;
+  // ── Leetrap ──
+  const l=S.leetrap,lm=LT.model;
+  if(playedBySomeone('leetrap')||isAnimatronicPlayer)lm.visible=false;
+  else if(running){
+    lm.visible=true;const d=distP(l.x,l.z);
+    if(l.mode==='sleep'){
+      lm.position.set(THRONE.x,-.08,THRONE.z-.2);lm.rotation.y=Math.PI;leetrapPose(lm,true,l.wake<1.2);
+      lm.userData.eyeMat.emissiveIntensity=l.wake>1.2?2.4:.15; // eyes flicker open as he wakes
+      const near=!down&&d<6&&los(l.x,l.z-.8,P.x,P.z);
+      l.wake=near?l.wake+dt:Math.max(0,l.wake-dt*.6);
+      if(near&&l.wake>.6&&l.wake-dt<=.6)toast('🐰 Shh... Leetrap is sleeping. Don\'t stay too close!',2500);
+      l.snoreT-=dt;if(l.snoreT<=0&&d<14){l.snoreT=2.4;beep(70,.6,'sine',.12,55);}
+      // looking at him from anywhere in his room: sometimes the lights go out...
+      const watching=!down&&!S.camUp&&d<14&&playerCanSee(l.x,1.8,l.z,14);
+      l.seenT=watching?(l.seenT||0)+dt:0;
+      if(l.seenT>1.5&&Math.random()<dt*.35){l.seenT=0;leetrapBlackout();}
+      else if(l.wake>2.6){l.mode='chase';l.x=THRONE.x;l.z=THRONE.z-1.1;l.path=[];l.repath=0;l.lost=0;
+        [60,50,40].forEach((f,i)=>setTimeout(()=>beep(f,.4,'sawtooth',.35,f*.7),i*150));toast('🐰 LEETRAP WOKE UP! RUN!',3000);}
+    }else if(l.mode==='gone'){
+      // the empty throne... then he jumps out at you, and goes back to his throne
+      lm.visible=false;l.goneT-=dt;
+      if(l.goneT<=0){
+        if(!down&&S.running)miniJumpscare('leetrap');
+        l.mode='sleep';l.wake=0;l.seenT=0;
+        setTimeout(()=>{if(S.leetrap===l&&!playedBySomeone('leetrap'))LT.model.visible=true;},1500);
+      }
+    }else{
+      if(l.stun>0){l.stun-=dt;lm.userData.head.rotation.z=Math.sin(t*20)*.1;}
+      else if(l.mode==='chase'){
+        const sees=!down&&d<16&&los(l.x,l.z,P.x,P.z);
+        l.lost=sees?0:l.lost+dt;
+        l.repath-=dt;if(l.repath<=0){l.repath=.4;l.path=findPath(l.x,l.z,P.x,P.z,false)||[];}
+        if(d<1.05&&!down){jumpscare('leetrap');l.mode='return';l.path=[];}
+        else if(l.lost>7||d>24||down){l.mode='return';l.path=[];}
+      }
+      if(l.mode==='return'){
+        if(!l.path.length)l.path=findPath(l.x,l.z,THRONE.x,THRONE.z-1.1,false)||[];
+        if(Math.hypot(l.x-THRONE.x,l.z-(THRONE.z-1.1))<.4||!l.path.length){l.mode='sleep';l.wake=0;}
+      }
+      let moving=false;
+      if(l.stun<=0&&l.path.length){
+        const [tx,tz]=l.path[0],dx=tx-l.x,dz=tz-l.z,dd=Math.hypot(dx,dz),mv=(l.mode==='chase'?2.25+n*.15:1.4)*dt;
+        if(dd<=mv){l.x=tx;l.z=tz;l.path.shift();}else{l.x+=dx/dd*mv;l.z+=dz/dd*mv;}
+        if(dd>.01)l.head=Math.atan2(dx,dz);moving=true;
+      }
+      if(l.mode!=='sleep'){
+        animModel(lm,dt,moving,9,l.mode==='chase'&&d<4);
+        lm.position.set(l.x,floorH(l.x,l.z)+lm.userData.bob,l.z);lm.rotation.y=l.head;lm.userData.eyeMat.emissiveIntensity=2.4;
+      }
+    }
+  }
+  // ── Mil-Mil ──
+  const m=S.milmil,box=MM.box,mm=MM.model;
+  if(playedBySomeone('milmil')||isAnimatronicPlayer){mm.visible=false;return;} // a player is Mil-Mil tonight
+  if(m.popT>=0){
+    m.popT+=dt;
+    box.userData.lid.rotation.x=-Math.min(1.9,m.popT*9);
+    const up=Math.min(1,m.popT/.3),back=m.popT>6?Math.max(0,1-(m.popT-6)/1.2):1;
+    mm.visible=up*back>.02;
+    mm.position.set(m.x,floorH(m.x,m.z)-1.3+(up*back)*1.45,m.z);mm.rotation.y=Math.atan2(P.x-m.x,P.z-m.z);
+    mm.userData.armL.rotation.set(-2.6+Math.sin(t*6)*.3,0,-.3);mm.userData.armR.rotation.set(-2.6-Math.sin(t*6)*.3,0,.3); // waving
+    mm.userData.head.rotation.z=Math.sin(t*3)*.25;
+    if(m.popT>=.35&&m.popT-dt<.35)milmilPrize();
+    if(m.popT>7.4){m.popT=-1;m.done=true;mm.visible=false;box.userData.lid.rotation.x=-1.9;}
+  }
+}
 function friendsHideAll(){Object.values(FR).forEach(m=>{if(m)m.visible=false;});VENTS.forEach(v=>{v.eyes.visible=false;v.gr.position.x=0;});}
 const distP=(x,z)=>Math.hypot(x-P.x,z-P.z);
 function farCell(minD){let best=null;for(let i=0;i<40;i++){const c=friendCells[(Math.random()*friendCells.length)|0];if(!c)break;best=c;if(distP(cc(c[0]),cc(c[1]))>=minD)break;}return best||[12,4];}
 function friendsReset(){
   friendsHideAll();
   if(!FR.eater)return;
+  leetrapReset();milmilReset();
   const n=S.night||1;
   let far=CHAIRS.map((c,i)=>i).filter(i=>Math.hypot(CHAIRS[i].x-25,CHAIRS[i].z-35)>20);
   S.smiler={chair:far[(Math.random()*far.length)|0]||0,moveT:Math.max(9,27-n*3),watchT:0,started:15};
@@ -2823,7 +3123,7 @@ function initWorld(){
   applyGraphics();
 
   // animatronics
-  for(const id of['keevy','cado','poopy','lily']){const m=buildAnimatronic(id);scene.add(m);chars[id]={id,model:m};}
+  for(const id of['keevy','cado','poopy','lily','robot']){const m=buildAnimatronic(id);scene.add(m);chars[id]={id,model:m};}
   // Eater, Smiler and Jumpbox only join the shared night when a player picks them (otherwise each guard
   // meets their own computer-run ones, see friendsTick); hidden and skipped by the AI until then
   for(const id of SPECIAL_ANIMS){const m=buildAnimatronic(id);m.visible=false;scene.add(m);chars[id]={id,model:m,special:true};}
@@ -3567,6 +3867,11 @@ function animSetup(animId){
   // Eater starts down the west hall, Smiler on a dining-hall chair, Jumpbox in a vent far from the office
   S.jbPop=0;S.hopCD=0;S.popCD=0;S.myChair=-1;S.myVent=0;
   if(animId==='eater'){P.x=17;P.z=20;P.yaw=Math.PI;P.ey=.62;}
+  if(animId==='leetrap'){P.x=THRONE.x+1;P.z=THRONE.z-1.3;P.yaw=0;P.ey=2.1; // lined up with the doorway
+    // open his secret wall so he can get out of the throne room
+    const sw=SECRETS.find(s=>s.id==='throne');
+    if(sw&&grid[sw.r][sw.c]===6){grid[sw.r][sw.c]=0;const i=wallIndex[sw.r*GW+sw.c];if(wallMesh&&i!==undefined){wallMesh.setMatrixAt(i,new THREE.Matrix4().makeScale(0,0,0));wallMesh.instanceMatrix.needsUpdate=true;}if(sw.clue)sw.clue.visible=false;}}            // Leetrap gets up off his throne
+  if(animId==='milmil'&&S.milmil){P.x=S.milmil.x;P.z=S.milmil.z+1;P.yaw=0;P.ey=1.9;} // Mil-Mil climbs out of his box
   if(animId==='smiler'){placeOnChair(Math.max(0,CHAIRS.findIndex(c=>c.z<12)));P.yaw=CHAIRS[S.myChair].ry+Math.PI;P.ey=1.25;}
   if(animId==='jumpbox'&&VENTS.length){let bi=0,bd=-1;VENTS.forEach((v,i)=>{const d=Math.hypot(v.x-25,v.z-35);if(d>bd){bd=d;bi=i;}});placeInVent(bi);P.ey=.4;}
   if(chars[animId]){chars[animId].x=P.x;chars[animId].z=P.z;}
@@ -3595,6 +3900,9 @@ function setAnimHud(animId){
     :animId==='littlekeevy'?(S.lkInHat?'🎩 Hiding in Keevy\'s hat · MOUSE = look · press Q to POP OUT'
       :`WASD = move · MOUSE = look · tag the guards (${LK_DAMAGE} damage each) · press Q to hop back in the hat`)
     :animId==='eater'?'🕷️ WASD = crawl · SHIFT = scuttle faster · touch a guard to get them'
+    :animId==='robot'?'🔩 WASD = stomp around · SHIFT = run · touch a guard to get them'
+    :animId==='leetrap'?'🐰 WASD = shamble out of your throne room · SHIFT = run · touch a guard to get them'
+    :animId==='milmil'?'🎭 WASD = float around · SHIFT = faster · touch a guard to get them'
     :animId==='smiler'?'😁 WASD = walk and chase · Q = hop to the chair you look at · guards who come near you get got · don\'t let them stare at you!'
     :animId==='jumpbox'?'🎁 Q = crawl to the vent you look at · CLICK / E = POP OUT and get any guard right in front of your vent'
     :'WASD = move · MOUSE = look · hunt the security guard';
@@ -3692,7 +4000,7 @@ function updateAnimatronicPlayer(dt){
   }
   const onChair=id==='smiler'&&CHAIRS[S.myChair]&&Math.hypot(CHAIRS[S.myChair].x-P.x,CHAIRS[S.myChair].z-P.z)<.35;
   if(id==='smiler'&&!onChair)S.myChair=-1; // got up and walked off
-  const eyeH=little?.55:id==='eater'?.62:id==='smiler'?(onChair?1.25:1.55):jbox?(S.jbPop>0?1.45:.4):1.6;
+  const eyeH=little?.55:id==='eater'?.62:id==='smiler'?(onChair?1.25:1.55):jbox?(S.jbPop>0?1.45:.4):id==='robot'?2.5:id==='leetrap'?2.1:id==='milmil'?1.9:1.6;
   P.ey+=(eyeH+floorH(P.x,P.z)-P.ey)*Math.min(1,dt*10);
   camera.position.set(P.x,P.ey,P.z);
   // hiding in the hat: ride along on Keevy's head, peeking out over the brim
@@ -3840,7 +4148,7 @@ function update(dt){
   for(const s of['l','r']){const d=DOORS[s];d.mesh.position.y+=((d.closed?1.3:3.95)-d.mesh.position.y)*Math.min(1,dt*12);}
   if(!S.powerOut)fan.userData.blades.rotation.z+=dt*25;
   if(battery.visible){battery.rotation.y+=dt*2;battery.position.y=.45+Math.sin(t*3)*.08;}
-  extraRoomsTick();outsideTick(dt);keysTick(dt);lkTick(dt);friendsTick(dt);
+  extraRoomsTick();outsideTick(dt);keysTick(dt);lkTick(dt);friendsTick(dt);extrasTick(dt);
   if(S.running){
     const net=coopClient();
     if(!net){
@@ -4542,7 +4850,7 @@ function getAim(){
   const h=raycaster.intersectObjects(buttons,false);
   return h.length&&h[0].distance<2.8?h[0].object.userData:null;
 }
-function interact(){const a=getAim();if(!a){if(S.running&&!S.camUp&&!S.downed)arcadeTry()||exitTry()||gateTry()||secretTry();return;}if(a.act==='door')toggleDoor(a.side);else toggleLight(a.side);}
+function interact(){const a=getAim();if(!a){if(S.running&&!S.camUp&&!S.downed)arcadeTry()||exitTry()||gateTry()||milmilTry()||secretTry();return;}if(a.act==='door')toggleDoor(a.side);else toggleLight(a.side);}
 
 function doorBlocked(side,byG){
   const d=DOORS[side];if(d.closed)return null;
@@ -5573,7 +5881,7 @@ function tsShowOwnerBanner(name,kind){
 let pendingMode='solo',pendingJoinCode='';
 let myAnimatronic=null,isAnimatronicPlayer=false,animPosTimer=null;
 const animatronicClaims={}; // pid -> animName (host-side)
-const PLAYABLE_ANIMS=['keevy','cado','poopy','lily','littlekeevy','eater','smiler','jumpbox'];
+const PLAYABLE_ANIMS=['keevy','cado','poopy','lily','robot','littlekeevy','eater','smiler','jumpbox','leetrap','milmil'];
 
 function tsShowNightPanel(mode,title){
   pendingMode=mode;
@@ -7028,6 +7336,7 @@ function punchArm(){
       return;
     }
   }
+  leetrapShot(fx,fz,2.5,.55);
 }
 
 function initCombat(){
@@ -7102,6 +7411,7 @@ function shootGun(){
     const dot=(fx*dx+fz*dz)/dist;
     if(dot>Math.cos(0.38)){hitAnimatronicGun(id,ch);hit=true;}
   }
+  if(leetrapShot(fx,fz,14,.38))hit=true;
   if(!hit)beep(200,.04,'triangle',.06);
 }
 

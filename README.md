@@ -41,6 +41,9 @@ Plug in a controller (or turn on a Bluetooth one) and press any button. The game
 ## What's inside
 
 - **5 nights**, with Golden Keevy haunting the office from Night 3.
+- **Robot**, a tall plated animatronic with a hole straight through his chest and a giant bolt for a head, who roams the pizzeria like the others.
+- **Leetrap**, a withered rabbit asleep on a giant throne in a secret room behind Laser Tag (press the red button). Stay near him and he wakes up and chases you. Sometimes while you look at him the lights go out... and when they come back, his throne is empty.
+- **Mil-Mil**, a striped puppet in a big jack-in-the-box hidden somewhere each night. Stand next to it and press E to crank it, and he pops out with a prize.
 - **Three sneaky extras** (their jumpscares are never scary):
   - 🕷️ **Eater**, a big animatronic spider who crawls along the floor and chases you when he spots you. Shine your flashlight at him (or hit him) and he runs off. In co-op there's one Eater that everyone sees.
   - 😁 **Smiler**, a doll with a huge smile who hides on the chairs around the pizzeria. When nobody is looking he moves to a chair closer to you, and sometimes he gets up and chases you. He freezes while you look at him; look at him (or spot him on the cameras) long enough and he runs back to a far chair.
@@ -51,7 +54,7 @@ Plug in a controller (or turn on a Bluetooth one) and press any button. The game
 - **Go outside**: walk out the front doors into the parking lot or out the staff exit to the back lot. A locked fence keeps you on Keevy's property, and the animatronics wander out there too.
 - **Escape**: 6 golden keys are hidden in dark corners around the property (up to 2 behind secret walls). They lie flat on the floor and only glint when your flashlight catches them. Keys you collect carry over when you advance to the next night, and the remaining keys stay in their hiding spots. Find all 6, unlock the padlocks on the parking-lot gate and escape to win. Starting a new game or retrying a night starts a fresh key hunt.
 - **The security office** has a locked EXIT door (no leaving before 6 AM!) and stairs down to a creepy **Basement**.
-- **4 secret rooms** hide behind walls with a faint clue on them. Press E to slide the wall open and earn Faz-Tokens the first time you find each one.
+- **5 secret rooms** hide behind walls with a button on them: blue for most, red for Leetrap's throne room. Press E on the button to slide the wall open and earn Faz-Tokens the first time you find each one.
 - **Co-op multiplayer** for up to 20 guards, with revives, callouts and a team bonus. You can also join as an animatronic.
 - **Costume shop**: costumes, bundles, pets that follow you around, and one-night gear, all bought with Faz-Tokens you earn by surviving. Click a costume or pet's 3D preview to rotate it.
 - **My Inventory**: equip your costumes and pets, or sell them and unused gear for Faz-Tokens. Each sell button shows the refund before you confirm. Free rewards and your original guard uniform cannot be sold.
