@@ -2389,13 +2389,14 @@ function gateTry(){
   return true;
 }
 // Everyone escapes: the gate swings open, then the YOU DID IT screen
-function escapeWin(who){
+function escapeWin(who,how){ // how: 'escape' (the gate) or 'boss' (beat Giant Keevy in the clouds)
+  const boss=how==='boss';
   if(!S.running)return;S.running=false;
   if(S.camUp)closeCams(false);
   stopMusicBox();stopDrone();
-  gateLocks.forEach(l=>l.visible=false);if(gateChain)gateChain.visible=false;if(gateSign)gateSign.visible=false;gateOpenT=0;
+  if(!boss){gateLocks.forEach(l=>l.visible=false);if(gateChain)gateChain.visible=false;if(gateSign)gateSign.visible=false;gateOpenT=0;}
   [0,120,240,360].forEach((t,i)=>setTimeout(()=>beep(300+i*80,.1,'square',.2,500),t));
-  if(MODE==='host')mpBroadcast({type:'HOST_ESCAPE',name:who});
+  if(MODE==='host')mpBroadcast({type:'HOST_ESCAPE',name:who,how:how||'escape'});
   const reward=S.night*10+60;shopGiveTokens(reward);
   setTimeout(()=>{
     unlockMouse();jingle6AM();
@@ -2403,7 +2404,8 @@ function escapeWin(who){
     S.downed=false;document.getElementById('downed-overlay').style.display='none';
     document.getElementById('key-hud').style.display='none';
     const me=!who||who===MY_NAME||who==='You';
-    document.getElementById('esc-who').textContent=me?"You found all 6 keys, unlocked the gate and escaped Keevy's Pizzeria!":`${who} unlocked the gate with all 6 keys. Your whole team escaped Keevy's Pizzeria!`;
+    document.getElementById('esc-who').textContent=boss?(me?'You and Golden Keevy defeated GIANT KEEVY up in the clouds!':`${who} and Golden Keevy defeated GIANT KEEVY up in the clouds! Your whole team wins!`)
+      :me?"You found all 6 keys, unlocked the gate and escaped Keevy's Pizzeria!":`${who} unlocked the gate with all 6 keys. Your whole team escaped Keevy's Pizzeria!`;
     document.getElementById('esc-amt').textContent=reward;
     try{document.getElementById('esc-pic').src=deadAnimatronicsPic();}catch(e){console.warn(e);}
     document.getElementById('escape-screen').style.display='flex';
@@ -3197,6 +3199,7 @@ const TAPE_SPOTS=[[12.5,17.5],[2.5,13.5],[47.5,33.5],[40.5,19.5],[50.5,29.5],[67
 // keep=true when going on to the next night: the Boss's quest carries over (tapes you found stay found,
 // the rest stay where they're hidden, and he remembers how far you got). A new game or a retry starts it fresh.
 function bossReset(keep){
+  skyEnd();
   // tidy up anything a cutscene left behind if the night ended in the middle of one
   if(BQ.cut){if(BQ.cut.gang)BQ.cut.gang.forEach(g=>scene.remove(g.m));if(BQ.cut.golden)scene.remove(BQ.cut.golden);BQ.cut=null;}
   BQ.deco.forEach(m=>scene.remove(m));BQ.deco=[];
@@ -3279,6 +3282,7 @@ function questHud(){
 }
 function bossTick(dt){
   const b=S.boss;if(!b)return;
+  if(BQ.sky){skyTick(dt);return;}
   if(BQ.cut){if(BQ.cut.kind===2)cut2Tick(dt);else cutsceneTick(dt);return;}
   // after the dream: the Boss is gone, and his red button glows on the desk
   if(BQ.boss&&(b.stage==='done'||b.stage==='done2'))BQ.boss.visible=false;
@@ -3439,11 +3443,166 @@ function cut2Tick(dt){
     o.style.opacity=0;cutBars(false);['hud','controls'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.visibility='';});
     BQ.cut=null;S.cutscene=false;P.yaw=Math.PI;P.pitch=0;
     shopGiveTokens(75);toast('🎁 +75 Faz-Tokens for surviving the button!',3500);
+    if(S.running&&!S.dead&&!isAnimatronicPlayer)startSky(); // ...and straight up into the clouds for the boss fight
     return;
   }
   if(t<12.4)P.yaw=yaw;
   camera.position.set(P.x+(Math.random()-.5)*shake,1.6+(Math.random()-.5)*shake,P.z+(Math.random()-.5)*shake);
   camera.rotation.order='YXZ';camera.rotation.set(P.pitch,P.yaw,0);
+}
+// ═══════════ THE BOSS FIGHT IN THE CLOUDS: ride Giant Golden Keevy and defeat Giant Keevy (the second way to win) ═══════════
+const SKY={x:600,y:250,z:600,r:52};
+const SKYW={built:false,golden:null,boss:null,beam:null,hud:null};
+function buildSky(){
+  if(SKYW.built)return;SKYW.built=true;
+  const cloud=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xb8c8e8,emissiveIntensity:.35,roughness:1});
+  const floor=mesh(new THREE.CircleGeometry(SKY.r+22,64),cloud,SKY.x,SKY.y,SKY.z,scene);floor.rotation.x=-Math.PI/2;
+  // big puffy clouds around the edge and drifting below
+  const N=140,puffs=new THREE.InstancedMesh(G.sph(1,14),cloud,N),mx=new THREE.Matrix4(),q=new THREE.Quaternion();
+  for(let i=0;i<N;i++){const a=Math.random()*Math.PI*2,edge=i<90,r=edge?SKY.r+8+Math.random()*30:Math.random()*(SKY.r+40),s=edge?5+Math.random()*9:4+Math.random()*7;
+    mx.compose(new THREE.Vector3(SKY.x+Math.cos(a)*r,SKY.y+(edge?-3+Math.random()*8:-14-Math.random()*20),SKY.z+Math.sin(a)*r),q,new THREE.Vector3(s*1.4,s*.7,s));puffs.setMatrixAt(i,mx);}
+  scene.add(puffs);
+  Lt.sky1=new THREE.PointLight(0xfff0d8,1.5,220,1);Lt.sky1.position.set(SKY.x+20,SKY.y+70,SKY.z+20);scene.add(Lt.sky1);
+  Lt.sky2=new THREE.PointLight(0xaac4ff,.8,200,1);Lt.sky2.position.set(SKY.x-40,SKY.y+30,SKY.z-40);scene.add(Lt.sky2);
+  SKYW.golden=buildAnimatronic('golden');SKYW.golden.scale.setScalar(4.2);SKYW.golden.visible=false;scene.add(SKYW.golden);
+  if(SKYW.golden.userData.eyeMat)SKYW.golden.userData.eyeMat.emissiveIntensity=3;
+  SKYW.boss=buildAnimatronic('keevy');SKYW.boss.scale.setScalar(5.4);SKYW.boss.visible=false;scene.add(SKYW.boss);
+  SKYW.amb=new THREE.AmbientLight(0xffffff,0);scene.add(SKYW.amb);SKYW.sun=new THREE.DirectionalLight(0xfff4e0,0);SKYW.sun.position.set(SKY.x+60,SKY.y+120,SKY.z+40);SKYW.sun.target.position.set(SKY.x,SKY.y,SKY.z);scene.add(SKYW.sun,SKYW.sun.target);
+  SKYW.beam=mesh(G.cyl(.5,.5,1,10),new THREE.MeshBasicMaterial({color:0xffe066,transparent:true,opacity:.85}),0,0,0,scene);SKYW.beam.visible=false;
+}
+function skyLook(on){
+  if(on){SKYW.saved={bg:scene.background,fog:scene.fog.density,col:scene.fog.color.getHex(),far:camera.far};scene.background=new THREE.Color(0x8ec5ff);scene.fog.color.setHex(0xc4e0ff);scene.fog.density=.004;camera.far=600;SKYW.amb.intensity=.9;SKYW.sun.intensity=1.4;if(skyMesh)skyMesh.visible=false;if(fpArm)fpArm.visible=false;}
+  else if(SKYW.saved){const v=SKYW.saved;scene.background=v.bg;scene.fog.density=v.fog;scene.fog.color.setHex(v.col);camera.far=v.far;SKYW.amb.intensity=0;SKYW.sun.intensity=0;SKYW.saved=null;if(skyMesh)skyMesh.visible=true;if(fpArm)fpArm.visible=true;}
+  camera.updateProjectionMatrix();
+}
+function skyHud(){
+  let h=document.getElementById('sky-hud');
+  if(!h){h=document.createElement('div');h.id='sky-hud';h.style.cssText='position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:945;width:min(560px,90vw);font:bold 13px "Courier New",monospace;color:#fff;text-shadow:0 0 4px #000;display:none';
+    h.innerHTML='<div>👑 GIANT KEEVY</div><div style="height:16px;background:#300;border:2px solid #fff;border-radius:6px;overflow:hidden;margin:2px 0 8px"><div id="sky-bhp" style="height:100%;width:100%;background:linear-gradient(#ff4433,#aa1100)"></div></div>'+
+      '<div>✨ GOLDEN KEEVY (you)</div><div style="height:12px;background:#330;border:2px solid #fff;border-radius:6px;overflow:hidden;margin-top:2px"><div id="sky-php" style="height:100%;width:100%;background:linear-gradient(#ffe066,#c99400)"></div></div>'+
+      '<div style="margin-top:6px;font-size:11px;opacity:.85;text-align:center">CLICK / E / RT = PUNCH · Q / RIGHT-CLICK / X = GOLDEN BEAM · WASD = STOMP AROUND</div>';
+    document.body.appendChild(h);}
+  return h;
+}
+function startSky(){
+  buildSky();
+  BQ.sky={phase:'rise',t:0,php:100,bhp:100,bx:SKY.x,bz:SKY.z-28,bhead:0,swingT:0,atkT:2.5,throwT:4,punchCD:0,beamCD:0,beamT:0,pizzas:[],angry:false,hitFlash:0,fallT:0};
+  S.cutscene=true;cutBars(false);
+  ['hud','controls','key-hud','quest-hud'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.visibility='hidden';});
+  [300,400,500,700,900].forEach((f,i)=>setTimeout(()=>beep(f,.25,'sine',.15),i*160));
+  toast('☁️ You start floating up... up... into the clouds!',2600);
+}
+// leave the clouds (win, lose, or the night ended)
+function skyEnd(){
+  if(!BQ.sky)return;
+  BQ.sky.pizzas.forEach(p=>scene.remove(p.m));
+  BQ.sky=null;S.cutscene=false;skyLook(false);
+  if(SKYW.golden)SKYW.golden.visible=false;if(SKYW.boss)SKYW.boss.visible=false;if(SKYW.beam)SKYW.beam.visible=false;
+  skyHud().style.display='none';cutBars(false);
+  const o=cutOverlay();o.style.opacity=0;o.textContent='';
+  ['hud','controls','key-hud','quest-hud'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.visibility='';});
+}
+function skyAttack(kind){
+  const s=BQ.sky;if(!s||s.phase!=='fight')return;
+  const fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw),dx=s.bx-P.x,dz=s.bz-P.z,d=Math.hypot(dx,dz)||1,facing=(dx*fx+dz*fz)/d;
+  const u=SKYW.golden.userData;
+  if(kind==='punch'){
+    if(s.punchCD>0)return;s.punchCD=.5;s.punchSide=!s.punchSide;
+    const arm=s.punchSide?u.armR:u.armL;if(arm)arm.rotation.x=-1.8;
+    beep(160,.08,'square',.2);
+    if(d<13&&facing>.55){skyHitBoss(5);s.bx+=dx/d*1.6;s.bz+=dz/d*1.6;}
+  }else{
+    if(s.beamCD>0){toast(`✨ Golden beam is charging... (${Math.ceil(s.beamCD)}s)`,900);return;}
+    s.beamCD=3;s.beamT=.3;beep(1400,.35,'sawtooth',.2,300);
+    if(d<50&&facing>.85)skyHitBoss(10);
+  }
+}
+function skyHitBoss(dmg){
+  const s=BQ.sky;s.bhp=Math.max(0,s.bhp-dmg);s.hitFlash=.25;
+  beep(80,.25,'square',.35,40);gpRumble(150,.9,.5);
+  if(!s.angry&&s.bhp<=50){s.angry=true;toast('😡 GIANT KEEVY IS ANGRY! He throws faster now!',2600);beep(70,.8,'sawtooth',.4,50);}
+}
+function skyHitPlayer(dmg,what){
+  const s=BQ.sky;s.php=Math.max(0,s.php-dmg);hitFlashT=.5;gpRumble(300,1,.8);beep(120,.3,'sawtooth',.35,60);
+  toast(`${what} -${dmg}`,1200);
+}
+function skyTick(dt){
+  const s=BQ.sky;s.t+=dt;const o=cutOverlay(),t=s.t,n=S.night||1;
+  const gk=SKYW.golden,bk=SKYW.boss;
+  // rising up out of the security office into a white sky
+  if(s.phase==='rise'){
+    const k=Math.min(1,t/1.8);
+    camera.position.set(P.x,1.6+k*k*30,P.z);camera.rotation.order='YXZ';camera.rotation.set(.2+k*1.1,P.yaw,0);
+    o.style.background='#ffffff';o.style.opacity=Math.max(0,(t-.8)/1);o.textContent='';
+    if(t>=1.8){s.phase='intro';s.t=0;skyLook(true);P.x=SKY.x;P.z=SKY.z+22;P.yaw=0;P.pitch=-.12;gk.visible=true;bk.visible=true;
+      toast('☁️ You landed on GIANT GOLDEN KEEVY! Defeat GIANT KEEVY!',3500);beep(60,1,'sine',.5);}
+    return;
+  }
+  // movement on Golden Keevy (WASD / left stick); the mouse / right stick turns
+  let f=0,sd=0,moving=false;
+  if(s.phase==='fight'){if(keys.KeyW||keys.ArrowUp)f++;if(keys.KeyS||keys.ArrowDown)f--;if(keys.KeyD)sd++;if(keys.KeyA)sd--;}
+  if(f||sd){
+    const spd=(keys.ShiftLeft||keys.ShiftRight)?14:9,len=Math.hypot(f,sd),fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw),rx=Math.cos(P.yaw),rz=-Math.sin(P.yaw);
+    P.x+=(fx*f+rx*sd)/len*spd*dt;P.z+=(fz*f+rz*sd)/len*spd*dt;moving=true;
+    const dx=P.x-SKY.x,dz=P.z-SKY.z,dd=Math.hypot(dx,dz);if(dd>SKY.r){P.x=SKY.x+dx/dd*SKY.r;P.z=SKY.z+dz/dd*SKY.r;}
+  }
+  gk.position.set(P.x,SKY.y,P.z);gk.rotation.y=P.yaw+Math.PI;
+  const gu=gk.userData,ar=gu.armR&&gu.armR.rotation.x,al=gu.armL&&gu.armL.rotation.x;
+  animModel(gk,dt,moving,7,false);
+  if(gu.armR&&ar<-.3)gu.armR.rotation.x=ar*.88;if(gu.armL&&al<-.3)gu.armL.rotation.x=al*.88; // punches swing back
+  s.punchCD-=dt;s.beamCD=Math.max(0,s.beamCD-dt);
+  // the camera rides on Golden Keevy's shoulders
+  const fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw),shake=s.hitFlash>0?.15:0;
+  camera.position.set(P.x-fx*9+(Math.random()-.5)*shake,SKY.y+17,P.z-fz*9+(Math.random()-.5)*shake);
+  camera.rotation.order='YXZ';camera.rotation.set(P.pitch-.22,P.yaw,0);
+  // golden beam
+  if(s.beamT>0){s.beamT-=dt;const b=SKYW.beam,sx=P.x+fx*2,sz=P.z+fz*2,ex=P.x+fx*50,ez=P.z+fz*50;
+    b.visible=true;b.position.set((sx+ex)/2,SKY.y+9,(sz+ez)/2);b.scale.set(1,50,1);b.rotation.set(Math.PI/2,0,0);b.rotation.y=0;b.lookAt(ex,SKY.y+9,ez);b.rotateX(Math.PI/2);}
+  else SKYW.beam.visible=false;
+  // Giant Keevy
+  const bu=bk.userData,dx=P.x-s.bx,dz=P.z-s.bz,d=Math.hypot(dx,dz)||1;
+  s.hitFlash=Math.max(0,s.hitFlash-dt);
+  if(s.phase==='intro'){o.style.opacity=Math.max(0,1-t/1.2);if(t>1.6){s.phase='fight';skyHud().style.display='block';beep(220,.3,'square',.25);}}
+  if(s.phase==='fight'){
+    s.bhead=Math.atan2(dx,dz);
+    let bmoving=false;
+    if(s.swingT>0){ // winding up a huge swipe: arm up, eyes flashing... MOVE!
+      s.swingT-=dt;if(bu.armR)bu.armR.rotation.x=-2.9;if(bu.eyeMat)bu.eyeMat.emissiveIntensity=Math.sin(t*30)>0?5:.5;
+      if(s.swingT<=0){beep(70,.3,'sawtooth',.4,40);if(bu.armR)bu.armR.rotation.x=.4;
+        if(d<12)skyHitPlayer(s.angry?16:12,'🤜 GIANT KEEVY SWIPED YOU!');s.atkT=s.angry?1.6:2.3;}
+    }else{
+      s.atkT-=dt;
+      if(d>9){const sp=(s.angry?6.5:4.8)*dt;s.bx+=dx/d*sp;s.bz+=dz/d*sp;bmoving=true;}
+      else if(s.atkT<=0){s.swingT=s.angry?.7:.95;beep(110,.5,'sawtooth',.25,220);}
+      // throw giant pizzas at you from far away
+      s.throwT-=dt;
+      if(s.throwT<=0&&d>12){s.throwT=s.angry?2.2:3.6;
+        for(let k=0;k<(s.angry?2:1);k++){
+          const pz=new THREE.Group();mesh(G.cyl(1.8,1.8,.35,20),M(0xe8a040),0,0,0,pz);mesh(G.cyl(1.55,1.55,.38,20),M(0xcc2a1a),0,.02,0,pz);
+          for(let j=0;j<6;j++)mesh(G.cyl(.25,.25,.4,10),M(0x8a1a10),Math.cos(j)*1,.05,Math.sin(j)*1,pz);
+          scene.add(pz);const tx=P.x+(k?(Math.random()-.5)*8:0),tz=P.z+(k?(Math.random()-.5)*8:0);
+          s.pizzas.push({m:pz,x0:s.bx,z0:s.bz,tx,tz,t:0,T:1.5});}
+        beep(300,.2,'triangle',.2,500);}
+    }
+    animModel(bk,dt,bmoving,6,false);if(s.swingT>0&&bu.armR)bu.armR.rotation.x=-2.9;
+    if(!(s.swingT>0)&&bu.eyeMat)bu.eyeMat.emissiveIntensity=s.hitFlash>0?6:2.4;
+  }
+  bk.position.set(s.bx,SKY.y+(s.phase==='win'?-s.fallT*3:0),s.bz);bk.rotation.y=s.bhead;
+  // flying pizzas: a big arc, and a splat where they land
+  for(let i=s.pizzas.length-1;i>=0;i--){const p=s.pizzas[i];p.t+=dt;const k=p.t/p.T;
+    p.m.position.set(p.x0+(p.tx-p.x0)*k,SKY.y+9+Math.sin(k*Math.PI)*12-k*8,p.z0+(p.tz-p.z0)*k);p.m.rotation.x+=dt*8;
+    if(k>=1){scene.remove(p.m);s.pizzas.splice(i,1);if(s.phase==='fight'&&Math.hypot(P.x-p.tx,P.z-p.tz)<4)skyHitPlayer(8,'🍕 SPLAT! A giant pizza hit you!');else beep(200,.15,'sine',.15,90);}}
+  // health bars
+  const hb=document.getElementById('sky-bhp'),hp=document.getElementById('sky-php');if(hb)hb.style.width=s.bhp+'%';if(hp)hp.style.width=s.php+'%';
+  // won: Giant Keevy topples over and sinks into the clouds
+  if(s.phase==='fight'&&s.bhp<=0){s.phase='win';s.t=0;toast('🏆 GIANT KEEVY IS DEFEATED!',3000);[523,659,784,1047,1319].forEach((fq,i)=>setTimeout(()=>beep(fq,.25,'triangle',.3),i*140));}
+  if(s.phase==='win'){s.fallT+=dt;bk.rotation.x=-Math.min(Math.PI/2,s.fallT*1.2);if(bu.eyeMat)bu.eyeMat.emissiveIntensity=0;
+    if(s.fallT>2.6){skyEnd();if(coopClient())coopToHost({type:'COOP_ESCAPE',how:'boss'});escapeWin(MY_NAME||'You','boss');}}
+  // lost: knocked off Golden Keevy, falling back down
+  if(s.phase==='fight'&&s.php<=0){s.phase='lose';s.t=0;toast('💫 Giant Keevy knocked you off Golden Keevy!',2500);}
+  if(s.phase==='lose'){o.style.background='#000';o.style.opacity=Math.min(1,s.t/1.2);
+    if(s.t>1.6){skyEnd();P.x=25;P.z=34.2;P.yaw=Math.PI;P.pitch=0;P.ey=1.6;if(S.boss)S.boss.stage='done';
+      toast("☁️ You fell out of the clouds and woke up in the security office... Press the red button in the Boss's office to try again!",5000);}}
 }
 // The whole gang, standing in a half-circle right behind you
 function spawnDreamGang(c){
@@ -4683,9 +4842,9 @@ function update(dt){
   if(S.running){
     const net=coopClient();
     if(!net){
-      S.hourT+=dt;
+      if(!BQ.sky)S.hourT+=dt; // the clock stops while you're fighting up in the clouds
       if(S.hourT>=HOUR_LEN){S.hourT=0;S.hour=S.hour===12?1:S.hour+1;if(S.hour===6){win();return;}updateHUD();for(const ch of Object.values(chars))ch.ai=Math.min(20,ch.ai+(Math.random()<.5?1:0));}
-      if(!S.powerOut){
+      if(!S.powerOut&&!BQ.sky){
         let drain=.12;if(guards().some(g=>g.camUp))drain+=.14;if(DOORS.l.closed)drain+=.28;if(DOORS.r.closed)drain+=.28;if(S.lLight)drain+=.14;if(S.rLight)drain+=.14;if(P.flash)drain+=.08;
         S.power=Math.max(0,S.power-drain*(1+(S.night-1)*.1)*(S.drainMult||1)*dt);
         if(S.power<=0)powerOut();
@@ -5332,7 +5491,7 @@ function updateLights(){
 function nightVision(){
   const on=!!(S.running&&!isAnimatronicPlayer&&!S.camUp&&myAbility('nightvision'));
   if(on)Lt.amb.intensity=Math.max(Lt.amb.intensity,1.5);
-  if(scene&&scene.fog){const want=on?.005:(kidMode?.012:.04);if(scene.fog.density!==want)scene.fog.density=want;}
+  if(scene&&scene.fog&&!BQ.sky){const want=on?.005:(kidMode?.012:.04);if(scene.fog.density!==want)scene.fog.density=want;}
 }
 // Scare Power ability: G (LB+RB+Y on a controller) makes nearby animatronics stumble back and run, every 30 seconds
 function useScarePower(){
@@ -6652,7 +6811,7 @@ function hostOpenPeer(code){
         }
       } else if(d.type==='COOP_ESCAPE'){
         // a teammate unlocked the gate with all six keys: the whole team escapes
-        if(S.running){const g=coopGuardsMap[conn.peer];escapeWin(g?g.name:'A guard');}
+        if(S.running){const g=coopGuardsMap[conn.peer];skyEnd();escapeWin(g?g.name:'A guard',d.how==='boss'?'boss':'escape');}
       } else if(d.type==='COOP_POS'){
         if(S.running)coopOnPos(conn.peer,d);
       } else if(d.type==='COOP_ACT'){
@@ -6813,7 +6972,7 @@ function tsDoJoin(){
       if(d.type==='NIGHT_WIN'&&S.running&&!isAnimatronicPlayer)toast('🎉 '+d.name+' survived Night '+d.night+'!',4000);
       if(d.type==='HOST_DEAD'&&S.running&&!isAnimatronicPlayer)toast('💀 The host was caught! You\'re on your own...',5000);
       if(d.type==='HOST_WIN'&&S.running&&!isAnimatronicPlayer){teamBonus=+d.bonus||0;win();}
-      if(d.type==='HOST_ESCAPE'&&S.running&&!isAnimatronicPlayer)escapeWin(String(d.name||'Your team').slice(0,16));
+      if(d.type==='HOST_ESCAPE'&&S.running&&!isAnimatronicPlayer){skyEnd();escapeWin(String(d.name||'Your team').slice(0,16),d.how==='boss'?'boss':'escape');}
       if(d.type==='COOP_STATE'){
         // Missed the start (joined late or reconnected from the lobby): drop straight into the running night
         if(MODE==='client'&&!S.running&&lobbyActive&&d.night){
@@ -6856,10 +7015,12 @@ function tsDoJoin(){
 }
 document.getElementById('view').addEventListener('mousedown',()=>{
   if(!S.running||S.camUp)return;
+  if(BQ.sky){if(!locked){lockMouse();dragging=true;}return;}
   if(!locked){lockMouse();dragging=true;}
   interact();
 });
 addEventListener('mouseup',()=>dragging=false);
+addEventListener('contextmenu',e=>{if(BQ.sky)e.preventDefault();}); // right-click fires the golden beam in the boss fight
 addEventListener('mousemove',e=>{
   if(caveActive){if(caveMenuOpen||(spec&&spec.full))return;}
   else if(!lobbyActive&&(!S.running||S.camUp||S.dead))return;
@@ -6872,6 +7033,7 @@ addEventListener('keydown',e=>{
   if(e.code==='F2'){e.preventDefault();if(!e.repeat)toggleFps();return;}
   if(caveActive){caveKey(e);return;}
   if(!S.running||e.repeat)return;
+  if(BQ.sky){if(e.code==='KeyE')skyAttack('punch');else if(e.code==='KeyQ')skyAttack('beam');return;} // the boss fight in the clouds
   // Q (or 0): Keevy calls Little Keevy out, Little Keevy pops out of the hat or hops back in
   if(isAnimatronicPlayer&&(e.code==='KeyQ'||e.code==='Digit0'||e.code==='Numpad0')){if(!animSpecialHop())animLkKey();return;}
   if(isAnimatronicPlayer&&myAnimatronic==='jumpbox'&&(e.code==='KeyE'||e.code==='Space')){animJumpboxPop();return;}
@@ -7788,6 +7950,9 @@ function gpPoll(){
     if(tap(9)||tap(0)){const b=document.getElementById('lhud-start-btn');if(b&&!b.disabled&&gpVisible(b))b.click();} // host: Start or A starts the night
     // hold Back for a second to leave the lobby (a quick tap does nothing, so you can't leave by accident)
     if(held(8)){gpLeaveT+=dt;if(gpLeaveT>=1){gpLeaveT=0;tsLeaveLobby();}else if(tap(8))toast('🎮 Keep holding BACK to leave the lobby...',1200);}else gpLeaveT=0;
+  } else if(BQ.sky){
+    if(tap(0)||tap(7)||tap(1))skyAttack('punch'); // A / RT / B: punch Giant Keevy
+    if(tap(2))skyAttack('beam'); // X: golden beam
   } else if(S.camUp){
     if(tap(12)||tap(14)||tap(4))gpCycleCam(-1);
     if(tap(13)||tap(15)||tap(5))gpCycleCam(1);
@@ -8148,6 +8313,7 @@ function updatePlayerHPUI(){
 
 // Shoot on left click while in-game
 document.addEventListener('mousedown',e=>{
+  if(BQ.sky&&S.running){if(e.button===0&&locked)skyAttack('punch');else if(e.button===2)skyAttack('beam');return;} // the boss fight: click = punch, right-click = golden beam
   if(e.button===0&&locked&&S.running&&isAnimatronicPlayer&&myAnimatronic==='jumpbox'){animJumpboxPop();return;} // Jumpbox: click to pop out
   if(e.button!==0||!locked||!S.running||S.dead||S.camUp||isAnimatronicPlayer||lobbyActive)return;
   shootGun();
