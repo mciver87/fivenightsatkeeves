@@ -2051,13 +2051,19 @@ function nearAndFacing(x,z,dist){
   return d<.6||(-Math.sin(P.yaw)*dx-Math.cos(P.yaw)*dz)/d>.5;
 }
 function secretAt(){for(const s of SECRETS)if(grid[s.r][s.c]===6&&nearAndFacing(s.fx,s.fz,2))return s;return null;}
-function secretTry(){
-  const s=secretAt();if(!s)return false;
-  // slide the wall away
+// Slide a secret wall away (and hide its button). In co-op this happens for everyone.
+function openSecretWall(s){
+  if(!s||grid[s.r][s.c]!==6)return false;
   grid[s.r][s.c]=0;
   const i=wallIndex[s.r*GW+s.c];
   if(wallMesh&&i!==undefined){wallMesh.setMatrixAt(i,new THREE.Matrix4().makeScale(0,0,0));wallMesh.instanceMatrix.needsUpdate=true;}
   if(s.clue)s.clue.visible=false;
+  return true;
+}
+function secretTry(){
+  const s=secretAt();if(!s)return false;
+  openSecretWall(s);
+  if(coopClient())coopToHost({type:'WORLD_ACT',a:'secret',id:s.id}); // open it for the whole team
   beep(70,.6,'sawtooth',.25,40);setTimeout(()=>[523,659,784,1047].forEach((f,k)=>setTimeout(()=>beep(f,.12,'triangle',.25),k*90)),400);
   if(!secretsFound.has(s.id)){
     secretsFound.add(s.id);try{localStorage.setItem('keevys_secrets',JSON.stringify([...secretsFound]));}catch(e){}
@@ -2360,6 +2366,9 @@ function keysTick(dt){
   for(const it of keyItems){
     if(it.got||Math.hypot(P.x-it.x,P.z-it.z)>KEY_REACH)continue;
     it.got=true;scene.remove(it.mesh);keysFound++;keyHud();
+    // keys count for the whole team: tell the host (or, as the host, tell everyone)
+    if(coopClient())coopToHost({type:'WORLD_ACT',a:'key',i:keyItems.indexOf(it)});
+    else if(MODE==='host')mpBroadcast({type:'COOP_TOAST',pid:'host',msg:keysFound>=6?`🔑 ${MY_NAME||'The host'} found the last key! ALL 6 KEYS! Get to the gate and ESCAPE!`:`🔑 ${MY_NAME||'The host'} found a key! (${keysFound}/6)`});
     [988,1319,1760].forEach((f,i)=>setTimeout(()=>beep(f,.12,'triangle',.22),i*90));
     const left=keyItems.filter(k=>!k.got);
     toast(keysFound>=6?"🔑 ALL 6 KEYS! Get to the locked gate in the PARKING LOT and ESCAPE!"
@@ -2793,15 +2802,23 @@ function milmilReset(){
 }
 // E next to the box: give the crank a turn (it plays a little tune); enough turns and Mil-Mil pops out
 const MM_TUNE=[523,587,659,698,659,587,523,440,494,523];
+// In co-op there's one box for everyone: the host counts the cranks, and whoever gives the last turn gets the prize
+const worldBrain=()=>MODE==='host'||MODE==='solo';
 function milmilTry(){
   const m=S.milmil;if(!m||m.done||m.popT>=0||playedBySomeone('milmil'))return false;
   if(!nearAndFacing(m.x,m.z,2.1))return false;
   if(m.crankCD>performance.now())return true;
-  m.crankCD=performance.now()+170;m.cranks++;
-  beep(MM_TUNE[(m.cranks-1)%MM_TUNE.length],.18,'triangle',.22);
+  m.crankCD=performance.now()+170;
+  beep(MM_TUNE[m.cranks%MM_TUNE.length],.18,'triangle',.22);
   MM.box.userData.crank.rotation.x-=Math.PI/2.5;
-  if(m.cranks>=MILMIL_CRANKS){m.popT=0;[400,700,1100,1600].forEach((f,i)=>setTimeout(()=>beep(f,.08,'square',.25),i*45));}
+  if(coopClient()){coopToHost({type:'WORLD_ACT',a:'crank'});m.cranks=Math.min(MILMIL_CRANKS-1,m.cranks+1);}
+  else milmilCrank(null);
   return true;
+}
+function milmilCrank(g){ // host / solo: one more turn of the crank (g = the teammate who turned it, null = you)
+  const m=S.milmil;if(!m||m.done||m.popT>=0)return;
+  m.cranks++;
+  if(m.cranks>=MILMIL_CRANKS){m.popT=0;m.winner=g?g.pid:null;[400,700,1100,1600].forEach((f,i)=>setTimeout(()=>beep(f,.08,'square',.25),i*45));}
 }
 function milmilPrize(){
   shopGiveTokens(25);
@@ -2835,7 +2852,6 @@ function miniJumpscare(id){
 }
 // The lights go out while you're looking at sleeping Leetrap... and when they come back on, his throne is empty
 function leetrapBlackout(){
-  const l=S.leetrap;l.mode='gone';l.goneT=2.4+Math.random()*2;
   let bo=document.getElementById('blackout');
   if(!bo){bo=document.createElement('div');bo.id='blackout';bo.style.cssText='position:fixed;inset:0;background:#000;z-index:900;pointer-events:none;opacity:0';document.body.appendChild(bo);}
   bo.style.transition='opacity .08s';bo.style.opacity=1;
@@ -2849,65 +2865,90 @@ function leetrapShot(fx,fz,range,cone){
   const l=S.leetrap;if(!l||!LT.model||!LT.model.visible||l.mode==='sleep'||playedBySomeone('leetrap'))return false;
   const dx=l.x-P.x,dz=l.z-P.z,d=Math.hypot(dx,dz);
   if(d>range||(dx*fx+dz*fz)/d<Math.cos(cone))return false;
-  l.stun=3;beep(140,.2,'sawtooth',.25);toast('🐰 Leetrap staggered back!',1500);return true;
+  if(coopClient())coopToHost({type:'WORLD_ACT',a:'lthit'});else l.stun=3;
+  beep(140,.2,'sawtooth',.25);toast('🐰 Leetrap staggered back!',1500);return true;
 }
+// ── Leetrap & Mil-Mil each frame. The host (or a solo game) runs them; teammates just draw what the host says. ──
 function extrasTick(dt){
   if(!S.leetrap||!S.milmil||!LT.model)return;
-  const running=S.running&&!S.dead&&!isAnimatronicPlayer,down=!!S.downed,n=S.night||1,t=performance.now()/1000;
-  // ── Leetrap ──
-  const l=S.leetrap,lm=LT.model;
-  if(playedBySomeone('leetrap')||isAnimatronicPlayer)lm.visible=false;
-  else if(running){
-    lm.visible=true;const d=distP(l.x,l.z);
-    if(l.mode==='sleep'){
-      lm.position.set(THRONE.x,-.08,THRONE.z-.2);lm.rotation.y=Math.PI;leetrapPose(lm,true,l.wake<1.2);
-      lm.userData.eyeMat.emissiveIntensity=l.wake>1.2?2.4:.15; // eyes flicker open as he wakes
-      const near=!down&&d<6&&los(l.x,l.z-.8,P.x,P.z);
-      l.wake=near?l.wake+dt:Math.max(0,l.wake-dt*.6);
-      if(near&&l.wake>.6&&l.wake-dt<=.6)toast('🐰 Shh... Leetrap is sleeping. Don\'t stay too close!',2500);
-      l.snoreT-=dt;if(l.snoreT<=0&&d<14){l.snoreT=2.4;beep(70,.6,'sine',.12,55);}
-      // looking at him from anywhere in his room: sometimes the lights go out...
-      const watching=!down&&!S.camUp&&d<14&&playerCanSee(l.x,1.8,l.z,14);
-      l.seenT=watching?(l.seenT||0)+dt:0;
-      if(l.seenT>1.5&&Math.random()<dt*.35){l.seenT=0;leetrapBlackout();}
-      else if(l.wake>2.6){l.mode='chase';l.x=THRONE.x;l.z=THRONE.z-1.1;l.path=[];l.repath=0;l.lost=0;
-        [60,50,40].forEach((f,i)=>setTimeout(()=>beep(f,.4,'sawtooth',.35,f*.7),i*150));toast('🐰 LEETRAP WOKE UP! RUN!',3000);}
-    }else if(l.mode==='gone'){
-      // the empty throne... then he jumps out at you, and goes back to his throne
-      lm.visible=false;l.goneT-=dt;
-      if(l.goneT<=0){
-        if(!down&&S.running)miniJumpscare('leetrap');
-        l.mode='sleep';l.wake=0;l.seenT=0;
-        setTimeout(()=>{if(S.leetrap===l&&!playedBySomeone('leetrap'))LT.model.visible=true;},1500);
-      }
-    }else{
-      if(l.stun>0){l.stun-=dt;lm.userData.head.rotation.z=Math.sin(t*20)*.1;}
-      else if(l.mode==='chase'){
-        const sees=!down&&d<16&&los(l.x,l.z,P.x,P.z);
+  if(worldBrain()&&S.running&&!S.dead)leetrapBrain(dt);
+  leetrapDraw(dt);
+  milmilTick(dt);
+}
+function leetrapBrain(dt){
+  const l=S.leetrap,n=S.night||1;
+  if(playedBySomeone('leetrap'))return;
+  const gs=guards().filter(g=>!g.downed&&!g.inv);
+  const nearest=(x,z)=>gs.reduce((b,g)=>!b||guardDist(g,x,z)<guardDist(b,x,z)?g:b,null);
+  if(l.mode==='sleep'){
+    l.x=THRONE.x;l.z=THRONE.z-.2;l.moving=false;
+    const near=gs.filter(g=>guardDist(g,l.x,l.z)<6&&los(l.x,l.z-.8,g.x,g.z));
+    const before=l.wake;l.wake=near.length?l.wake+dt:Math.max(0,l.wake-dt*.6);
+    if(before<=.6&&l.wake>.6)near.forEach(g=>tellGuard(g,'🐰 Shh... Leetrap is sleeping. Don\'t stay too close!',2500));
+    // someone looking at him from his room: sometimes the lights go out on them...
+    const w=gs.find(g=>guardDist(g,l.x,l.z)<14&&(g.local?(!S.camUp&&playerCanSee(l.x,1.8,l.z,14)):guardFaces(g,l.x,l.z,14)));
+    l.seenT=w?(l.seenT||0)+dt:0;
+    if(w&&l.seenT>1.5&&Math.random()<dt*.35){
+      l.seenT=0;l.mode='gone';l.goneT=2.4+Math.random()*2;l.victim=w.pid;
+      if(w.local)leetrapBlackout();else coopSend(w.pid,{type:'WORLD_EVT',e:'blackout'});
+    }else if(l.wake>2.6){
+      const tg=nearest(l.x,l.z);
+      Object.assign(l,{mode:'chase',x:THRONE.x,z:THRONE.z-1.1,path:[],repath:0,lost:0,target:tg?tg.pid:null});
+      near.forEach(g=>tellGuard(g,'🐰 LEETRAP WOKE UP! RUN!',3000));
+    }
+  }else if(l.mode==='gone'){
+    // the throne is empty... then he jumps out at whoever was watching, and goes back to his throne
+    l.goneT-=dt;
+    if(l.goneT<=0){
+      const v=gs.find(g=>g.pid===l.victim);
+      if(v){if(v.local)miniJumpscare('leetrap');else if(v.bot)cpuHurt(v,CATCH_DAMAGE,'leetrap');else coopSend(v.pid,{type:'WORLD_EVT',e:'mini',id:'leetrap'});}
+      l.mode='sleep';l.wake=0;l.seenT=0;
+    }
+  }else{
+    if(l.stun>0)l.stun-=dt;
+    else if(l.mode==='chase'){
+      const tg=gs.find(g=>g.pid===l.target)||nearest(l.x,l.z);
+      if(!tg){l.mode='return';l.path=[];}
+      else{
+        const d=guardDist(tg,l.x,l.z),sees=d<16&&los(l.x,l.z,tg.x,tg.z);
         l.lost=sees?0:l.lost+dt;
-        l.repath-=dt;if(l.repath<=0){l.repath=.4;l.path=findPath(l.x,l.z,P.x,P.z,false)||[];}
-        if(d<1.05&&!down){jumpscare('leetrap');l.mode='return';l.path=[];}
-        else if(l.lost>7||d>24||down){l.mode='return';l.path=[];}
-      }
-      if(l.mode==='return'){
-        if(!l.path.length)l.path=findPath(l.x,l.z,THRONE.x,THRONE.z-1.1,false)||[];
-        if(Math.hypot(l.x-THRONE.x,l.z-(THRONE.z-1.1))<.4||!l.path.length){l.mode='sleep';l.wake=0;}
-      }
-      let moving=false;
-      if(l.stun<=0&&l.path.length){
-        const [tx,tz]=l.path[0],dx=tx-l.x,dz=tz-l.z,dd=Math.hypot(dx,dz),mv=(l.mode==='chase'?2.25+n*.15:1.4)*dt;
-        if(dd<=mv){l.x=tx;l.z=tz;l.path.shift();}else{l.x+=dx/dd*mv;l.z+=dz/dd*mv;}
-        if(dd>.01)l.head=Math.atan2(dx,dz);moving=true;
-      }
-      if(l.mode!=='sleep'){
-        animModel(lm,dt,moving,9,l.mode==='chase'&&d<4);
-        lm.position.set(l.x,floorH(l.x,l.z)+lm.userData.bob,l.z);lm.rotation.y=l.head;lm.userData.eyeMat.emissiveIntensity=2.4;
+        l.repath-=dt;if(l.repath<=0){l.repath=.4;l.path=findPath(l.x,l.z,tg.x,tg.z,false)||[];}
+        if(d<1.05){if(chars.leetrap)chars.leetrap.hitCD=0;catchGuard('leetrap',tg);l.mode='return';l.path=[];}
+        else if(l.lost>7||d>24){l.mode='return';l.path=[];}
       }
     }
+    if(l.mode==='return'){
+      if(!l.path.length)l.path=findPath(l.x,l.z,THRONE.x,THRONE.z-1.1,false)||[];
+      if(Math.hypot(l.x-THRONE.x,l.z-(THRONE.z-1.1))<.4||!l.path.length){l.mode='sleep';l.wake=0;}
+    }
+    l.moving=false;
+    if(l.stun<=0&&l.path.length){
+      const [tx,tz]=l.path[0],dx=tx-l.x,dz=tz-l.z,dd=Math.hypot(dx,dz),mv=(l.mode==='chase'?2.25+n*.15:1.4)*dt;
+      if(dd<=mv){l.x=tx;l.z=tz;l.path.shift();}else{l.x+=dx/dd*mv;l.z+=dz/dd*mv;}
+      if(dd>.01)l.head=Math.atan2(dx,dz);l.moving=true;
+    }
   }
-  // ── Mil-Mil ──
-  const m=S.milmil,box=MM.box,mm=MM.model;
-  if(playedBySomeone('milmil')||isAnimatronicPlayer){mm.visible=false;return;} // a player is Mil-Mil tonight
+}
+function leetrapDraw(dt){
+  const l=S.leetrap,lm=LT.model,t=performance.now()/1000;
+  if(playedBySomeone('leetrap')||!S.running||l.mode==='gone'){lm.visible=false;return;}
+  if(!worldBrain()&&l.nx!==undefined){const k=Math.min(1,dt*10);l.x+=(l.nx-l.x)*k;l.z+=(l.nz-l.z)*k;} // teammates: glide toward the host's position
+  lm.visible=true;
+  if(l.mode==='sleep'){
+    lm.position.set(THRONE.x,-.08,THRONE.z-.2);lm.rotation.y=Math.PI;leetrapPose(lm,true,l.wake<1.2);
+    lm.userData.eyeMat.emissiveIntensity=l.wake>1.2?2.4:.15; // eyes flicker open as he wakes
+    l.snoreT=(l.snoreT||0)-dt;if(l.snoreT<=0&&distP(THRONE.x,THRONE.z)<14&&!isAnimatronicPlayer){l.snoreT=2.4;beep(70,.6,'sine',.12,55);}
+  }else{
+    if(l.stun>0)lm.userData.head.rotation.z=Math.sin(t*20)*.1;
+    animModel(lm,dt,!!l.moving,9,l.mode==='chase'&&distP(l.x,l.z)<4);
+    lm.position.set(l.x,floorH(l.x,l.z)+lm.userData.bob,l.z);lm.rotation.y=l.head;lm.userData.eyeMat.emissiveIntensity=2.4;
+  }
+}
+function milmilTick(dt){
+  const m=S.milmil,box=MM.box,mm=MM.model,t=performance.now()/1000;
+  if(playedBySomeone('milmil')){mm.visible=false;return;} // a player is Mil-Mil tonight
+  box.position.set(m.x,floorH(m.x,m.z),m.z);
+  if(m.done&&m.popT<0){box.userData.lid.rotation.x=-1.9;mm.visible=false;}
   if(m.popT>=0){
     m.popT+=dt;
     box.userData.lid.rotation.x=-Math.min(1.9,m.popT*9);
@@ -2916,7 +2957,8 @@ function extrasTick(dt){
     mm.position.set(m.x,floorH(m.x,m.z)-1.3+(up*back)*1.45,m.z);mm.rotation.y=Math.atan2(P.x-m.x,P.z-m.z);
     mm.userData.armL.rotation.set(-2.6+Math.sin(t*6)*.3,0,-.3);mm.userData.armR.rotation.set(-2.6-Math.sin(t*6)*.3,0,.3); // waving
     mm.userData.head.rotation.z=Math.sin(t*3)*.25;
-    if(m.popT>=.35&&m.popT-dt<.35)milmilPrize();
+    // the prize goes to whoever gave the last turn of the crank
+    if(worldBrain()&&m.popT>=.35&&m.popT-dt<.35){if(!m.winner)milmilPrize();else coopSend(m.winner,{type:'WORLD_EVT',e:'prize'});}
     if(m.popT>7.4){m.popT=-1;m.done=true;mm.visible=false;box.userData.lid.rotation.x=-1.9;}
   }
 }
@@ -3176,17 +3218,27 @@ function bossTry(){
   const b=S.boss;if(!b||!BQ.boss||!BQ.boss.visible||isAnimatronicPlayer)return false;
   if(!nearAndFacing(BOSS.x,BOSS.z,3.6))return false;
   if(b.talkCD>performance.now())return true;b.talkCD=performance.now()+900;
+  if(coopClient())coopToHost({type:'WORLD_ACT',a:'boss'}); // the host keeps track of the quest for the whole team
+  else bossTalk(null);
+  return true;
+}
+// host / solo: someone talked to the Boss (g = that teammate, null = you)
+function bossTalk(g){
+  const b=S.boss,say=(t,ms)=>{if(!g)bossDialog(t,undefined,ms);else coopSend(g.pid,{type:'WORLD_EVT',e:'dialog',t,ms});};
   if(b.stage==='new'){
     b.stage='quest';
     const pool=TAPE_SPOTS.slice();
     for(let i=0;i<3;i++){const [x,z]=pool.splice((Math.random()*pool.length)|0,1)[0];const m=tapeModel();m.position.set(x,.8,z);scene.add(m);BQ.tapes.push({x,z,mesh:m,got:false});}
-    bossDialog("Oh, thank goodness, a night guard! Those animatronics ran off with my <b>3 VHS tapes</b>. They're hidden somewhere in the pizzeria. Can you bring them back to me?",undefined,7000);
+    say("Oh, thank goodness, a night guard! Those animatronics ran off with my <b>3 VHS tapes</b>. They're hidden somewhere in the pizzeria. Can you bring them back to me?",7000);
+    if(g)coopToastAll(`📼 ${g.name} is helping the Boss find his 3 lost tapes!`);
     questHud();
   }else if(b.stage==='quest'){
-    if(b.found<3)bossDialog(`You've found ${b.found} of my 3 tapes. Keep looking, they're glowing gold!`);
-    else startDreamCutscene();
-  }else if(b.stage==='done')bossDialog('Thanks again, guard.');
-  return true;
+    if(b.found<3)say(`You've found ${b.found} of my 3 tapes. Keep looking, they're glowing gold!`);
+    else{ // everyone gets the cutscene
+      b.stage='done';mpBroadcast({type:'WORLD_EVT',e:'cut'});
+      if(!isAnimatronicPlayer&&S.running&&!S.dead)startDreamCutscene();
+    }
+  }else if(b.stage==='done')say('Thanks again, guard.');
 }
 function questHud(){
   let el=document.getElementById('quest-hud');
@@ -3204,10 +3256,18 @@ function bossTick(dt){
   for(const tp of BQ.tapes){
     if(tp.got)continue;
     tp.mesh.rotation.y=t*1.8;tp.mesh.position.y=.8+Math.sin(t*2.4+tp.x)*.08;tp.mesh.userData.glow.quaternion.copy(camera.quaternion);
-    if(!S.downed&&Math.hypot(P.x-tp.x,P.z-tp.z)<1.3){tp.got=true;scene.remove(tp.mesh);b.found++;
-      [660,880,1100].forEach((f,i)=>setTimeout(()=>beep(f,.1,'triangle',.2),i*80));
-      toast(b.found>=3?"📼 You found all 3 of the Boss's tapes! Take them back to his office.":`📼 You found one of the Boss's tapes! (${b.found}/3)`,3000);}
+    if(!S.downed&&Math.hypot(P.x-tp.x,P.z-tp.z)<1.3){
+      tp.got=true;scene.remove(tp.mesh);[660,880,1100].forEach((f,i)=>setTimeout(()=>beep(f,.1,'triangle',.2),i*80));
+      if(coopClient()){coopToHost({type:'WORLD_ACT',a:'tape',i:BQ.tapes.indexOf(tp)});toast("📼 You found one of the Boss's tapes!",2500);}
+      else bossTapeFound(tp,null);}
   }
+}
+// host / solo: a tape was picked up (g = the teammate who found it, null = you); the count is shared by the team
+function bossTapeFound(tp,g){
+  const b=S.boss;if(!tp||(g&&tp.got))return;
+  tp.got=true;scene.remove(tp.mesh);b.found++;
+  const msg=b.found>=3?"📼 All 3 of the Boss's tapes found! Take them back to his office.":`📼 ${g?g.name+' found':'You found'} one of the Boss's tapes! (${b.found}/3)`;
+  if(Object.keys(coopGuardsMap).length)coopToastAll(msg);else toast(msg,3000);
 }
 // ── The cutscene: "Well, thanks for helping me." He vanishes... you turn around... and it was all a dream ──
 function cutOverlay(){
@@ -4214,7 +4274,7 @@ function animSetup(animId){
   if(animId==='leetrap'){P.x=THRONE.x+1;P.z=THRONE.z-1.3;P.yaw=0;P.ey=2.1; // lined up with the doorway
     // open his secret wall so he can get out of the throne room
     const sw=SECRETS.find(s=>s.id==='throne');
-    if(sw&&grid[sw.r][sw.c]===6){grid[sw.r][sw.c]=0;const i=wallIndex[sw.r*GW+sw.c];if(wallMesh&&i!==undefined){wallMesh.setMatrixAt(i,new THREE.Matrix4().makeScale(0,0,0));wallMesh.instanceMatrix.needsUpdate=true;}if(sw.clue)sw.clue.visible=false;}}            // Leetrap gets up off his throne
+    if(sw){openSecretWall(sw);if(coopClient())coopToHost({type:"WORLD_ACT",a:"secret",id:sw.id});}}
   if(animId==='milmil'&&S.milmil){P.x=S.milmil.x;P.z=S.milmil.z+1;P.yaw=0;P.ey=1.9;} // Mil-Mil climbs out of his box
   if(animId==='smiler'){placeOnChair(Math.max(0,CHAIRS.findIndex(c=>c.z<12)));P.yaw=CHAIRS[S.myChair].ry+Math.PI;P.ey=1.25;}
   if(animId==='jumpbox'&&VENTS.length){let bi=0,bd=-1;VENTS.forEach((v,i)=>{const d=Math.hypot(v.x-25,v.z-35);if(d>bd){bd=d;bi=i;}});placeInVent(bi);P.ey=.4;}
@@ -6472,6 +6532,8 @@ function hostOpenPeer(code){
         if(S.running)coopOnPos(conn.peer,d);
       } else if(d.type==='COOP_ACT'){
         coopOnAct(conn.peer,d);
+      } else if(d.type==='WORLD_ACT'){
+        worldAct(conn.peer,d);
       } else if(d.type==='COOP_SCARE'){
         // a creator with Scare Power used it: scare the animatronics around them
         const g=coopGuardsMap[conn.peer];
@@ -6621,6 +6683,7 @@ function tsDoJoin(){
       if(d.type==='ANIM_TAKEN'){animPickerMarkTaken(d.anim);}
       if(d.type==='ANIM_CAUGHT'){if(isAnimatronicPlayer){animCatchAlert();if(d.msg)toast(String(d.msg).slice(0,80),2200);}}
       if(d.type==='ANIM_SMILER_FOUND'&&isAnimatronicPlayer)animSmilerFound();
+      if(d.type==='WORLD_EVT')worldEvt(d);
       if(d.type==='NIGHT_DEAD'&&S.running&&!isAnimatronicPlayer)toast('💀 '+d.name+' was caught on Night '+d.night+'!',4000);
       if(d.type==='NIGHT_WIN'&&S.running&&!isAnimatronicPlayer)toast('🎉 '+d.name+' survived Night '+d.night+'!',4000);
       if(d.type==='HOST_DEAD'&&S.running&&!isAnimatronicPlayer)toast('💀 The host was caught! You\'re on your own...',5000);
@@ -6769,6 +6832,67 @@ function coopStop(){
 }
 function coopSendPos(){if(MODE==='client'&&!isAnimatronicPlayer)coopToHost({type:'COOP_POS',...localGuard(),by:S.downBy});}
 
+// ── The shared world: open secret walls, the escape keys, the Boss's quest, Mil-Mil's box and Leetrap ──
+// The host sends this with every co-op update; everyone else's game copies it, so the whole team plays in one world.
+function worldState(){
+  const l=S.leetrap,m=S.milmil,b=S.boss;
+  return {
+    sec:SECRETS.filter(s=>grid[s.r][s.c]===0).map(s=>s.id),
+    k:keyItems.map(k=>[+k.x.toFixed(2),+k.z.toFixed(2),k.got?1:0,k.room,k.secret?1:0]),kf:keysFound,
+    b:b?{s:b.stage,f:b.found,t:BQ.tapes.map(t=>[t.x,t.z,t.got?1:0])}:null,
+    m:m?[m.x,m.z,m.cranks,m.popT>=0?1:0,m.done?1:0]:null,
+    l:l?[l.mode,+l.x.toFixed(2),+l.z.toFixed(2),+(l.head||0).toFixed(2),l.moving?1:0,+(l.wake||0).toFixed(1),l.stun>0?1:0]:null
+  };
+}
+function applyWorld(w){
+  if(!w||!S.running)return;
+  (w.sec||[]).forEach(id=>openSecretWall(SECRETS.find(s=>s.id===id)));
+  // keys: use the host's hiding spots, and the team's shared count
+  if(Array.isArray(w.k)){
+    const same=w.k.length===keyItems.length&&w.k.every((a,i)=>Math.abs(a[0]-keyItems[i].x)<.01&&Math.abs(a[1]-keyItems[i].z)<.01);
+    if(!same){
+      keyItems.forEach(it=>scene.remove(it.mesh));
+      keyItems=w.k.map(a=>{const m=buildKeyModel();m.position.set(a[0],.03+floorH(a[0],a[1]),a[1]);m.userData.spin.rotation.z=Math.random()*6;if(!a[2])scene.add(m);
+        return {x:a[0],z:a[1],room:a[3],secret:!!a[4],mesh:m,got:!!a[2],ph:Math.random()*6,twT:4+Math.random()*8};});
+    }else w.k.forEach((a,i)=>{const it=keyItems[i];if(a[2]&&!it.got){it.got=true;scene.remove(it.mesh);}});
+    if(keysFound!==w.kf){keysFound=w.kf;keyHud();}
+  }
+  // the Boss's quest and his tapes
+  if(w.b&&S.boss){
+    const b=S.boss;if(!BQ.cut)b.stage=w.b.s;b.found=w.b.f;
+    const t=w.b.t||[],same=t.length===BQ.tapes.length&&t.every((a,i)=>a[0]===BQ.tapes[i].x&&a[1]===BQ.tapes[i].z);
+    if(!same){BQ.tapes.forEach(tp=>scene.remove(tp.mesh));BQ.tapes=t.map(a=>{const m=tapeModel();m.position.set(a[0],.8,a[1]);if(!a[2])scene.add(m);return {x:a[0],z:a[1],mesh:m,got:!!a[2]};});}
+    else t.forEach((a,i)=>{if(a[2]&&!BQ.tapes[i].got){BQ.tapes[i].got=true;scene.remove(BQ.tapes[i].mesh);}});
+    if(BQ.mark)BQ.mark.visible=b.stage!=='done';
+  }
+  // Mil-Mil's box
+  if(w.m&&S.milmil){const m=S.milmil;m.x=w.m[0];m.z=w.m[1];m.cranks=w.m[2];if(w.m[3]&&m.popT<0&&!m.done)m.popT=0;if(w.m[4]&&m.popT<0)m.done=true;}
+  // Leetrap (slides smoothly to where the host says he is)
+  if(w.l&&S.leetrap){const l=S.leetrap;l.mode=w.l[0];l.nx=w.l[1];l.nz=w.l[2];l.head=w.l[3];l.moving=!!w.l[4];l.wake=w.l[5];l.stun=w.l[6]?1:0;
+    if(Math.hypot(l.x-l.nx,l.z-l.nz)>4){l.x=l.nx;l.z=l.nz;}}
+}
+// host: a teammate did something in the shared world
+function worldAct(pid,d){
+  const g=coopGuardsMap[pid];if(!g||!S.running)return;
+  if(d.a==='secret'){const s=SECRETS.find(x=>x.id===d.id);if(openSecretWall(s))coopToastAll(`🔍 ${g.name} opened a secret room: ${s.name}!`,pid);}
+  else if(d.a==='key'){
+    const it=keyItems[+d.i];if(!it||it.got)return;
+    it.got=true;scene.remove(it.mesh);keysFound++;keyHud();
+    coopToastAll(keysFound>=6?`🔑 ${g.name} found the last key! ALL 6 KEYS! Get to the gate in the PARKING LOT and ESCAPE!`:`🔑 ${g.name} found a key in the ${it.room}! (${keysFound}/6)`,pid);
+  }
+  else if(d.a==='tape')bossTapeFound(BQ.tapes[+d.i],g);
+  else if(d.a==='boss'){if(!g.downed&&S.boss)bossTalk(g);}
+  else if(d.a==='crank')milmilCrank(g);
+  else if(d.a==='lthit'){const l=S.leetrap;if(l&&l.mode!=='sleep'&&l.mode!=='gone')l.stun=3;}
+}
+// teammate: the host is telling just you something
+function worldEvt(d){
+  if(d.e==='blackout')leetrapBlackout();
+  else if(d.e==='mini')miniJumpscare(CHARS[d.id]?d.id:'leetrap');
+  else if(d.e==='prize')milmilPrize();
+  else if(d.e==='dialog'){const safe=String(d.t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/&lt;(\/?b)>/g,'<$1>');bossDialog(safe,undefined,+d.ms||4500);}
+  else if(d.e==='cut'){if(S.running&&!S.dead&&!isAnimatronicPlayer&&!BQ.cut)startDreamCutscene();}
+}
 function coopBroadcastState(){
   if(!Object.keys(mpClients).length)return;
   const ch={};
@@ -6777,6 +6901,7 @@ function coopBroadcastState(){
     dl:DOORS.l.closed?1:0,dr:DOORS.r.closed?1:0,ll:S.lLight?1:0,rl:S.rLight?1:0,
     bat:battery.visible?[+battery.position.x.toFixed(2),+battery.position.z.toFixed(2)]:null,ch,
     lk:LK?[LK.phase,+LK.x.toFixed(2),+LK.y.toFixed(2),+LK.z.toFixed(2),+LK.head.toFixed(2),+LK.s.toFixed(2),+LK.lid.toFixed(2),LK.moving?1:0,LK.player||'']:null,
+    w:worldState(),
     g:guards().map(g=>({pid:g.pid,name:g.name,x:+g.x.toFixed(2),z:+g.z.toFixed(2),yaw:+g.yaw.toFixed(2),downed:g.downed?1:0,hp:g.hp,costume:g.costume,pet:g.pet,mount:g.mount?1:0,bgun:g.bgun?1:0,fly:g.fly||0,inv:g.inv?1:0,cam:g.camUp?g.cam:null}))});
 }
 function coopApplyState(d){
@@ -6793,6 +6918,7 @@ function coopApplyState(d){
   if(Array.isArray(d.lk)){const [phase,x,y,z,head,s,lid,mv,ctl]=d.lk;if(!LK)LK={};Object.assign(LK,{phase,x,y,z,head,s,lid,moving:!!mv,ctl:ctl||''});}
   else LK=null;
   lkClientControl();
+  applyWorld(d.w);
   if(isAnimatronicPlayer)return;
   if(d.hour!==S.hour){S.hour=d.hour;updateHUD();}
   S.power=d.power;
