@@ -640,6 +640,12 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
         <button class="cbtn" data-c="12" onclick="selCam('12')">CAM 12 — Basement</button>
         <button class="cbtn" data-c="13" onclick="selCam('13')">CAM 13 — Front Lobby</button>
         <button class="cbtn" data-c="14" onclick="selCam('14')">CAM 14 — Parking Lot</button>
+        <button class="cbtn" data-c="15" onclick="selCam('15')">CAM 15 — Bowling Alley</button>
+        <button class="cbtn" data-c="16" onclick="selCam('16')">CAM 16 — Theater</button>
+        <button class="cbtn" data-c="17" onclick="selCam('17')">CAM 17 — Bumper Cars</button>
+        <button class="cbtn" data-c="18" onclick="selCam('18')">CAM 18 — Mini Golf</button>
+        <button class="cbtn" data-c="19" onclick="selCam('19')">CAM 19 — Costume Room</button>
+        <button class="cbtn" data-c="20" onclick="selCam('20')">CAM 20 — Boss's Office</button>
         <br>
         <button class="close-tab" onclick="closeCams(true)">▼ LOWER TABLET ▼</button>
       </div>
@@ -793,7 +799,7 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
 //  FIVE NIGHTS AT KEEVY'S — 3D
 // ═══════════════════════════════════════
 
-const CAM_NAMES={'1A':'Show Stage','1B':'Dining Hall','1C':'Supply Room','2A':'West Hall','2B':'West Corner','3':'East Hall','4A':'East Corner','5':'Pirate Cove','6':'Kitchen','7':'Arcade','8':'Party Room','9':'Ball Pit','10':'Prize Corner','11':'Laser Tag','12':'Basement','13':'Front Lobby','14':'Parking Lot'};
+const CAM_NAMES={'1A':'Show Stage','1B':'Dining Hall','1C':'Supply Room','2A':'West Hall','2B':'West Corner','3':'East Hall','4A':'East Corner','5':'Pirate Cove','6':'Kitchen','7':'Arcade','8':'Party Room','9':'Ball Pit','10':'Prize Corner','11':'Laser Tag','12':'Basement','13':'Front Lobby','14':'Parking Lot','15':'Bowling Alley','16':'Theater','17':'Bumper Cars','18':'Mini Golf','19':'Costume Room','20':"Boss's Office"};
 const ROUTES={robot:['1A','1B','3','4A','R'],keevy:['1A','1B','2A','2B','L'],cado:['1A','1B','1C','2A','2B','L'],poopy:['1A','1B','6','3','4A','R'],lily:['5','3','4A','R']};
 const AI_LEVELS={robot:[1,3,5,8,12],keevy:[0,3,6,9,13],cado:[3,5,8,11,15],poopy:[0,2,5,8,12],lily:[1,3,6,9,14]};
 const CHARS={keevy:{name:'Keevy',emoji:'🤖',color:'#ff3333',msg:"IT'S ME"},cado:{name:'Balloon Boy',emoji:'🎈',color:'#44aaff',msg:"HA HA HA! I'M SO HAPPY!"},poopy:{name:'Poopy',emoji:'💩',color:'#8B4513',msg:'YOU STEPPED IN IT'},lily:{name:'Lily',emoji:'🤖',color:'#2288ff',msg:'ARRR'},golden:{name:'Golden Keevy',emoji:'👾',color:'#FFD700',msg:"I'M STILL HERE"},
@@ -812,7 +818,10 @@ const HOUR_LEN=45; // seconds per in-game hour
 // ── MAP (grid of 2m cells) ── 0 floor · 1 wall · 2 window · 3 door · 4 table · 5 solid prop (drawn separately)
 // ── MAP: 7 = property fence (blocks walking, but you can see through it)
 // The building fills columns 0-34 and rows 0-30 (BW×BH); the rest is the fenced-in yard and parking lot
-const C=2,WALL_H=4.6,BW=35,BH=31,GW=47,GH=41; // grown to the east and south; every original room keeps its coordinates
+const C=2,WALL_H=4.6,BW=45,BH=38,GW=57,GH=48; // grown to the east and south; every original room keeps its coordinates
+// The building grew by OX metres to the east and OZ metres to the south (new east and south wings);
+// everything outside (parking lot, back lot, fence) moved out by the same amount
+const OX=20,OZ=14;
 const isOutside=(x,z)=>x>=BW*C||z>=BH*C;
 const grid=[];for(let r=0;r<GH;r++)grid.push(new Array(GW).fill(1));
 function carve(c0,r0,c1,r1){for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)grid[r][c]=0;}
@@ -845,18 +854,33 @@ carve(25,7,28,9);grid[8][24]=6;           // the freezer, behind the kitchen
 carve(20,23,22,27);grid[25][19]=6;        // Keevy's secret lab, inside the basement
 carve(27,26,31,28);grid[25][29]=6;        // the treasure vault, behind laser tag
 carve(24,26,25,29);grid[25][25]=6;grid[29][24]=grid[29][25]=5; // Leetrap's throne room, behind laser tag (the throne fills the back)
-// Outside: the front lobby opens onto the parking lot, and a staff exit leads out back
+// The front lobby leads into the new Grand Entrance Hall, whose doors open onto the parking lot
 carve(25,2,33,5);grid[4][24]=0;           // front lobby (through the back of Pirate Cove)
-grid[3][34]=0;grid[4][34]=0;              // the front doors
-carve(4,27,4,30);                         // staff exit corridor from the maintenance hall
+grid[3][34]=0;grid[4][34]=0;              // the old front doors, now into the Grand Entrance Hall
+carve(4,27,4,30);                         // the old staff exit corridor, now into the Food Court
+// ── East wing ──
+carve(35,1,43,6);                         // Grand Entrance Hall
+grid[3][BW-1]=0;grid[4][BW-1]=0;          // the new front doors
+carve(36,8,43,15);grid[7][39]=0;grid[7][40]=0; // Bowling Alley (off the entrance hall)
+carve(35,17,43,26);grid[16][39]=0;grid[20][34]=0; // Theater (from the bowling alley, and a side door from laser tag)
+for(let c=36;c<=42;c++)grid[26][c]=5;     // the theater's little stage
+carve(35,28,43,32);grid[27][43]=0;        // Bumper Cars (behind the theater, past the side of its stage)
+carve(35,34,43,36);grid[33][40]=0;        // the Boss's Office (behind the bumper cars)
+// ── South wing ──
+carve(1,31,9,36);                         // Food Court (the old staff exit hallway comes out here)
+carve(11,31,15,36);grid[33][10]=0;        // Costume Room (off the food court)
+carve(17,31,33,36);grid[33][16]=0;grid[34][16]=0; // Mini Golf (next to the food court)
+grid[31][34]=0;                           // mini golf through to the bumper cars
+carve(4,BH-1,4,BH-1);                     // the new staff exit, out to the back lot
+[[3,32],[7,32],[3,35],[7,35]].forEach(([c,r])=>grid[r][c]=4); // food court tables
 carve(BW,1,GW-2,GH-2);carve(1,BH,BW-1,GH-2); // parking lot (east) and back lot (south)
 for(let c=BW;c<GW;c++)grid[0][c]=7;
 for(let r=0;r<GH;r++)grid[r][GW-1]=7;
 for(let c=0;c<GW;c++)grid[GH-1][c]=7;
 for(let r=BH;r<GH;r++)grid[r][0]=7;
 // parked cars, the Keevy's van, the dumpster, the lobby counter and statue are solid
-[[43,6],[44,6],[45,6],[43,11],[44,11],[45,11],[43,17],[44,17],[45,17],[43,26],[44,26],[45,26],[43,32],[44,32],[45,32],
- [37,13],[38,13],[37,14],[38,14],[37,15],[38,15],[37,16],[38,16],[7,32],[28,5],[29,5],[33,2]].forEach(([c,r])=>grid[r][c]=5);
+[[53,6],[54,6],[55,6],[53,11],[54,11],[55,11],[53,17],[54,17],[55,17],[53,26],[54,26],[55,26],[53,32],[54,32],[55,32],
+ [47,13],[48,13],[47,14],[48,14],[47,15],[48,15],[47,16],[48,16],[7,39],[28,5],[29,5],[33,2]].forEach(([c,r])=>grid[r][c]=5);
 
 const DOORS={l:{c:9,r:16,closed:false,mesh:null},r:{c:15,r:16,closed:false,mesh:null}};
 const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
@@ -875,6 +899,13 @@ const floorH=(x,z)=>{const c=cellOf(x),r=cellOf(z);if(isStage(c,r))return .4;if(
 function roomAt(x,z){
   const c=cellOf(x),r=cellOf(z);
   if(c>=BW||r>=BH)return'14';
+  if(c>=35&&c<=43&&r<=6)return'13';
+  if(c>=35&&c<=43&&r>=8&&r<=15)return'15';
+  if(c>=35&&c<=43&&r>=17&&r<=26)return'16';
+  if(c>=35&&c<=43&&r>=28&&r<=32)return'17';
+  if(c>=17&&c<=33&&r>=31)return'18';
+  if(c>=11&&c<=15&&r>=31)return'19';
+  if(c>=35&&c<=43&&r>=34)return'20';
   if(c>=25&&c<=33&&r>=2&&r<=5)return'13';
   if(isStage(c,r))return'1A';
   if(isOfficeCell(c,r))return'OFFICE';
@@ -922,11 +953,17 @@ const CAMS={
   '11':{p:[67.2,2.7,32.8],t:[55,.6,45]},
   '12':{p:[37.2,2.7,46.8],t:[25,.6,57]},
   '13':{p:[51,3.6,4.6],t:[67,.6,10]},
-  '14':{p:[71,4.2,3],t:[80,.2,24]}
+  '14':{p:[71+OX,4.2,3],t:[80+OX,.2,24]},
+  '15':{p:[71.5,3.4,17],t:[80,.4,31]},
+  '16':{p:[87,3.4,35],t:[79,.6,51]},
+  '17':{p:[71,3.4,57],t:[82,.4,65]},
+  '19':{p:[23,3.4,63],t:[27,.6,73]},
+  '20':{p:[71,3.4,69],t:[84,1,72]},
+  '18':{p:[35,3.4,63],t:[55,.2,72]}
 };
-const BAT_SPOTS=[[4,8,'Supply Room'],[46,18,'Kitchen'],[13,7,'Dining Hall'],[37,17,'Dining Hall'],[17,19,'West Hall'],[33,19,'East Hall'],[31,4.5,'Show Stage'],[3,13,'Supply Room'],[3.5,22,'Arcade'],[46,25,'Party Room'],[3,38.5,'Ball Pit'],[55,25,'Prize Corner'],[61,41,'Laser Tag'],[9,48,'Maintenance Hall'],[60,7,'Front Lobby'],[84,44,'Parking Lot'],[30,74,'Back Lot']];
+const BAT_SPOTS=[[4,8,'Supply Room'],[46,18,'Kitchen'],[13,7,'Dining Hall'],[37,17,'Dining Hall'],[17,19,'West Hall'],[33,19,'East Hall'],[31,4.5,'Show Stage'],[3,13,'Supply Room'],[3.5,22,'Arcade'],[46,25,'Party Room'],[3,38.5,'Ball Pit'],[55,25,'Prize Corner'],[61,41,'Laser Tag'],[9,48,'Maintenance Hall'],[60,7,'Front Lobby'],[84+OX,44,'Parking Lot'],[30,74+OZ,'Back Lot'],[80,20,'Bowling Alley'],[78,40,'Theater'],[86,60,'Bumper Cars'],[10,68,'Food Court'],[60,70,'Mini Golf']];
 // Places the animatronics sometimes wander off to outside
-const YARD_SPOTS=[[78,18],[82,37],[80,58],[60,72],[30,70],[12,74],[60,7]];
+const YARD_SPOTS=[[78+OX,18],[82+OX,37],[80+OX,58],[60,72+OZ],[30,70+OZ],[12,74+OZ],[60,7]];
 
 // ── STATE ──
 const kidMode=true; // always on — keeps the game friendly for kids
@@ -1740,7 +1777,7 @@ const GFX_GPU=(()=>{
 })();
 // 0 = full, 1 = lower resolution, 2 = also fewer lights, 3 = lowest resolution
 let gfxLevel=GFX_GPU.software?3:0;
-const GFX_MINOR_LIGHTS=['supply','cove','kitchen','doorLfill','doorRfill','js','arcade','party','ballpit','prize','basement','lobby','lotE','lotS','leetrap'];
+const GFX_MINOR_LIGHTS=['supply','cove','kitchen','doorLfill','doorRfill','js','arcade','party','ballpit','prize','basement','lobby','lotE','lotS','leetrap','grandhall','bowling','theater','bumper','foodcourt','golf'];
 function gfxPixelRatio(){
   const dpr=window.devicePixelRatio||1;
   if(gfxMode==='high')return Math.min(dpr,1.5);
@@ -1872,6 +1909,7 @@ function extraRoomLights(po){
   Lt.party.intensity=po?0:.9;Lt.ballpit.intensity=po?0:.8;
 }
 function extraRoomsTick(){
+  if(buildNewWings.spin)buildNewWings.spin.forEach(f=>f());
   for(const m of arcadeScreens){m.map.offset.set(Math.random(),Math.random());m.color.setScalar(.35+Math.random()*.45);}
 }
 // Pressing E near a cabinet: it's broken, of course
@@ -2056,6 +2094,7 @@ function moreRoomsHint(){
   if(sa){h.className='';h.textContent=`[E] Press the ${sa.color||'blue'} button`;}
   else if(nearAndFacing(25,37.9,2.2)){h.className='';h.textContent='[E] EXIT';}
   else if(nearAndFacing((GW-1)*C,40,2.6)){h.className='';h.textContent='[E] Front gate';}
+  else if(S.boss&&BQ.boss&&BQ.boss.visible&&!S.cutscene&&nearAndFacing(BOSS.x,BOSS.z,3.6)){h.className='';h.textContent=S.boss.stage==='new'?'[E] Talk to the Boss':S.boss.found>=3&&S.boss.stage==='quest'?'[E] Give the Boss his tapes':'[E] Talk to the Boss';}
   else if(S.milmil&&!S.milmil.done&&S.milmil.popT<0&&!playedBySomeone('milmil')&&nearAndFacing(S.milmil.x,S.milmil.z,2.1)){h.className='';h.textContent=`[E] Crank the box... (${S.milmil.cranks}/${MILMIL_CRANKS})`;}
 }
 
@@ -2081,11 +2120,11 @@ function buildOutside(){
     g.fillStyle='#17181b';g.fillRect(0,0,W,H);
     for(let i=0;i<4000;i++){const v=20+Math.random()*28|0;g.fillStyle=`rgb(${v},${v},${v+3})`;g.fillRect(Math.random()*W,Math.random()*H,2,2);}
     for(let i=0;i<14;i++){g.strokeStyle='rgba(5,5,6,.9)';g.lineWidth=1.5;g.beginPath();let x=Math.random()*W,y=Math.random()*H;g.moveTo(x,y);for(let k=0;k<6;k++){x+=(Math.random()-.5)*40;y+=Math.random()*30;g.lineTo(x,y);}g.stroke();}
-    const px=W/24,pz=H/82; // pixels per meter (the lot runs x 70-94, z 0-82)
+    const px=W/24,pz=H/(GH*C); // pixels per meter (the lot is 24 m wide and runs the whole length of the property)
     g.fillStyle='#c9c4a8';
-    for(let z=4;z<=79;z+=3)g.fillRect(16*px,z*pz,6*px,3);            // parking stalls along the fence
-    for(let z=14;z<=79;z+=3)g.fillRect(1.5*px,z*pz,5*px,3);          // stalls along the building
-    g.fillStyle='#d8b23a';for(let z=2;z<80;z+=4)g.fillRect(11.5*px,z*pz,4,2*pz); // dashed center line
+    for(let z=4;z<=GH*C-3;z+=3)g.fillRect(16*px,z*pz,6*px,3);            // parking stalls along the fence
+    for(let z=14;z<=GH*C-3;z+=3)g.fillRect(1.5*px,z*pz,5*px,3);          // stalls along the building
+    g.fillStyle='#d8b23a';for(let z=2;z<GH*C-2;z+=4)g.fillRect(11.5*px,z*pz,4,2*pz); // dashed center line
     g.fillStyle='#b8322a';g.fillRect(.4*px,2*pz,3,10*pz);              // red fire lane by the front doors
   });
   outsideGround(BW*C,0,GW*C,GH*C,asphalt,0x1c2333);
@@ -2096,7 +2135,7 @@ function buildOutside(){
   outsideGround(BW*C,-100,GW*C,0,grassTex(5,20),fieldEmis);
   outsideGround(-100,BH*C,0,GH*C,grassTex(20,4),fieldEmis);
   // a cracked path from the staff exit
-  const path=mesh(new THREE.PlaneGeometry(2,8),M(0x2a2a2c,{roughness:1}),9,.01,66,scene);path.rotation.x=-Math.PI/2;
+  const path=mesh(new THREE.PlaneGeometry(2,8),M(0x2a2a2c,{roughness:1}),9,.01,66+OZ,scene);path.rotation.x=-Math.PI/2;
 
   // ── Night sky with stars and a moon (always drawn around whichever camera is looking) ──
   const skyTex=canvasTex(2048,1024,(g,W,H)=>{
@@ -2153,7 +2192,7 @@ function buildOutside(){
   }
   const gs=textPlane(3,.9,"🔒 6 LOCKS · 6 KEYS\nNOBODY LEAVES KEEVY'S",{bg:'#2a0000',color:'#ff5544',border:'#ff5544',size:54});
   gs.position.set(FX-.1,2.3,40);gs.rotation.y=-Math.PI/2;scene.add(gs);gateSign=gs;
-  [[30,FZ-.06,Math.PI],[70,FZ-.06,Math.PI],[FX-.06,20,-Math.PI/2],[FX-.06,64,-Math.PI/2],[82,C+.06,0]].forEach(([x,z,ry])=>{
+  [[30,FZ-.06,Math.PI],[70,FZ-.06,Math.PI],[FX-.06,20,-Math.PI/2],[FX-.06,64,-Math.PI/2],[82+OX,C+.06,0]].forEach(([x,z,ry])=>{
     const s=textPlane(2.2,.8,'PRIVATE PROPERTY\nNO TRESPASSING',{bg:'#eee8d8',color:'#aa1111',border:'#aa1111',size:44});s.position.set(x,1.7,z);s.rotation.y=ry;scene.add(s);
   });
   // dark pine trees past the fence
@@ -2172,22 +2211,22 @@ function buildOutside(){
   const brick=M(0x2e2924,{roughness:.9});
   mesh(G.box(C,WALL_H-2.6,4),brick,(BW-1)*C+1,(2.6+WALL_H)/2,8,scene);     // over the front doors
   const glass=new THREE.MeshStandardMaterial({color:0x88aacc,transparent:true,opacity:.25,metalness:.6,roughness:.1,depthWrite:false});
-  [6.12,9.88].forEach(z=>{mesh(G.box(1.7,2.4,.06),glass,70.9,1.2,z,scene);mesh(G.box(1.7,.08,.08),steel,70.9,2.4,z,scene);mesh(G.box(.08,2.4,.08),steel,71.75,1.2,z,scene);});
-  mesh(G.box(2.2,.12,5.4),M(0x9a1414,{roughness:.6}),71.1,2.75,8,scene); // awning
+  [6.12,9.88].forEach(z=>{mesh(G.box(1.7,2.4,.06),glass,70.9+OX,1.2,z,scene);mesh(G.box(1.7,.08,.08),steel,70.9+OX,2.4,z,scene);mesh(G.box(.08,2.4,.08),steel,71.75+OX,1.2,z,scene);});
+  mesh(G.box(2.2,.12,5.4),M(0x9a1414,{roughness:.6}),71.1+OX,2.75,8,scene); // awning
   lotSign=textPlane(10,1.4,"🍕 KEEVY'S FAMILY PIZZERIA 🍕",{bg:'#140000',color:'#ff3333',border:'#ffaa00',glow:true,size:78});
-  lotSign.position.set(70.07,3.75,8);lotSign.rotation.y=Math.PI/2;scene.add(lotSign);
-  const closed=textPlane(1.8,.55,'CLOSED',{bg:'#100',color:'#ff2244',glow:true,size:90});closed.position.set(70.06,1.7,11.3);closed.rotation.y=Math.PI/2;scene.add(closed);
+  lotSign.position.set(70.07+OX,3.75,8);lotSign.rotation.y=Math.PI/2;scene.add(lotSign);
+  const closed=textPlane(1.8,.55,'CLOSED',{bg:'#100',color:'#ff2244',glow:true,size:90});closed.position.set(70.06+OX,1.7,11.3);closed.rotation.y=Math.PI/2;scene.add(closed);
   // the staff exit out back
-  mesh(G.box(C,WALL_H-2.6,C),brick,9,(2.6+WALL_H)/2,61,scene);
-  const se=textPlane(1.8,.4,'STAFF EXIT',{bg:'#063',color:'#9f9',glow:true,size:70});se.position.set(9,2.85,62.07);scene.add(se);
-  mesh(G.box(.5,.08,.3),E(0xffe0a0,1.4),9,3.25,62.2,scene);
-  const dump=new THREE.Group();dump.position.set(15,0,64.4);scene.add(dump);
+  mesh(G.box(C,WALL_H-2.6,C),brick,9,(2.6+WALL_H)/2,61+OZ,scene);
+  const se=textPlane(1.8,.4,'STAFF EXIT',{bg:'#063',color:'#9f9',glow:true,size:70});se.position.set(9,2.85,62.07+OZ);scene.add(se);
+  mesh(G.box(.5,.08,.3),E(0xffe0a0,1.4),9,3.25,62.2+OZ,scene);
+  const dump=new THREE.Group();dump.position.set(15,0,64.4+OZ);scene.add(dump);
   mesh(G.box(3,1.5,1.7),M(0x1d4a2a,{metalness:.4,roughness:.6}),0,.85,0,dump);mesh(G.box(3.1,.1,1.8),M(0x153a20),0,1.62,-.1,dump).rotation.x=-.15;
   [[-2,.3,.6],[-2.4,.25,-.2],[2,.3,.4]].forEach(([x,r,z])=>mesh(G.sph(.35,10),M(0x0a0a0a,{roughness:.4}),x,r,z,dump));
 
   // ── Parking lot: cars, the Keevy's van and tall lamps ──
-  [[89,13.5,0xa02020],[89,22.5,0x2050a0],[89,34.5,0x707880],[89,52.5,0xd0d0c8],[89,64.5,0x2a7a3a]].forEach(([x,z,col])=>buildCar(x,z,Math.PI/2+(Math.random()-.5)*.08,col));
-  const van=new THREE.Group();van.position.set(76,0,30);scene.add(van);
+  [[89,13.5,0xa02020],[89,22.5,0x2050a0],[89,34.5,0x707880],[89,52.5,0xd0d0c8],[89,64.5,0x2a7a3a]].forEach(([x,z,col])=>buildCar(x+OX,z,Math.PI/2+(Math.random()-.5)*.08,col));
+  const van=new THREE.Group();van.position.set(76+OX,0,30);scene.add(van);
   mesh(G.box(2.2,2,5.6),M(0xeeeeee,{metalness:.3,roughness:.5}),0,1.3,0,van);
   mesh(G.box(2.1,.7,.1),M(0x0a0f18,{metalness:.8,roughness:.15}),0,1.75,-2.82,van);
   [[-1,-1],[-1,1],[1,-1],[1,1]].forEach(([sx,sz])=>mesh(G.cyl(.4,.4,.3,12),M(0x111111),sx*1.05,.4,sz*1.9,van).rotation.z=Math.PI/2);
@@ -2199,18 +2238,18 @@ function buildOutside(){
     if(key){Lt[key]=new THREE.PointLight(0xffc070,1.3,15,1.5);Lt[key].position.set(x,4.8,z);scene.add(Lt[key]);Lt[key].userData.bulb=bulb;}
     return bulb;
   };
-  lamp(84,30,'lotE');lamp(84,60);lamp(80,8);lamp(36,75,'lotS');lamp(12,76);
+  lamp(84+OX,30,'lotE');lamp(84+OX,60);lamp(80+OX,8);lamp(36,75+OZ,'lotS');lamp(12,76+OZ);
 
   // ── Back lot: picnic tables and a rusty swing set ──
   const wood=M(0x5a3f26,{roughness:.9});
-  [[30,68],[44,70]].forEach(([x,z])=>{mesh(G.box(2.4,.08,1),wood,x,.75,z,scene);[-1,1].forEach(s=>{mesh(G.box(2.4,.06,.35),wood,x,.45,z+s*.75,scene);mesh(G.box(.08,.75,.08),wood,x+s*1,.37,z,scene);});});
+  [[30,68+OZ],[44,70+OZ]].forEach(([x,z])=>{mesh(G.box(2.4,.08,1),wood,x,.75,z,scene);[-1,1].forEach(s=>{mesh(G.box(2.4,.06,.35),wood,x,.45,z+s*.75,scene);mesh(G.box(.08,.75,.08),wood,x+s*1,.37,z,scene);});});
   const rust=M(0x6a3a22,{metalness:.6,roughness:.7});
-  [-1,1].forEach(s=>{[-1,1].forEach(t=>{const leg=mesh(G.cyl(.05,.05,2.8,6),rust,58+s*2,1.35,72+t*.6,scene);leg.rotation.x=t*.22;});});
-  mesh(G.cyl(.05,.05,4.2,6),rust,58,2.7,72,scene).rotation.z=Math.PI/2;
-  const swings=[];[-.9,.9].forEach(dx=>{const sw=new THREE.Group();sw.position.set(58+dx,2.7,72);scene.add(sw);[-.22,.22].forEach(o=>mesh(G.cyl(.01,.01,2,4),M(0x888888),o,-1,0,sw));mesh(G.box(.55,.05,.25),M(0x222222),0,-2,0,sw);swings.push(sw);});
+  [-1,1].forEach(s=>{[-1,1].forEach(t=>{const leg=mesh(G.cyl(.05,.05,2.8,6),rust,58+s*2,1.35,72+OZ+t*.6,scene);leg.rotation.x=t*.22;});});
+  mesh(G.cyl(.05,.05,4.2,6),rust,58,2.7,72+OZ,scene).rotation.z=Math.PI/2;
+  const swings=[];[-.9,.9].forEach(dx=>{const sw=new THREE.Group();sw.position.set(58+dx,2.7,72+OZ);scene.add(sw);[-.22,.22].forEach(o=>mesh(G.cyl(.01,.01,2,4),M(0x888888),o,-1,0,sw));mesh(G.box(.55,.05,.25),M(0x222222),0,-2,0,sw);swings.push(sw);});
   buildOutside.swings=swings;
   // an old Keevy's sign that fell over
-  const old=textPlane(3.6,1,"KEEVY'S",{bg:'#3a0a0a',color:'#aa7766',border:'#553322',size:110});old.position.set(22,.5,77);old.rotation.set(-1.25,.3,0);scene.add(old);
+  const old=textPlane(3.6,1,"KEEVY'S",{bg:'#3a0a0a',color:'#aa7766',border:'#553322',size:110});old.position.set(22,.5,77+OZ);old.rotation.set(-1.25,.3,0);scene.add(old);
 
   // ── Front lobby (x 50-68, z 4-12) ──
   const wel=textPlane(6,1,"WELCOME TO KEEVY'S!",{bg:'#1a0630',color:'#ffdd33',border:'#ff66aa',glow:true,size:70});wel.position.set(59,3.2,4.06);scene.add(wel);
@@ -2243,8 +2282,8 @@ let gateHalves=[],gateLocks=[],gateChain=null,gateSign=null,keyItems=[],keysFoun
 // Keys lie flat on the floor and only glint when your flashlight catches them (or with a rare faint twinkle).
 const KEY_SPOTS=[[2.5,13.5,'Supply Room'],[12.5,17.5,'Dining Hall'],[18.6,2.5,'Show Stage'],[47.5,6.5,'Pirate Cove'],[40.5,19.5,'Kitchen'],
   [13.5,18.5,'Arcade'],[47.5,33.5,'Party Room'],[2.5,39.5,'Ball Pit'],[50.5,29.5,'Prize Corner'],[67.5,49.5,'Laser Tag'],
-  [15.5,42.5,'Maintenance Hall'],[20.5,59.5,'Basement'],[50.5,4.5,'Front Lobby'],[91.3,79.3,'Parking Lot'],[12.7,62.7,'Back Lot'],
-  [16.4,26,'West Hall'],[33.6,20,'East Hall'],[57.5,73.6,'Back Lot'],
+  [15.5,42.5,'Maintenance Hall'],[20.5,59.5,'Basement'],[50.5,4.5,'Front Lobby'],[91.3+OX,79.3,'Parking Lot'],[12.7,62.7+OZ,'Back Lot'],
+  [16.4,26,'West Hall'],[33.6,20,'East Hall'],[57.5,73.6+OZ,'Back Lot'],[86.5,17.5,'Bowling Alley'],[71.5,45.5,'Theater'],[87.5,63.5,'Bumper Cars'],[3.5,73.5,'Food Court'],[67.5,63.5,'Mini Golf'],
   [63.5,57.5,"Keeve's Vault",1],[57.5,19.5,'Freezer',1],[45.5,55.5,'Secret Lab',1],[39.5,3.5,'Backstage',1]];
 const KEY_REACH=.9; // you have to walk right up to a key to grab it
 function buildKeyModel(){
@@ -2428,7 +2467,7 @@ function posterTex(i){
   });
 }
 function buildRealismDetails(){
-  const inBuilding=(c,r)=>c<BW&&r<BH&&!(c>=10&&c<=18&&r>=23)/*not the basement*/;
+  const inBuilding=(c,r)=>c<BW&&r<BH&&!(c>=10&&c<=18&&r>=23&&r<=29)/*not the basement*/;
   // fluorescent light panels set into the ceiling
   const spots=[];
   for(let r=1;r<BH;r++)for(let c=1;c<BW;c++)if(grid[r][c]===0&&inBuilding(c,r)&&(c+r*2)%5===0)spots.push([c,r]);
@@ -2482,6 +2521,7 @@ function buildFriendsWorld(){
   [39,41,43,45].forEach(x=>{add(x,27.9,0,0x2266cc);add(x,30.1,Math.PI,0x2266cc);});
   [[56,5,0],[62,5,0],[8,24,Math.PI],[52,29,Math.PI],[27,52,Math.PI/2],[4,10,Math.PI/2],[42,18.6,Math.PI]].forEach(([x,z,ry])=>add(x,z,ry,0x7a5a3a));
   add(25,32.9,Math.PI,0x222222); // the office chair
+  for(let row=0;row<3;row++)for(let i=0;i<8;i++)add(73+i*1.9,39+row*2.6,0,0x7a1a2a); // theater seats, facing the stage
   const n=CHAIRS.length,base=M(0xffffff,{roughness:.55}),mx=new THREE.Matrix4(),q=new THREE.Quaternion(),one=new THREE.Vector3(1,1,1),col=new THREE.Color();
   const seats=new THREE.InstancedMesh(G.box(.46,.05,.46),base,n),backs=new THREE.InstancedMesh(G.box(.46,.5,.05),base,n),legs=new THREE.InstancedMesh(G.cyl(.018,.018,.45,6),M(0x777777,{metalness:.7,roughness:.35}),n*4);
   CHAIRS.forEach((ch,i)=>{
@@ -2725,7 +2765,7 @@ function specialRender(dt){
 //  🎭 Mil-Mil hides in one big jack-in-the-box somewhere in the pizzeria. Stand next to it and press E to crank it; he pops out with a prize.
 // Like Golden Keevy, each guard has their own (unless a player is playing as them).
 const THRONE={x:50,z:58.7},LT={model:null,throne:null},MM={box:null,model:null};
-const MILMIL_SPOTS=[[57,27,'Prize Corner'],[11,25.5,'Arcade'],[38,24,'Party Room'],[65,9,'Front Lobby'],[8,36,'Ball Pit'],[56,40,'Laser Tag'],[52,70,'Back Lot'],[27,51,'Basement']];
+const MILMIL_SPOTS=[[57,27,'Prize Corner'],[11,25.5,'Arcade'],[38,24,'Party Room'],[65,9,'Front Lobby'],[8,36,'Ball Pit'],[56,40,'Laser Tag'],[52,70+OZ,'Back Lot'],[84,10,'Grand Entrance Hall'],[46,72,'Mini Golf'],[27,51,'Basement']];
 const MILMIL_CRANKS=10;
 function buildLeetrapMilmil(){
   LT.throne=giantThrone();LT.throne.position.set(THRONE.x,0,THRONE.z);LT.throne.rotation.y=Math.PI;scene.add(LT.throne); // faces the door (north)
@@ -2886,7 +2926,7 @@ function farCell(minD){let best=null;for(let i=0;i<40;i++){const c=friendCells[(
 function friendsReset(){
   friendsHideAll();
   if(!FR.eater)return;
-  leetrapReset();milmilReset();
+  leetrapReset();milmilReset();bossReset();
   const n=S.night||1;
   let far=CHAIRS.map((c,i)=>i).filter(i=>Math.hypot(CHAIRS[i].x-25,CHAIRS[i].z-35)>20);
   S.smiler={chair:far[(Math.random()*far.length)|0]||0,moveT:Math.max(9,27-n*3),watchT:0,started:15};
@@ -3010,6 +3050,229 @@ function friendsTick(dt){
   }
 }
 
+// ═══════════ THE NEW WINGS: entrance hall, bowling, theater, bumper cars, food court, mini golf,
+//            costume room, the Boss's office, and a statue of Keevy in the security office ═══════════
+const OFFICE_STATUE={x:28.9,z:36.7};
+const BOSS={x:84,z:72.6};
+function wingLight(key,col,x,z,i){Lt[key]=new THREE.PointLight(col,i||.8,14,1.5);Lt[key].position.set(x,3.6,z);scene.add(Lt[key]);}
+function floorPatch(x0,z0,x1,z1,mat,y){const p=mesh(new THREE.PlaneGeometry(x1-x0,z1-z0),mat,(x0+x1)/2,y||.012,(z0+z1)/2,scene);p.rotation.x=-Math.PI/2;return p;}
+function wallSign(text,x,y,z,ry,w,opt){const s=textPlane(w||5,(w||5)*.16,text,Object.assign({bg:'#140022',color:'#ffdd33',border:'#ff66aa',glow:true},opt||{}));s.position.set(x,y,z);s.rotation.y=ry||0;scene.add(s);return s;}
+function buildNewWings(){
+  buildNewWings.spin=[];
+  // ── a bronze statue of Keevy on a marble pedestal, in the corner of the security office ──
+  const bronze=new THREE.MeshStandardMaterial({color:0x8a6236,metalness:.75,roughness:.38});
+  const st=buildAnimatronic('keevy');st.traverse(o=>{if(o.isMesh)o.material=bronze;});
+  st.scale.setScalar(.62);st.position.set(OFFICE_STATUE.x,.55,OFFICE_STATUE.z);st.rotation.y=Math.atan2(25-OFFICE_STATUE.x,34-OFFICE_STATUE.z);scene.add(st);
+  mesh(G.cyl(.5,.56,.55,20),M(0xe8e4dc,{roughness:.25,metalness:.1}),OFFICE_STATUE.x,.275,OFFICE_STATUE.z,scene);
+  const pl=textPlane(.6,.16,'KEEVY',{bg:'#2a1a00',color:'#ffd34d',size:60});pl.position.set(OFFICE_STATUE.x-.35,.32,OFFICE_STATUE.z-.38);pl.rotation.y=Math.atan2(25-OFFICE_STATUE.x,34-OFFICE_STATUE.z);scene.add(pl);
+  // ── Grand Entrance Hall (x 70-88, z 2-14): red carpet from the new front doors ──
+  floorPatch(70,6.6,88,9.4,M(0x8a1020,{roughness:.95}));
+  wallSign("★ GRAND ENTRANCE ★",79,3.4,2.06,0,7);
+  [[72,3],[86,3],[72,13],[86,13]].forEach(([x,z])=>{mesh(G.cyl(.3,.24,.5,12),M(0x6b3a1e),x,.25,z,scene);mesh(G.sph(.45,10),M(0x1f6a2a,{roughness:.8}),x,.85,z,scene).scale.y=1.3;});
+  wingLight('grandhall',0xffe0b0,79,8);
+  // ── Bowling Alley (x 72-88, z 16-32): four glossy lanes, gutters and pins ──
+  const woodTex=canvasTex(64,256,(g,W,H)=>{for(let i=0;i<8;i++){g.fillStyle=`rgb(${190+Math.random()*30|0},${140+Math.random()*25|0},${80+Math.random()*20|0})`;g.fillRect(i*8,0,8,H);g.fillStyle='rgba(0,0,0,.25)';g.fillRect(i*8,0,1,H);}
+    g.fillStyle='#5a2a14';for(let k=0;k<5;k++){g.beginPath();g.moveTo(16+k*8,H*.3);g.lineTo(20+k*8,H*.36);g.lineTo(12+k*8,H*.36);g.fill();}});
+  const laneM=M(0xffffff,{map:woodTex,roughness:.15,metalness:.1});
+  [74,78,82,86].forEach(x=>{
+    floorPatch(x-1.1,17,x+1.1,31.4,laneM,.015);
+    [-1,1].forEach(s=>floorPatch(x+s*1.25-.15,17,x+s*1.25+.15,31.4,M(0x1a1a1e),.014));
+    for(let row=0;row<4;row++)for(let k=0;k<=row;k++){const px=x+(k-row/2)*.3,pz=29.6+row*.26;
+      mesh(G.cyl(.05,.07,.38,10),M(0xf4f4f4,{roughness:.3}),px,.2,pz,scene);mesh(G.cyl(.052,.052,.05,10),M(0xcc1122),px,.27,pz,scene);}
+  });
+  for(let i=0;i<6;i++)mesh(G.sph(.12,14),M([0x2244cc,0xcc2244,0x22aa55,0x9933cc,0xffaa00,0x111111][i],{roughness:.15,metalness:.3}),73+i*.4,1,17.4,scene);
+  mesh(G.box(3,.9,.6),M(0x333340),74.5,.45,17.3,scene); // ball rack
+  wallSign('🎳 KEEVY LANES 🎳',80,3.3,31.94,Math.PI,7,{bg:'#001a33',color:'#33ccff',border:'#ff44cc'});
+  wingLight('bowling',0xcfe0ff,80,24);
+  // ── Theater (x 70-88, z 34-54): a little stage with red curtains (the seats are chairs Smiler can sit in) ──
+  mesh(G.box(14,.9,4),M(0x2a1430,{roughness:.8}),79,.45,53,scene);
+  mesh(G.box(14.2,.12,.2),M(0xd4a017,{metalness:.8,roughness:.3}),79,.92,51.05,scene);
+  const curTex=canvasTex(256,64,(g,w,h)=>{for(let x=0;x<w;x++){const v=Math.floor(60+50*Math.sin(x*.25));g.fillStyle=`rgb(${v+60},${(v*.1)|0},${(v*.15)|0})`;g.fillRect(x,0,1,h);}},3,1);
+  const cur=mesh(new THREE.PlaneGeometry(14,3.4),M(0xffffff,{map:curTex,roughness:1,metalness:0}),79,2.6,53.92,scene);cur.rotation.y=Math.PI;
+  wallSign("KEEVY'S THEATER",79,4.25,53.9,Math.PI,6);
+  wingLight('theater',0xff99cc,79,46,.9);
+  // ── Bumper Cars (x 70-88, z 56-66) ──
+  floorPatch(71,57,87,65,M(0x16161c,{roughness:.6,metalness:.4}));
+  [[71,57,87,57],[71,65,87,65],[71,57,71,65],[87,57,87,65]].forEach(([x0,z0,x1,z1])=>{const L=Math.hypot(x1-x0,z1-z0)||1;const b=mesh(G.box(x1===x0?.3:L,.5,z1===z0?.3:L),M(0xffcc22,{roughness:.4}),(x0+x1)/2,.25,(z0+z1)/2,scene);});
+  const bcols=[0xff3355,0x33aaff,0x44dd66,0xffaa22,0xaa55ff];
+  bcols.forEach((col,i)=>{const car=new THREE.Group();car.position.set(74+i*3.1,0,59+(i%2)*3.5);car.rotation.y=i*1.3;scene.add(car);
+    mesh(guardRoundedBox(1.2,.45,1.6,.18),M(col,{roughness:.3,metalness:.2}),0,.42,0,car);
+    mesh(new THREE.TorusGeometry(.75,.08,8,24),M(0x111111),0,.25,0,car).rotation.x=Math.PI/2;
+    mesh(G.box(.8,.4,.1),M(0x222222),0,.75,.5,car);mesh(G.cyl(.02,.02,3.8,6),M(0x999999,{metalness:.8}),0,2.5,.6,car);});
+  wallSign('⚡ BUMPER CARS ⚡',79,3.3,56.06,0,6,{bg:'#1a1a00',color:'#ffee33',border:'#33aaff'});
+  wingLight('bumper',0xffeeaa,79,61);
+  // ── Food Court (x 2-20, z 62-74) ──
+  mesh(G.box(9,1.1,1),M(0xb02a2a,{roughness:.5}),10,.55,73.2,scene);mesh(G.box(9.1,.06,1.1),M(0xeeeeee,{roughness:.3}),10,1.13,73.2,scene);
+  wallSign('🍕 PIZZA · 🥤 DRINKS · 🎂 CAKE',10,3.2,73.94,Math.PI,8,{bg:'#2a0a00',color:'#ffcc33',border:'#ff5533'});
+  wingLight('foodcourt',0xffd9a0,10,67);
+  // ── Mini Golf (x 34-68, z 62-74): green fairways, flags and a spinning windmill ──
+  const grass=M(0x2f8a3a,{roughness:.9});
+  [[35,63,47,67],[49,69,61,73],[58,63,67,67]].forEach(([x0,z0,x1,z1],i)=>{floorPatch(x0,z0,x1,z1,grass,.015);
+    const hx=x1-1.2,hz=(z0+z1)/2;mesh(G.cyl(.12,.12,.02,16),M(0x050505),hx,.03,hz,scene);
+    mesh(G.cyl(.015,.015,1.2,6),M(0xdddddd),hx,.6,hz,scene);const fl=mesh(G.box(.35,.22,.01),M([0xff2233,0xffcc22,0x2266ff][i]),hx+.18,1.08,hz,scene);});
+  const mill=new THREE.Group();mill.position.set(54,0,65);scene.add(mill);
+  mesh(G.cyl(.6,.9,2.6,8),M(0xd8c8a8,{roughness:.8}),0,1.3,0,mill);mesh(G.cone(.9,.8,8),M(0x8a2a1a),0,3,0,mill);
+  const blades=new THREE.Group();blades.position.set(0,2.2,.95);mill.add(blades);
+  for(let i=0;i<4;i++){const b=mesh(G.box(.25,1.5,.04),M(0xffffff),0,.75,0);const h=new THREE.Group();h.rotation.z=i*Math.PI/2;h.add(b);blades.add(h);}
+  buildNewWings.spin.push(()=>{blades.rotation.z+=.02;});
+  wallSign('⛳ MINI GOLF ⛳',51,3.3,62.06,0,6,{bg:'#002a10',color:'#66ff88',border:'#ffcc33'});
+  wingLight('golf',0xe0ffd0,51,68);
+  // ── Costume Room (x 22-32, z 62-74): mannequins in the shop's costumes, racks and a mirror ──
+  wallSign('🎭 COSTUME ROOM 🎭',27,3.3,62.06,0,5.5,{bg:'#2a0030',color:'#ff99ff',border:'#ffcc33'});
+  const outfits=['vampire','pirate','space','knight','wizard','clown','chef','dino','superhero','crewmate'].filter(id=>SHOP_ITEMS[id]);
+  outfits.forEach((id,i)=>{
+    const row=i<5?0:1,k=i%5,x=23.2+k*2,z=row?72.2:65.4;
+    const mq=buildGuardAvatar('mannequin'+i,SHOP_ITEMS[id].name,id,0x334466,true);mq.position.set(x,.18,z);mq.rotation.y=row?0:Math.PI;scene.add(mq);
+    mesh(G.cyl(.4,.45,.18,16),M(0x2a2a30,{metalness:.5}),x,.09,z,scene);
+    const tag=textPlane(1.4,.25,SHOP_ITEMS[id].name,{bg:'#1a0020',color:'#ffccff',size:40});tag.position.set(x,2.15,z);tag.rotation.y=row?Math.PI:0;scene.add(tag);
+  });
+  mesh(G.box(.06,2.2,1.4),M(0xccd6e0,{metalness:1,roughness:.05}),31.9,1.2,68.5,scene); // mirror
+  wingLight('costume',0xffd0ff,27,68,.7);
+  // ── The Boss's Office (x 70-88, z 68-74) ──
+  mesh(G.box(4,.08,1.4),M(0x3a2010,{roughness:.5}),84,.82,70.8,scene);mesh(G.box(3.8,.78,1.2),M(0x2a1608),84,.4,70.8,scene);
+  mesh(G.box(.9,.6,.1),M(0x111111),84.8,1.15,71.2,scene);
+  const np=textPlane(1,.22,'THE BOSS',{bg:'#2a1a00',color:'#ffd34d',size:46});np.position.set(84,.95,70.08);np.rotation.y=Math.PI;scene.add(np);
+  wallSign("BOSS'S OFFICE · KNOCK FIRST",79,3.2,68.06,0,6,{bg:'#1a1208',color:'#ffd34d',border:'#8a6a2a'});
+  [[72,73],[76,73]].forEach(([x,z])=>{mesh(G.box(1.4,2.2,.6),M(0x4a4a50,{metalness:.6}),x,1.1,z,scene);}); // filing cabinets
+  const boss=buildGuardAvatar('boss','The Boss',null,0x2a2a3a,true);boss.position.set(BOSS.x,0,BOSS.z);boss.rotation.y=0;scene.add(boss);
+  const tie=mesh(G.box(.06,.32,.02),M(0xaa1122),0,1.3,-.13,boss);
+  const mark=textPlane(.5,.5,'!',{bg:'#ffcc00',color:'#111',size:300,glow:true});mark.position.set(0,2.25,0);boss.add(mark);
+  BQ.boss=boss;BQ.mark=mark;
+  buildNewWings.spin.push(()=>{if(BQ.mark&&BQ.mark.visible){BQ.mark.position.y=2.25+Math.sin(performance.now()/300)*.06;BQ.mark.quaternion.copy(camera.quaternion);}});
+  wingLight('bossoffice',0xffe8c0,82,71,.7);
+}
+
+// ═══════════ THE BOSS'S QUEST: find his 3 lost tapes ... and the dream ═══════════
+const BQ={boss:null,mark:null,tapes:[],cut:null,deco:[]};
+const TAPE_SPOTS=[[12.5,17.5],[2.5,13.5],[47.5,33.5],[40.5,19.5],[50.5,29.5],[67.5,49.5],[15.5,42.5],[50.5,4.5],[13.5,18.5],
+  [86.5,17.5],[71.5,45.5],[87.5,63.5],[3.5,73.5],[67.5,63.5],[16.4,26],[33.6,20],[27,70]];
+function bossReset(){
+  BQ.tapes.forEach(t=>scene.remove(t.mesh));BQ.tapes=[];
+  S.boss={stage:'new',found:0,talkCD:0};
+  if(BQ.boss){BQ.boss.visible=true;BQ.boss.scale.setScalar(1);}
+  if(BQ.mark)BQ.mark.visible=true;
+  bossDialog(null);
+}
+function tapeModel(){
+  const g=new THREE.Group();
+  mesh(G.box(.42,.08,.24),M(0x111114,{roughness:.4}),0,0,0,g);
+  mesh(G.box(.3,.085,.12),M(0xffcc33,{emissive:0x553300,emissiveIntensity:.6}),0,0,0,g);
+  [-1,1].forEach(s=>mesh(G.cyl(.04,.04,.09,12),M(0xeeeeee),s*.09,0,0,g));
+  const glow=new THREE.Mesh(new THREE.PlaneGeometry(.9,.9),new THREE.MeshBasicMaterial({map:keyGlowTex(),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));g.add(glow);g.userData.glow=glow;
+  return g;
+}
+// a speech box along the bottom of the screen
+function bossDialog(text,who='THE BOSS',ms=4500){
+  let d=document.getElementById('npc-dialog');
+  if(!d){d=document.createElement('div');d.id='npc-dialog';d.style.cssText='position:fixed;left:50%;bottom:90px;transform:translateX(-50%);max-width:min(680px,90vw);z-index:960;background:rgba(10,8,4,.92);border:2px solid #ffd34d;border-radius:12px;padding:12px 18px;color:#fff;font:bold 15px/1.4 "Courier New",monospace;display:none;box-shadow:0 0 24px #000';document.body.appendChild(d);}
+  clearTimeout(bossDialog.t);
+  if(!text){d.style.display='none';return;}
+  d.innerHTML=`<div style="color:#ffd34d;font-size:12px;letter-spacing:2px;margin-bottom:4px">${who}</div>`+text;d.style.display='block';
+  if(ms)bossDialog.t=setTimeout(()=>d.style.display='none',ms);
+  try{if(window.speechSynthesis&&who==='THE BOSS'){const u=new SpeechSynthesisUtterance(text.replace(/<[^>]+>/g,''));u.pitch=.7;u.rate=.95;speechSynthesis.cancel();speechSynthesis.speak(u);}}catch(e){}
+}
+// E next to the Boss
+function bossTry(){
+  const b=S.boss;if(!b||!BQ.boss||!BQ.boss.visible||isAnimatronicPlayer)return false;
+  if(!nearAndFacing(BOSS.x,BOSS.z,3.6))return false;
+  if(b.talkCD>performance.now())return true;b.talkCD=performance.now()+900;
+  if(b.stage==='new'){
+    b.stage='quest';
+    const pool=TAPE_SPOTS.slice();
+    for(let i=0;i<3;i++){const [x,z]=pool.splice((Math.random()*pool.length)|0,1)[0];const m=tapeModel();m.position.set(x,.8,z);scene.add(m);BQ.tapes.push({x,z,mesh:m,got:false});}
+    bossDialog("Oh, thank goodness, a night guard! Those animatronics ran off with my <b>3 VHS tapes</b>. They're hidden somewhere in the pizzeria. Can you bring them back to me?",undefined,7000);
+    questHud();
+  }else if(b.stage==='quest'){
+    if(b.found<3)bossDialog(`You've found ${b.found} of my 3 tapes. Keep looking, they're glowing gold!`);
+    else startDreamCutscene();
+  }else if(b.stage==='done')bossDialog('Thanks again, guard.');
+  return true;
+}
+function questHud(){
+  let el=document.getElementById('quest-hud');
+  if(!el){el=document.createElement('div');el.id='quest-hud';el.style.cssText='position:fixed;top:112px;right:16px;z-index:40;padding:5px 11px;border:2px solid #ffcc33;border-radius:8px;background:rgba(30,20,0,.75);color:#ffcc33;font:bold 15px "Courier New",monospace';document.body.appendChild(el);}
+  const b=S.boss,show=S.running&&b&&b.stage==='quest'&&!isAnimatronicPlayer;
+  el.style.display=show?'block':'none';
+  if(show)el.textContent=b.found>=3?"📼 All 3 tapes! Take them to the Boss":`📼 Boss's tapes ${b.found}/3`;
+}
+function bossTick(dt){
+  const b=S.boss;if(!b)return;
+  if(BQ.cut){cutsceneTick(dt);return;}
+  questHud();
+  if(!S.running||S.dead||isAnimatronicPlayer)return;
+  const t=performance.now()/1000;
+  for(const tp of BQ.tapes){
+    if(tp.got)continue;
+    tp.mesh.rotation.y=t*1.8;tp.mesh.position.y=.8+Math.sin(t*2.4+tp.x)*.08;tp.mesh.userData.glow.quaternion.copy(camera.quaternion);
+    if(!S.downed&&Math.hypot(P.x-tp.x,P.z-tp.z)<1.3){tp.got=true;scene.remove(tp.mesh);b.found++;
+      [660,880,1100].forEach((f,i)=>setTimeout(()=>beep(f,.1,'triangle',.2),i*80));
+      toast(b.found>=3?"📼 You found all 3 of the Boss's tapes! Take them back to his office.":`📼 You found one of the Boss's tapes! (${b.found}/3)`,3000);}
+  }
+}
+// ── The cutscene: "Well, thanks for helping me." He vanishes... you turn around... and it was all a dream ──
+function cutOverlay(){
+  let o=document.getElementById('cut-overlay');
+  if(!o){o=document.createElement('div');o.id='cut-overlay';o.style.cssText='position:fixed;inset:0;z-index:955;pointer-events:none;display:flex;align-items:center;justify-content:center;opacity:0;color:#fff;font:bold clamp(22px,4vw,40px) "Courier New",monospace;text-align:center;letter-spacing:2px';document.body.appendChild(o);}
+  return o;
+}
+function cutBars(on){
+  ['cut-bar-t','cut-bar-b'].forEach((id,i)=>{let b=document.getElementById(id);
+    if(!b){b=document.createElement('div');b.id=id;b.style.cssText=`position:fixed;left:0;right:0;${i?'bottom':'top'}:0;height:0;background:#000;z-index:950;transition:height .5s`;document.body.appendChild(b);}
+    b.style.height=on?'11vh':'0';});
+}
+function startDreamCutscene(){
+  S.cutscene=true;S.boss.stage='done';if(BQ.mark)BQ.mark.visible=false;
+  if(S.camUp)closeCams(false);
+  unlockMouse();cutBars(true);questHud();
+  ['hud','controls'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.visibility='hidden';});
+  const toBoss=Math.atan2(-(BOSS.x-P.x),-(BOSS.z-P.z));
+  BQ.cut={t:0,x:P.x,z:P.z,yaw0:P.yaw,face:toBoss,step:0};
+  bossDialog('Well, thanks for helping me.',undefined,3200);
+}
+function cutsceneTick(dt){
+  const c=BQ.cut;c.t+=dt;const t=c.t,o=cutOverlay();
+  const lerpA=(a,b,k)=>{let d=b-a;while(d>Math.PI)d-=Math.PI*2;while(d<-Math.PI)d+=Math.PI*2;return a+d*k;};
+  // 0-3 s: look at the Boss while he talks
+  if(t<3){P.yaw=lerpA(c.yaw0,c.face,Math.min(1,t*2));P.pitch=-.05;}
+  // 3-4.3 s: he shrinks into sparkles and vanishes
+  else if(t<4.3){if(BQ.boss){const k=Math.max(0,1-(t-3)/1.1);BQ.boss.scale.set(k,1+(1-k)*.4,k);if(k<=0)BQ.boss.visible=false;}
+    if(c.step<1){c.step=1;[1200,1500,1800,2200].forEach((f,i)=>setTimeout(()=>beep(f,.12,'sine',.18),i*90));}}
+  // 4.3-5 s: silence... then you look behind you
+  else if(t<5){if(c.step<2){c.step=2;bossDialog('...?','YOU',900);spawnDreamGang(c);}}
+  else if(t<6.3){P.yaw=lerpA(c.face,c.face+Math.PI,Math.min(1,(t-5)/1.2));}
+  // 6.3-8.3 s: every animatronic is right there
+  else if(t<8.3){if(c.step<3){c.step=3;beep(120,.8,'sawtooth',.35,60);beep(185,.8,'sawtooth',.25,90);gpRumble(600,1,.8);}
+    P.yaw=c.face+Math.PI+(Math.random()-.5)*.02;BQ.deco.forEach((m,i)=>{if(m.userData.jaw)m.userData.jaw.rotation.x=.35+Math.sin(t*12+i)*.1;});}
+  // 8.3-8.8 s: everything flashes white
+  else if(t<8.8){o.style.background='#fff';o.style.opacity=Math.min(1,(t-8.3)/.4);o.textContent='';}
+  // 8.8-11.3 s: black, "it was all just a dream"
+  else if(t<11.3){if(c.step<4){c.step=4;o.style.background='#000';o.style.opacity=1;o.textContent='...It was all just a dream.';
+      BQ.deco.forEach(m=>scene.remove(m));BQ.deco=[];
+      P.x=25;P.z=34.2;P.yaw=Math.PI;P.pitch=1.2;P.ey=.5;}} // wake up on the floor in the middle of the office
+  // 11.3-13 s: you wake up in the security office
+  else if(t<13){if(c.step<5){c.step=5;o.textContent='';beep(440,.2,'sine',.15);toast('😮 You wake up in the middle of the security office...',3500);}
+    o.style.opacity=Math.max(0,1-(t-11.3)/.9);const k=Math.min(1,(t-11.3)/1.6);P.pitch=1.2*(1-k);P.ey=.5+1.1*k;}
+  else{ // back to the night
+    o.style.opacity=0;cutBars(false);['hud','controls'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.visibility='';});
+    BQ.cut=null;S.cutscene=false;P.pitch=0;
+    shopGiveTokens(50);toast('🎁 You helped the Boss! +50 Faz-Tokens. (Was it really just a dream...?)',4500);
+    return;
+  }
+  camera.position.set(P.x,(t<8.8?1.6:P.ey)+floorH(P.x,P.z),P.z);camera.rotation.order='YXZ';camera.rotation.set(P.pitch,P.yaw,0);
+}
+// The whole gang, standing in a half-circle right behind you
+function spawnDreamGang(c){
+  const ids=['keevy','cado','poopy','lily','robot','golden','leetrap','eater','smiler','milmil'];
+  const back=c.face+Math.PI,fx=-Math.sin(back),fz=-Math.cos(back);
+  ids.forEach((id,i)=>{
+    const m=buildAnimatronic(id),a=(i-(ids.length-1)/2)*.28,d=2.4+Math.abs(i-(ids.length-1)/2)*.25;
+    const dx=fx*Math.cos(a)-fz*Math.sin(a),dz=fz*Math.cos(a)+fx*Math.sin(a);
+    m.position.set(c.x+dx*d,0,c.z+dz*d);m.rotation.y=Math.atan2(c.x-m.position.x,c.z-m.position.z);
+    if(m.userData.eyeMat)m.userData.eyeMat.emissiveIntensity=3;
+    scene.add(m);BQ.deco.push(m);
+  });
+}
+
 // ═══════════ WORLD ═══════════
 function initWorld(){
   if(renderer)return; // the hub and the night share one world; building it twice left a frozen hub image on screen
@@ -3093,7 +3356,7 @@ function initWorld(){
     mtx.makeTranslation(cc(c),WALL_H/2,cc(r));wm.setMatrixAt(i,mtx);
     wallIndex[r*GW+c]=i;
     // darker, colder walls down in the basement; purple-tinted walls around laser tag
-    wm.setColorAt(i,wcol.setHex(c>=9&&c<=23&&r>=22?0x7f8a99:c>=24&&r>=15&&r<=25?0x9a88c8:0xffffff));
+    wm.setColorAt(i,wcol.setHex(c>=9&&c<=23&&r>=22&&r<=30?0x7f8a99:c>=24&&c<=34&&r>=15&&r<=25?0x9a88c8:0xffffff));
   });
   scene.add(wm);wallMesh=wm;
 
@@ -3199,6 +3462,7 @@ function initWorld(){
   buildMoreRooms();
   buildOutside();
   buildRealismDetails();
+  buildNewWings();
   buildFriendsWorld();
   applyGraphics();
 
@@ -4230,7 +4494,7 @@ function update(dt){
   for(const s of['l','r']){const d=DOORS[s];d.mesh.position.y+=((d.closed?1.3:3.95)-d.mesh.position.y)*Math.min(1,dt*12);}
   if(!S.powerOut)fan.userData.blades.rotation.z+=dt*25;
   if(battery.visible){battery.rotation.y+=dt*2;battery.position.y=.45+Math.sin(t*3)*.08;}
-  extraRoomsTick();outsideTick(dt);keysTick(dt);lkTick(dt);friendsTick(dt);extrasTick(dt);
+  extraRoomsTick();outsideTick(dt);keysTick(dt);lkTick(dt);bossTick(dt);if(!S.cutscene){friendsTick(dt);extrasTick(dt);}
   if(S.running){
     const net=coopClient();
     if(!net){
@@ -4267,6 +4531,7 @@ function update(dt){
 }
 
 function updatePlayer(dt){
+  if(S.cutscene)return; // the Boss's cutscene is moving the camera
   if(S.camUp||S.dead)return;
   if(S.downed){camera.position.set(P.x,.45,P.z);camera.rotation.set(P.pitch,P.yaw,.35);updateFPArm(dt,false);return;}
   let f=0,s=0;if(keys.KeyW||keys.ArrowUp)f++;if(keys.KeyS||keys.ArrowDown)f--;if(keys.KeyD)s++;if(keys.KeyA)s--;
@@ -4296,11 +4561,13 @@ function free(x,z){
   for(const dx of[-r,r])for(const dz of[-r,r])if(!passable(cellOf(x+dx),cellOf(z+dz)))return false;
   if(x>22.6&&x<27.4&&z>30.2&&z<32.2)return false; // desk
   if(x>21.55&&x<22.45&&z>36.5&&z<38.1)return false; // stairwell railing: only go down the stairs from the front
+  if(Math.hypot(x-OFFICE_STATUE.x,z-OFFICE_STATUE.z)<.75)return false; // the Keevy statue in the office
   return true;
 }
 
 // ═══════════ ANIMATRONIC AI ═══════════
 function updateChar(ch,dt){
+  if(S.cutscene)return; // everyone freezes during the cutscene
   if(ch.dead)return;
   if(ch.hitCD>0)ch.hitCD-=dt; // a short pause between hits so one touch is one hit
   if(ch.special&&!ch.playerControlled){
@@ -4668,6 +4935,7 @@ function lkTarget(){
   return t;
 }
 function lkHitLocal(){
+  if(S.cutscene)return;
   if(!S.running||S.dead||S.downed||isAnimatronicPlayer)return;
   if(shieldBlock())return;
   if(S.armor>0){S.armor--;hitFlashT=.3;beep(500,.1,'square',.3);toast('🛡️ Your Armor Vest blocked Little Keevy\'s tag! (it\'s used up now)',2600);return;}
@@ -4797,6 +5065,7 @@ function lkShow(dt){
 // Golden Keevy haunts the office on nights 3-5. Each guard sees their own Golden Keevy (it's a hallucination),
 // so this runs on every guard's own game, including co-op teammates.
 function updGolden(dt){
+  if(S.cutscene)return;
   if(S.night<3||isAnimatronicPlayer||S.downed)return;
   const io=inOffice(P.x,P.z);
   if(S.goldenOn){
@@ -4934,7 +5203,7 @@ function getAim(){
   const h=raycaster.intersectObjects(buttons,false);
   return h.length&&h[0].distance<2.8?h[0].object.userData:null;
 }
-function interact(){const a=getAim();if(!a){if(S.running&&!S.camUp&&!S.downed)arcadeTry()||exitTry()||gateTry()||milmilTry()||secretTry();return;}if(a.act==='door')toggleDoor(a.side);else toggleLight(a.side);}
+function interact(){const a=getAim();if(!a){if(S.running&&!S.camUp&&!S.downed&&!S.cutscene)arcadeTry()||exitTry()||gateTry()||milmilTry()||bossTry()||secretTry();return;}if(a.act==='door')toggleDoor(a.side);else toggleLight(a.side);}
 
 function doorBlocked(side,byG){
   const d=DOORS[side];if(d.closed)return null;
@@ -5036,6 +5305,7 @@ function shieldBlock(){
   toast('🛡️ Your Shield ability blocked the hit!',2600);return true;
 }
 function jumpscare(id){
+  if(S.cutscene)return;
   if(S.dead||S.downed)return;
   if(shieldBlock())return;
   if(S.armor>0){
@@ -7305,7 +7575,7 @@ requestAnimationFrame(gpPoll);
 if(typeof THREE==='undefined')document.getElementById('load-err').style.display='block';
 
 // ═══════════ COMBAT ═══════════
-const GUN_SPOTS=[[7,11,'Supply Room'],[17,15,'West Hall'],[35,11,'Kitchen'],[41,21,'Dining Hall'],[12.5,26.5,'Arcade'],[47,33,'Party Room'],[66,47,'Laser Tag'],[33,57,'Basement']];
+const GUN_SPOTS=[[78,22,'Bowling Alley'],[24,70,'Costume Room'],[7,11,'Supply Room'],[17,15,'West Hall'],[35,11,'Kitchen'],[41,21,'Dining Hall'],[12.5,26.5,'Arcade'],[47,33,'Party Room'],[66,47,'Laser Tag'],[33,57,'Basement']];
 const PLAYER_MAX_HP=100;
 const maxHP=()=>myAbility('health')?150:PLAYER_MAX_HP; // creators with Extra Health get 150
 let playerHP=PLAYER_MAX_HP,gunHeld=false,gunAmmo=0;
