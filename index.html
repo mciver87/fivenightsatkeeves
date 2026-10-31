@@ -2100,6 +2100,7 @@ function moreRoomsHint(){
   if(sa){h.className='';h.textContent=`[E] Press the ${sa.color||'blue'} button`;}
   else if(nearAndFacing(25,37.9,2.2)){h.className='';h.textContent='[E] EXIT';}
   else if(nearAndFacing((GW-1)*C,40,2.6)){h.className='';h.textContent='[E] Front gate';}
+  else if(S.boss&&S.boss.stage==='done'&&!S.cutscene&&nearAndFacing(BOSS_BTN.x,BOSS_BTN.z,2.4)){h.className='';h.textContent='[E] The Boss is gone... press the strange red button?';}
   else if(S.boss&&BQ.boss&&BQ.boss.visible&&!S.cutscene&&nearAndFacing(BOSS.x,BOSS.z,3.6)){h.className='';h.textContent=S.boss.stage==='new'?'[E] Talk to the Boss':S.boss.found>=3&&S.boss.stage==='quest'?'[E] Give the Boss his tapes':'[E] Talk to the Boss';}
   else if(S.milmil&&!S.milmil.done&&S.milmil.popT<0&&!playedBySomeone('milmil')&&nearAndFacing(S.milmil.x,S.milmil.z,2.1)){h.className='';h.textContent=`[E] Crank the box... (${S.milmil.cranks}/${MILMIL_CRANKS})`;}
 }
@@ -3095,7 +3096,7 @@ function friendsTick(dt){
 // ═══════════ THE NEW WINGS: entrance hall, bowling, theater, bumper cars, food court, mini golf,
 //            costume room, the Boss's office, and a statue of Keevy in the security office ═══════════
 const OFFICE_STATUE={x:28.9,z:36.7};
-const BOSS={x:84,z:72.6};
+const BOSS={x:84,z:72.6},BOSS_BTN={x:83,z:70.7};
 function wingLight(key,col,x,z,i){Lt[key]=new THREE.PointLight(col,i||.8,14,1.5);Lt[key].position.set(x,3.6,z);scene.add(Lt[key]);}
 function floorPatch(x0,z0,x1,z1,mat,y){const p=mesh(new THREE.PlaneGeometry(x1-x0,z1-z0),mat,(x0+x1)/2,y||.012,(z0+z1)/2,scene);p.rotation.x=-Math.PI/2;return p;}
 function wallSign(text,x,y,z,ry,w,opt){const s=textPlane(w||5,(w||5)*.16,text,Object.assign({bg:'#140022',color:'#ffdd33',border:'#ff66aa',glow:true},opt||{}));s.position.set(x,y,z);s.rotation.y=ry||0;scene.add(s);return s;}
@@ -3180,6 +3181,11 @@ function buildNewWings(){
   const tie=mesh(G.box(.06,.32,.02),M(0xaa1122),0,1.3,-.13,boss);
   const mark=textPlane(.5,.5,'!',{bg:'#ffcc00',color:'#111',size:300,glow:true});mark.position.set(0,2.25,0);boss.add(mark);
   BQ.boss=boss;BQ.mark=mark;
+  // after the dream, the Boss is gone... and a strange red button sits on his desk
+  const btn=new THREE.Group();btn.position.set(BOSS_BTN.x,.86,BOSS_BTN.z);btn.visible=false;scene.add(btn);
+  mesh(G.cyl(.16,.18,.08,20),M(0xd4a017,{metalness:.85,roughness:.25}),0,.04,0,btn);
+  btn.userData.cap=mesh(G.cyl(.11,.12,.08,20),new THREE.MeshStandardMaterial({color:0xff1122,emissive:0xff1122,emissiveIntensity:1.2,roughness:.3}),0,.11,0,btn);
+  BQ.button=btn;
   buildNewWings.spin.push(()=>{if(BQ.mark&&BQ.mark.visible){BQ.mark.position.y=2.25+Math.sin(performance.now()/300)*.06;BQ.mark.quaternion.copy(camera.quaternion);}});
   wingLight('bossoffice',0xffe8c0,82,71,.7);
 }
@@ -3192,6 +3198,7 @@ function bossReset(){
   BQ.tapes.forEach(t=>scene.remove(t.mesh));BQ.tapes=[];
   S.boss={stage:'new',found:0,talkCD:0};
   if(BQ.boss){BQ.boss.visible=true;BQ.boss.scale.setScalar(1);}
+  if(BQ.button)BQ.button.visible=false;
   if(BQ.mark)BQ.mark.visible=true;
   bossDialog(null);
 }
@@ -3215,7 +3222,14 @@ function bossDialog(text,who='THE BOSS',ms=4500){
 }
 // E next to the Boss
 function bossTry(){
-  const b=S.boss;if(!b||!BQ.boss||!BQ.boss.visible||isAnimatronicPlayer)return false;
+  const b=S.boss;if(!b||isAnimatronicPlayer)return false;
+  // the red button on the empty desk (only after the first cutscene)
+  if(b.stage==='done'&&!BQ.cut&&BQ.button&&nearAndFacing(BOSS_BTN.x,BOSS_BTN.z,2.4)){
+    if(b.talkCD>performance.now())return true;b.talkCD=performance.now()+1500;
+    if(coopClient())coopToHost({type:'WORLD_ACT',a:'button'});else bossButton(null);
+    return true;
+  }
+  if(!BQ.boss||!BQ.boss.visible)return false;
   if(!nearAndFacing(BOSS.x,BOSS.z,3.6))return false;
   if(b.talkCD>performance.now())return true;b.talkCD=performance.now()+900;
   if(coopClient())coopToHost({type:'WORLD_ACT',a:'boss'}); // the host keeps track of the quest for the whole team
@@ -3249,7 +3263,10 @@ function questHud(){
 }
 function bossTick(dt){
   const b=S.boss;if(!b)return;
-  if(BQ.cut){cutsceneTick(dt);return;}
+  if(BQ.cut){if(BQ.cut.kind===2)cut2Tick(dt);else cutsceneTick(dt);return;}
+  // after the dream: the Boss is gone, and his red button glows on the desk
+  if(BQ.boss&&(b.stage==='done'||b.stage==='done2'))BQ.boss.visible=false;
+  if(BQ.button){BQ.button.visible=b.stage==='done';BQ.button.userData.cap.material.emissiveIntensity=.8+Math.sin(performance.now()/200)*.5;}
   questHud();
   if(!S.running||S.dead||isAnimatronicPlayer)return;
   const t=performance.now()/1000;
@@ -3319,6 +3336,98 @@ function cutsceneTick(dt){
     return;
   }
   camera.position.set(P.x,(t<8.8?1.6:P.ey)+floorH(P.x,P.z),P.z);camera.rotation.order='YXZ';camera.rotation.set(P.pitch,P.yaw,0);
+}
+// ── Cutscene 2: the button in the empty office. The animatronics charge... and Golden Keevy saves you ──
+function bossButton(g){ // host / solo: someone pressed it: everyone gets the cutscene
+  const b=S.boss;if(!b||b.stage!=='done')return;
+  b.stage='done2';mpBroadcast({type:'WORLD_EVT',e:'cut2'});
+  if(!isAnimatronicPlayer&&S.running&&!S.dead)startCut2();
+}
+function startCut2(){
+  if(BQ.cut)return;
+  S.cutscene=true;if(S.boss)S.boss.stage='done2';if(BQ.button)BQ.button.visible=false;
+  if(S.camUp)closeCams(false);
+  unlockMouse();cutBars(true);questHud();
+  ['hud','controls'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.visibility='hidden';});
+  // everyone watches from by the desk, looking down the office toward the west wall
+  P.x=82.6;P.z=71;P.yaw=Math.PI/2;P.pitch=0;
+  BQ.cut={kind:2,t:0,step:0,gang:[],golden:null};
+  beep(900,.15,'square',.25);
+}
+function cut2Tick(dt){
+  const c=BQ.cut;c.t+=dt;const t=c.t,o=cutOverlay();
+  let shake=0,yaw=Math.PI/2;
+  // 0-1.5 s: alarms! red lights flash, and the whole gang appears at the far end of the office
+  if(t<1.5){
+    o.style.background='#ff0000';o.style.opacity=(Math.sin(t*14)>0?.22:0);o.textContent='';
+    if(c.step<1){c.step=1;[0,400,800].forEach(d=>setTimeout(()=>beep(620,.3,'square',.22,420),d));
+      const ids=['keevy','cado','poopy','lily','robot','leetrap','eater','smiler','milmil'];
+      ids.forEach((id,i)=>{const m=buildAnimatronic(id),row=i%2,z=68.9+(i/(ids.length-1))*4.2;
+        m.position.set(72.5+row*1.2,0,z);m.rotation.y=Math.PI/2;if(m.userData.eyeMat)m.userData.eyeMat.emissiveIntensity=3;
+        scene.add(m);c.gang.push({m,z0:z,x0:m.position.x,vx:0,vy:0,vz:0,spin:0,hit:false});});}
+  }
+  // 1.5-4.5 s: they charge at you, arms out, jaws snapping
+  else if(t<4.5){
+    o.style.opacity=(Math.sin(t*14)>0?.18:0);
+    const k=Math.min(1,(t-1.5)/2.6);
+    c.gang.forEach((g,i)=>{const tx=79.1-(i%2)*.8,tz=71+(g.z0-71)*.7;g.m.position.x=g.x0+(tx-g.x0)*k;g.m.position.z=g.z0+(tz-g.z0)*k;animModel(g.m,dt,true,11,true);});
+    if(Math.floor(t*3)!==Math.floor((t-dt)*3))thud(.3);
+    shake=k*.015;
+  }
+  // 4.5-5 s: they're about to hit you... and Golden Keevy flashes in between
+  else if(t<5){
+    if(c.step<2){c.step=2;o.style.background='#ffd84a';o.style.opacity=.85;beep(60,.8,'sine',.5);beep(1200,.4,'triangle',.25,300);
+      const gk=buildAnimatronic('golden');gk.position.set(80.3,0,70.2);gk.rotation.y=-Math.PI/2;gk.scale.setScalar(.9);if(gk.userData.eyeMat)gk.userData.eyeMat.emissiveIntensity=3.5;scene.add(gk);c.golden=gk;}
+    o.style.opacity=Math.max(0,.85-(t-4.5)*2);
+    c.gang.forEach(g=>animModel(g.m,dt,false,6,true));
+  }
+  // 5-6.8 s: POW! He punches them, one after another, really hard
+  else if(t<6.8){
+    o.style.opacity=0;
+    const gk=c.golden,u=gk.userData;
+    const n=Math.min(c.gang.length,Math.floor((t-5)/.18)+1);
+    for(let i=0;i<n;i++){const g=c.gang[i];if(!g.hit){g.hit=true;g.vx=-(9+Math.random()*4);g.vy=4+Math.random()*3;g.vz=(Math.random()-.5)*4;g.spin=(Math.random()-.5)*14;
+      beep(90,.18,'square',.45,40);beep(300,.06,'sawtooth',.3);gpRumble(140,1,.6);
+      if(u.armR)u.armR.rotation.x=-1.6;if(u.armL)u.armL.rotation.x=i%2?-1.6:0;}}
+    if(u.armR)u.armR.rotation.x*=.85;if(u.armL)u.armL.rotation.x*=.85;
+    c.gang.forEach(g=>{if(!g.hit)return;g.vy-=14*dt;g.m.position.x+=g.vx*dt;g.m.position.z+=g.vz*dt;g.m.position.y=Math.max(0,g.m.position.y+g.vy*dt);g.m.rotation.z+=g.spin*dt;g.m.rotation.x+=g.spin*.5*dt;});
+    shake=.025;
+  }
+  // 6.8-9.6 s: Golden Keevy turns to you: "I'm always gonna be your friend."
+  else if(t<9.6){
+    if(c.step<3){c.step=3;c.gang.forEach(g=>scene.remove(g.m));c.gang=[];
+      bossDialog("I'm always gonna be your friend.",'GOLDEN KEEVY',3000);
+      try{if(window.speechSynthesis){const u=new SpeechSynthesisUtterance("I'm always gonna be your friend.");u.pitch=.4;u.rate=.85;speechSynthesis.cancel();speechSynthesis.speak(u);}}catch(e){}
+      [523,659,784].forEach((f,i)=>setTimeout(()=>beep(f,.4,'sine',.18),i*220));}
+    const gk=c.golden;gk.rotation.y+=(Math.PI/2-gk.rotation.y)*Math.min(1,dt*4); // turns around to face you
+  }
+  // 9.6-11.1 s: RUN! You turn and run, and everything fades out
+  else if(t<11.1){
+    if(c.step<4){c.step=4;toast('🏃 RUN!',1400);}
+    const k=Math.min(1,(t-9.6)/.5);yaw=Math.PI/2+Math.PI*k;
+    if(k>=1){P.x=Math.min(87.5,P.x+4*dt);}
+    o.style.background='#000';o.style.opacity=Math.max(0,(t-10.3)/.8);o.textContent='';
+  }
+  // 11.1-12.4 s: black...
+  else if(t<12.4){
+    if(c.step<5){c.step=5;if(c.golden){scene.remove(c.golden);c.golden=null;}o.style.opacity=1;o.textContent='You got away...';
+      P.x=25;P.z=34.2;P.yaw=Math.PI;P.pitch=0;P.ey=1.6;}
+    yaw=Math.PI;
+  }
+  // 12.4-13.6 s: you respawn in the security office
+  else if(t<13.6){
+    if(c.step<6){c.step=6;o.textContent='';toast('🛡️ You respawned in the security office. Golden Keevy has your back!',4000);}
+    o.style.opacity=Math.max(0,1-(t-12.4)/1);yaw=Math.PI;
+  }
+  else{
+    o.style.opacity=0;cutBars(false);['hud','controls'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.visibility='';});
+    BQ.cut=null;S.cutscene=false;P.yaw=Math.PI;P.pitch=0;
+    shopGiveTokens(75);toast('🎁 +75 Faz-Tokens for surviving the button!',3500);
+    return;
+  }
+  if(t<12.4)P.yaw=yaw;
+  camera.position.set(P.x+(Math.random()-.5)*shake,1.6+(Math.random()-.5)*shake,P.z+(Math.random()-.5)*shake);
+  camera.rotation.order='YXZ';camera.rotation.set(P.pitch,P.yaw,0);
 }
 // The whole gang, standing in a half-circle right behind you
 function spawnDreamGang(c){
@@ -6883,6 +6992,7 @@ function worldAct(pid,d){
   else if(d.a==='tape')bossTapeFound(BQ.tapes[+d.i],g);
   else if(d.a==='boss'){if(!g.downed&&S.boss)bossTalk(g);}
   else if(d.a==='crank')milmilCrank(g);
+  else if(d.a==='button'){if(!g.downed)bossButton(g);}
   else if(d.a==='lthit'){const l=S.leetrap;if(l&&l.mode!=='sleep'&&l.mode!=='gone')l.stun=3;}
 }
 // teammate: the host is telling just you something
@@ -6892,6 +7002,7 @@ function worldEvt(d){
   else if(d.e==='prize')milmilPrize();
   else if(d.e==='dialog'){const safe=String(d.t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/&lt;(\/?b)>/g,'<$1>');bossDialog(safe,undefined,+d.ms||4500);}
   else if(d.e==='cut'){if(S.running&&!S.dead&&!isAnimatronicPlayer&&!BQ.cut)startDreamCutscene();}
+  else if(d.e==='cut2'){if(S.running&&!S.dead&&!isAnimatronicPlayer&&!BQ.cut)startCut2();}
 }
 function coopBroadcastState(){
   if(!Object.keys(mpClients).length)return;
