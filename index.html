@@ -2966,10 +2966,10 @@ function milmilTick(dt){
 function friendsHideAll(){Object.values(FR).forEach(m=>{if(m)m.visible=false;});VENTS.forEach(v=>{v.eyes.visible=false;v.gr.position.x=0;});}
 const distP=(x,z)=>Math.hypot(x-P.x,z-P.z);
 function farCell(minD){let best=null;for(let i=0;i<40;i++){const c=friendCells[(Math.random()*friendCells.length)|0];if(!c)break;best=c;if(distP(cc(c[0]),cc(c[1]))>=minD)break;}return best||[12,4];}
-function friendsReset(){
+function friendsReset(keep){
   friendsHideAll();
   if(!FR.eater)return;
-  leetrapReset();milmilReset();bossReset();
+  leetrapReset();milmilReset();bossReset(keep);
   const n=S.night||1;
   let far=CHAIRS.map((c,i)=>i).filter(i=>Math.hypot(CHAIRS[i].x-25,CHAIRS[i].z-35)>20);
   S.smiler={chair:far[(Math.random()*far.length)|0]||0,moveT:Math.max(9,27-n*3),watchT:0,started:15};
@@ -3194,12 +3194,28 @@ function buildNewWings(){
 const BQ={boss:null,mark:null,tapes:[],cut:null,deco:[]};
 const TAPE_SPOTS=[[12.5,17.5],[2.5,13.5],[47.5,33.5],[40.5,19.5],[50.5,29.5],[67.5,49.5],[15.5,42.5],[50.5,4.5],[13.5,18.5],
   [86.5,17.5],[71.5,45.5],[87.5,63.5],[3.5,73.5],[67.5,63.5],[16.4,26],[33.6,20],[27,70]];
-function bossReset(){
-  BQ.tapes.forEach(t=>scene.remove(t.mesh));BQ.tapes=[];
-  S.boss={stage:'new',found:0,talkCD:0};
-  if(BQ.boss){BQ.boss.visible=true;BQ.boss.scale.setScalar(1);}
+// keep=true when going on to the next night: the Boss's quest carries over (tapes you found stay found,
+// the rest stay where they're hidden, and he remembers how far you got). A new game or a retry starts it fresh.
+function bossReset(keep){
+  // tidy up anything a cutscene left behind if the night ended in the middle of one
+  if(BQ.cut){if(BQ.cut.gang)BQ.cut.gang.forEach(g=>scene.remove(g.m));if(BQ.cut.golden)scene.remove(BQ.cut.golden);BQ.cut=null;}
+  BQ.deco.forEach(m=>scene.remove(m));BQ.deco=[];
+  const o=document.getElementById('cut-overlay');if(o)o.style.opacity=0;
+  cutBars(false);['hud','controls'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.visibility='';});
+  if(BQ.boss)BQ.boss.scale.setScalar(1);
+  if(keep&&BQ.state){
+    S.boss=BQ.state;S.boss.talkCD=0;
+    BQ.tapes.forEach(t=>{if(!t.got&&!t.mesh.parent)scene.add(t.mesh);});
+    if(BQ.boss)BQ.boss.visible=S.boss.stage==='new'||S.boss.stage==='quest';
+    if(BQ.mark)BQ.mark.visible=BQ.boss&&BQ.boss.visible;
+    if(S.boss.stage==='quest'&&S.boss.found>0)setTimeout(()=>{if(S.running&&!isAnimatronicPlayer)toast(`📼 You still have ${S.boss.found}/3 of the Boss's tapes from last night!`,3500);},2500);
+  }else{
+    BQ.tapes.forEach(t=>scene.remove(t.mesh));BQ.tapes=[];
+    S.boss=BQ.state={stage:'new',found:0,talkCD:0};
+    if(BQ.boss)BQ.boss.visible=true;
+    if(BQ.mark)BQ.mark.visible=true;
+  }
   if(BQ.button)BQ.button.visible=false;
-  if(BQ.mark)BQ.mark.visible=true;
   bossDialog(null);
 }
 function tapeModel(){
@@ -4606,7 +4622,7 @@ function startGame(night,keepKeys=false){
   ['go-screen','win-screen','escape-screen','js-overlay','tablet'].forEach(id=>document.getElementById(id).style.display='none');
   // going on to the next night keeps the keys you found (and the ones still hidden stay put)
   if(keepKeys&&keyItems.length)keysCarryOver();else keysReset();
-  friendsReset();
+  friendsReset(!!(keepKeys&&keyItems.length));
   S.shield=myAbility('shield')?1:0; // Shield ability: the first hit each night is blocked
   invisFX();lkReset();
   document.getElementById('golden-fx').style.display='none';
