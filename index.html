@@ -388,7 +388,7 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
     <h2>H O R R O R &nbsp; 3 D</h2>
   </div>
   <div class="char-lineup">
-    <div class="char-card"><div class="emoji">🤖</div><div class="lbl">KEEVY</div></div>
+    <div class="char-card"><div class="emoji">🦉</div><div class="lbl">KEEVY</div></div>
     <div class="char-card"><div class="emoji">🎈</div><div class="lbl">BALLOON BOY</div></div>
     <div class="char-card"><div class="emoji">💩</div><div class="lbl">POOPY</div></div>
     <div class="char-card"><div class="emoji">🤖</div><div class="lbl">LILY</div></div>
@@ -396,7 +396,7 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
     <div class="char-card"><div class="emoji">🕷️</div><div class="lbl">EATER</div></div>
     <div class="char-card"><div class="emoji">😁</div><div class="lbl">SMILER</div></div>
     <div class="char-card"><div class="emoji">🎁</div><div class="lbl">JUMPBOX</div></div>
-    <div class="char-card"><div class="emoji">🧸</div><div class="lbl">LITTLE KEEVY</div></div>
+    <div class="char-card"><div class="emoji">🦉</div><div class="lbl">LITTLE KEEVY</div></div>
     <div class="char-card"><div class="emoji">🔩</div><div class="lbl">ROBOT</div></div>
     <div class="char-card"><div class="emoji">🐰</div><div class="lbl">LEETRAP</div></div>
     <div class="char-card"><div class="emoji">🎭</div><div class="lbl">MIL-MIL</div></div>
@@ -802,8 +802,8 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
 const CAM_NAMES={'1A':'Show Stage','1B':'Dining Hall','1C':'Supply Room','2A':'West Hall','2B':'West Corner','3':'East Hall','4A':'East Corner','5':'Pirate Cove','6':'Kitchen','7':'Arcade','8':'Party Room','9':'Ball Pit','10':'Prize Corner','11':'Laser Tag','12':'Basement','13':'Front Lobby','14':'Parking Lot','15':'Bowling Alley','16':'Theater','17':'Bumper Cars','18':'Mini Golf','19':'Costume Room','20':"Boss's Office"};
 const ROUTES={robot:['1A','1B','3','4A','R'],keevy:['1A','1B','2A','2B','L'],cado:['1A','1B','1C','2A','2B','L'],poopy:['1A','1B','6','3','4A','R'],lily:['5','3','4A','R']};
 const AI_LEVELS={robot:[1,3,5,8,12],keevy:[0,3,6,9,13],cado:[3,5,8,11,15],poopy:[0,2,5,8,12],lily:[1,3,6,9,14]};
-const CHARS={keevy:{name:'Keevy',emoji:'🤖',color:'#ff3333',msg:"IT'S ME"},cado:{name:'Balloon Boy',emoji:'🎈',color:'#44aaff',msg:"HA HA HA! I'M SO HAPPY!"},poopy:{name:'Poopy',emoji:'💩',color:'#8B4513',msg:'YOU STEPPED IN IT'},lily:{name:'Lily',emoji:'🤖',color:'#2288ff',msg:'ARRR'},golden:{name:'Golden Keevy',emoji:'👾',color:'#FFD700',msg:"I'M STILL HERE"},
-  littlekeevy:{name:'Little Keevy',emoji:'🧸',color:'#ff6699',msg:'YAY, I WON!'},
+const CHARS={keevy:{name:'Keevy',emoji:'🦉',color:'#ff3333',msg:"IT'S ME"},cado:{name:'Balloon Boy',emoji:'🎈',color:'#44aaff',msg:"HA HA HA! I'M SO HAPPY!"},poopy:{name:'Poopy',emoji:'💩',color:'#8B4513',msg:'YOU STEPPED IN IT'},lily:{name:'Lily',emoji:'🤖',color:'#2288ff',msg:'ARRR'},golden:{name:'Golden Keevy',emoji:'👾',color:'#FFD700',msg:"I'M STILL HERE"},
+  littlekeevy:{name:'Little Keevy',emoji:'🦉',color:'#ff6699',msg:'YAY, I WON!'},
   eater:{name:'Eater',emoji:'🕷️',color:'#b36bff',msg:'NOM NOM... JUST KIDDING!'},
   smiler:{name:'Smiler',emoji:'😁',color:'#ffdd55',msg:'YOU FORGOT TO LOOK! SMILE!'},
   jumpbox:{name:'Jumpbox',emoji:'🎁',color:'#ff5577',msg:'POP! SURPRISE!'},
@@ -1419,6 +1419,110 @@ function fnafBear(o){
   if(o.slump)head.rotation.z=.3;
   return g;
 }
+// Keevy (and Golden Keevy and Little Keevy) are owl animatronics: feathered suit, ear tufts, a big round face
+// with huge eyes and a hooked beak, wings for arms and taloned bird feet. Same rig as the bears, so they walk,
+// flap, open the beak and wear the living top hat exactly the same way.
+let _owlFeatherTex=null;
+function owlFeatherTex(){
+  if(_owlFeatherTex)return _owlFeatherTex;
+  _owlFeatherTex=canvasTex(256,256,(g,W,H)=>{
+    g.fillStyle='#e6e6e6';g.fillRect(0,0,W,H);
+    // overlapping rows of scalloped feathers
+    for(let row=0;row<18;row++)for(let col=0;col<14;col++){
+      const x=col*20+(row%2)*10,y=row*15;
+      const v=170+Math.random()*70|0;g.fillStyle=`rgb(${v},${v},${v})`;
+      g.beginPath();g.ellipse(x,y,11,13,0,0,Math.PI);g.fill();
+      g.strokeStyle='rgba(60,60,60,.45)';g.lineWidth=1.2;g.beginPath();g.ellipse(x,y,11,13,0,0,Math.PI);g.stroke();
+      g.strokeStyle='rgba(90,90,90,.35)';g.beginPath();g.moveTo(x,y);g.lineTo(x,y+12);g.stroke(); // quill
+    }
+    for(let i=0;i<10;i++){const x=Math.random()*W,y=Math.random()*H,r=12+Math.random()*30,gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba(55,40,25,.32)');gr.addColorStop(1,'rgba(55,40,25,0)');g.fillStyle=gr;g.fillRect(x-r,y-r,r*2,r*2);}
+  },2,2);
+  return _owlFeatherTex;
+}
+const owlFeatherM=(c,o)=>new THREE.MeshStandardMaterial(Object.assign({color:c,map:owlFeatherTex(),bumpMap:owlFeatherTex(),bumpScale:.015,roughness:.92,metalness:0},o||{}));
+function fnafOwl(o){
+  const g=new THREE.Group(),u=g.userData;
+  u.t=Math.random()*10;u.headY=2.22;u.eyeI=o.eyeI||2.2;u.bob=0;u.slump=!!o.slump;
+  const fur=owlFeatherM(o.body),belly=owlFeatherM(o.belly),dark=M(o.dark,{roughness:.8}),acc=M(o.accent,{roughness:.5}),metal=endoM();
+  const beakM=M(0xd9a22a,{roughness:.35,metalness:.1}),claw=M(0x161412,{roughness:.3});
+  u.eyeMat=E(o.eye,u.eyeI);
+  const gapJoint=(par,y0,y1,r)=>{
+    [-1,1].forEach(k=>mesh(G.cyl(.016,.016,y0-y1,6),metal,k*r*.35,(y0+y1)/2,0,par));
+    mesh(G.sph(r*.55,10),metal,0,(y0+y1)/2,0,par);
+  };
+  // legs: fluffy feathered thighs, scaly bird shins and big taloned feet
+  const leg=s=>{
+    const pv=new THREE.Group();pv.position.set(s*.22,1.02,0);g.add(pv);
+    mesh(G.sph(.17,14),fur,0,-.12,0,pv).scale.set(1,1.5,1);
+    gapJoint(pv,-.36,-.46,.1);
+    const shin=mesh(G.cyl(.055,.045,.42,10),beakM,0,-.68,0,pv);
+    for(let i=0;i<5;i++)mesh(G.cyl(.06,.06,.012,10),M(0xb8841c,{roughness:.5}),0,-.52-i*.08,0,pv); // scales
+    const foot=new THREE.Group();foot.position.y=-.92;pv.add(foot);pv.userData.end=foot;
+    mesh(G.sph(.075,10),beakM,0,0,0,foot);
+    [-1,0,1].forEach(k=>{
+      const toe=new THREE.Group();toe.rotation.y=k*.45;foot.add(toe);
+      mesh(G.cyl(.032,.026,.2,8),beakM,0,-.02,.1,toe).rotation.x=Math.PI/2;
+      mesh(G.cone(.026,.1,6),claw,0,-.06,.22,toe).rotation.x=2.3; // hooked talon
+    });
+    const back=mesh(G.cyl(.03,.024,.13,8),beakM,0,-.02,-.07,foot);back.rotation.x=-Math.PI/2;
+    mesh(G.cone(.024,.08,6),claw,0,-.05,-.15,foot).rotation.x=-2.3;
+    return pv;
+  };
+  u.legL=leg(-1);u.legR=leg(1);
+  // round, plump body with a speckled belly
+  mesh(G.sph(.38,18),fur,0,1.02,0,g).scale.set(1.12,.66,.9);
+  mesh(G.sph(.52,24),fur,0,1.46,0,g).scale.set(1.05,1.12,.86);
+  mesh(G.sph(.4,20),belly,0,1.38,.2,g).scale.set(.84,1.08,.55);
+  for(let i=0;i<12;i++){const x=(Math.random()-.5)*.42,y=1.12+Math.random()*.55;mesh(new THREE.ConeGeometry(.028,.05,3),dark,x,y,.4-Math.abs(x)*.25,g).rotation.x=Math.PI;} // chevron flecks
+  // tail feathers fanning out behind
+  [-1,0,1].forEach(k=>{const t=mesh(G.box(.14,.42,.04),fur,k*.12,.92,-.42,g);t.rotation.set(-.55,0,k*.25);});
+  // neck gap with the endoskeleton showing
+  mesh(G.cyl(.075,.09,.2,10),metal,0,2.02,0,g);
+  if(o.bow){const b1=mesh(G.cone(.11,.22,4),acc,-.11,1.86,.42,g);b1.rotation.z=Math.PI/2;const b2=mesh(G.cone(.11,.22,4),acc,.11,1.86,.42,g);b2.rotation.z=-Math.PI/2;mesh(G.sph(.055),acc,0,1.86,.44,g);}
+  // wings for arms, with long flight feathers at the tips
+  const wing=s=>{
+    const pv=new THREE.Group();pv.position.set(s*.6,1.78,0);g.add(pv);
+    mesh(G.sph(.16,14),fur,0,0,0,pv);
+    mesh(G.sph(.2,16),fur,0,-.4,-.02,pv).scale.set(.55,2.2,1.35);
+    gapJoint(pv,-.32,-.4,.09);
+    for(let i=0;i<5;i++){const f=mesh(G.box(.05,.34,.12),i%2?dark:fur,0,-.86,-.16+i*.075,pv);f.rotation.x=(i-2)*.12;}
+    if(o.mic&&s>0){const mic=new THREE.Group();mic.position.set(0,-.82,.18);mic.rotation.x=-.5;pv.add(mic);
+      mesh(G.cyl(.025,.03,.26,10),M(0x777b80,{metalness:.8,roughness:.3}),0,.05,0,mic);
+      mesh(G.sph(.055,12),M(0x151515,{metalness:.5,roughness:.6}),0,.2,0,mic);}
+    return pv;
+  };
+  u.armL=wing(-1);u.armR=wing(1);
+  // head: big round owl face with a heart-shaped facial disc, huge eyes, ear tufts and a hooked beak
+  const head=new THREE.Group();head.position.set(0,u.headY,0);g.add(head);u.head=head;
+  mesh(G.sph(.42,24),fur,0,0,0,head).scale.set(1.1,.96,1);
+  [-1,1].forEach(s=>{
+    mesh(G.sph(.2,18),belly,s*.15,.05,.27,head).scale.set(1,1.15,.4);              // facial disc
+    mesh(new THREE.TorusGeometry(.19,.018,6,24),dark,s*.15,.05,.33,head);            // dark rim around each eye
+    mesh(G.sph(.11,16),M(0x0a0806,{roughness:1}),s*.15,.06,.33,head).scale.set(1,1,.5); // socket
+    const dead=o.oneEye&&s===-1;
+    mesh(G.sph(.095,16),dead?M(0x050505):M(0xf3d25a,{roughness:.25}),s*.15,.06,.35,head).scale.set(1,1,.6); // golden eye
+    if(dead)mesh(G.sph(.012,8),M(0xffffff,{emissive:0xffffff,emissiveIntensity:.8}),s*.15,.06,.41,head);
+    else{
+      mesh(new THREE.CircleGeometry(.055,18),u.eyeMat,s*.15,.06,.409,head);
+      mesh(new THREE.CircleGeometry(.026,14),M(0x020202,{roughness:.1}),s*.15,.06,.411,head);
+      mesh(G.sph(.01,6),M(0xffffff,{emissive:0xffffff,emissiveIntensity:1}),s*.15-.018,.08,.414,head);
+    }
+    const brow=mesh(guardRoundedBox(.17,.04,.05,.012),dark,s*.15,.19,.36,head);brow.rotation.z=s*.28; // angry brow feathers
+    const tuft=mesh(G.cone(.08,.3,6),fur,s*.27,.36,-.02,head);tuft.rotation.z=-s*.55;      // ear tufts
+    mesh(G.cone(.04,.2,6),dark,s*.275,.37,.03,head).rotation.z=-s*.55;
+  });
+  // hooked upper beak, and a lower beak on the jaw so it still opens and snaps
+  mesh(G.cone(.075,.22,10),beakM,0,-.08,.42,head).rotation.x=2.5;
+  const jaw=new THREE.Group();jaw.position.set(0,-.16,.36);head.add(jaw);u.jaw=jaw;
+  const lower=new THREE.Group();lower.rotation.x=.12;jaw.add(lower);
+  mesh(G.cone(.05,.12,8),beakM,0,-.02,.05,lower).rotation.x=1.99;
+  mesh(G.box(.1,.05,.08),M(0x2a0606,{roughness:1}),0,.0,.02,lower); // dark inside of the beak
+  // the hat (and Keevy's living hat face) sits on top between the tufts
+  const hatG=new THREE.Group();hatG.scale.setScalar(1.1);hatG.position.y=.02;head.add(hatG);
+  bearHats(o,hatG,u,acc);
+  if(o.slump)head.rotation.z=.3;
+  return g;
+}
 function fnafBalloonBoy(){
   const g=new THREE.Group(),u=g.userData;
   u.t=Math.random()*10;u.headY=1.58;u.eyeI=2.8;u.bob=0;
@@ -1756,7 +1860,8 @@ function buildAnimatronic(id){
     leetrap:{body:0x6e6a34,belly:0x8c8650,dark:0x1a1a0e,accent:0x3a3a1a,eye:0xffffff,eyeI:2.4,ears:'bunny',torn:true,fangs:false}
   }[id];
   if(!P)return buildModel(id);
-  const m=fnafBear(P);
+  const owl=id==='keevy'||id==='golden'||id==='littlekeevy'; // Keevy and his family are owls
+  const m=owl?fnafOwl(P):fnafBear(P);
   if(id==='littlekeevy'){m.scale.setScalar(LK_SCALE);m.userData.headY*=LK_SCALE;} // a mini Keevy, small enough to hide in the hat
   return m;
 }
@@ -4231,10 +4336,11 @@ function costumeExtras(g,cid,cdata,P,bodyCol,headCol){
   }
   if(cid==='detective'){add(new THREE.CylinderGeometry(.21,.27,.38,14,1,true),std(bodyCol,{side:THREE.DoubleSide}),0,.36,0);const mg=new THREE.Group();inHand(handR,mg);add(new THREE.TorusGeometry(.07,.012,6,16),std(0xccaa55,{metalness:.9}),0,-.12,-.05,mg);add(new THREE.CylinderGeometry(.012,.012,.12,6),std(0x3a2a14),0,-.02,-.05,mg);mg.rotation.x=-.4;}
   // ── head pieces ──
-  if(cid==='keevysuit'||cid==='captainkeevy'){
-    const fur=std(0x8b5a2b),tan=std(0xc8955a);
-    [-1,1].forEach(s=>{add(new THREE.SphereGeometry(.09,10,8),fur,s*.19,1.36,.02);add(new THREE.SphereGeometry(.05,8,6),tan,s*.19,1.36,-.04);});
-    add(new THREE.SphereGeometry(.1,10,8),tan,0,1.08,-.22).scale.set(1.2,.8,.8);add(new THREE.SphereGeometry(.035,8,6),std(0x111111,{roughness:.2}),0,1.11,-.3);
+  if(cid==='keevysuit'||cid==='captainkeevy'){ // an owl hood, like Keevy: ear tufts, a pale facial disc and a little beak
+    const fur=std(0x8b5a2b),tan=std(0xd8b07a);
+    [-1,1].forEach(s=>{const t=add(new THREE.ConeGeometry(.06,.2,6),fur,s*.17,1.42,.02);t.rotation.z=-s*.45;
+      add(new THREE.SphereGeometry(.09,12,10),tan,s*.095,1.18,-.2).scale.set(1,1.1,.35);});
+    const bk=add(new THREE.ConeGeometry(.035,.1,8),std(0xd9a22a,{roughness:.35}),0,1.1,-.27);bk.rotation.x=-2.3;
   }
   if(cid==='ninja'){add(new THREE.TorusGeometry(.262,.03,6,24),std(0xaa1122),0,1.24,0).rotation.x=Math.PI/2;[-1,1].forEach(s=>{const r=add(G.box(.04,.22,.015),std(0xaa1122),s*.05,1.14,.28);r.rotation.set(.5,0,s*.4);fx.push(t=>{r.rotation.x=.5+Math.sin(t*3+s+g.id)*.2;});});add(new THREE.SphereGeometry(.262,16,8,0,Math.PI*2,Math.PI/2,Math.PI/2),std(0x111111),0,1.15,0);}
   if(cid==='pirate'){add(new THREE.CylinderGeometry(.06,.06,.02,12),std(0x111111),.1,1.19,-.262).rotation.x=Math.PI/2;add(new THREE.TorusGeometry(.26,.008,4,24),std(0x111111),0,1.2,0).rotation.set(Math.PI/2,0,.3);
@@ -4676,8 +4782,8 @@ function hostAnimLk(pid,act,tell){
   const mine=animatronicClaims[pid];
   if((act==='summon'&&mine==='keevy')||(act==='pop'&&mine==='littlekeevy')){
     const k=chars.keevy;
-    if(LK){tell('🧸 Little Keevy is already out playing!');return;}
-    if(mine==='keevy'&&Object.values(animatronicClaims).includes('littlekeevy')){tell('🧸 Someone else is playing Little Keevy! They pop out when they press Q.');return;}
+    if(LK){tell('🦉 Little Keevy is already out playing!');return;}
+    if(mine==='keevy'&&Object.values(animatronicClaims).includes('littlekeevy')){tell('🦉 Someone else is playing Little Keevy! They pop out when they press Q.');return;}
     if(!k||k.dead){tell('🤖 Keevy is broken, so nobody can come out of his hat right now.');return;}
     let tg=null,bd=Infinity;
     for(const g of guards())if(!g.downed&&!g.inv){const dd=Math.hypot(g.x-k.x,g.z-k.z);if(dd<bd){bd=dd;tg=g;}}
@@ -4691,12 +4797,12 @@ function animLkKey(){
   if(!S.running)return;
   if(MODE==='host'){ // the host is an animatronic in a CPU server
     const act=myAnimatronic==='keevy'?'summon':S.lkInHat?'pop':'return';
-    if(myAnimatronic==='keevy'&&LK){toast('🧸 Little Keevy is already out playing!',2000);return;}
+    if(myAnimatronic==='keevy'&&LK){toast('🦉 Little Keevy is already out playing!',2000);return;}
     hostAnimLk('host',act,m=>toast(m,2500));return;
   }
   if(!mpHostConn)return;
   if(myAnimatronic==='keevy'){
-    if(LK){toast('🧸 Little Keevy is already out playing!',2000);return;}
+    if(LK){toast('🦉 Little Keevy is already out playing!',2000);return;}
     try{mpHostConn.send({type:'ANIM_LK',act:'summon'});}catch(e){}
   } else if(myAnimatronic==='littlekeevy'){
     // in the hat: pop out · out playing: hop back in
@@ -4713,7 +4819,7 @@ function lkClientControl(){
   if(myAnimatronic==='littlekeevy'&&!S.lkFromKeevy){
     if(S.lkInHat&&LK&&lkCtl()===me&&LK.phase==='chase'){
       S.lkInHat=false;P.x=LK.x;P.z=LK.z;P.ey=.55+floorH(P.x,P.z);setAnimHud('littlekeevy');
-      toast(`🧸 You popped out! Tag the guards (${LK_DAMAGE} damage each). Press Q to hop back into the hat.`,3500);
+      toast(`🦉 You popped out! Tag the guards (${LK_DAMAGE} damage each). Press Q to hop back into the hat.`,3500);
     } else if(!S.lkInHat&&(!LK||lkCtl()!==me||LK.phase==='leave')){
       S.lkInHat=true;setAnimHud('littlekeevy');
       toast('🎩 Back in Keevy\'s hat. Press Q to pop out again!',2500);
@@ -4724,7 +4830,7 @@ function lkClientControl(){
     S.lkFromKeevy=true;myAnimatronic='littlekeevy';
     P.x=LK.x;P.z=LK.z;P.ey=.55+floorH(P.x,P.z);
     setAnimHud('littlekeevy');
-    toast(`🧸 You're LITTLE KEEVY! Tag the guards (${LK_DAMAGE} damage each). Press Q to hop back into Keevy's hat.`,4000);
+    toast(`🦉 You're LITTLE KEEVY! Tag the guards (${LK_DAMAGE} damage each). Press Q to hop back into Keevy's hat.`,4000);
   } else if(myAnimatronic==='littlekeevy'&&S.lkFromKeevy&&(!LK||lkCtl()!==me||LK.phase==='leave')){
     S.lkFromKeevy=false;myAnimatronic='keevy';
     const k=chars.keevy;P.x=k.x;P.z=k.z;
@@ -5329,7 +5435,7 @@ function lkSay(who,text,share=true){
   if(share&&MODE==='host')mpBroadcast({type:'LK_SAY',who,text});
   const kid=who==='lk';
   try{if(window.speechSynthesis){const u=new SpeechSynthesisUtterance(text);u.pitch=kid?2:.3;u.rate=kid?1.25:.85;u.volume=.9;speechSynthesis.speak(u);}}catch(e){}
-  if(S.running)toast((kid?'🧸 Little Keevy: ':'🤖 Keevy: ')+'"'+text+'"',2600);
+  if(S.running)toast((kid?'🦉 Little Keevy: ':'🦉 Keevy: ')+'"'+text+'"',2600);
   const tex=canvasTex(512,128,(g,W,H)=>{
     g.fillStyle='rgba(255,255,255,.95)';g.strokeStyle=kid?'#ff3366':'#aa0000';g.lineWidth=8;
     g.beginPath();g.roundRect(6,6,W-12,H-30,24);g.fill();g.stroke();
@@ -5359,7 +5465,7 @@ function lkHitLocal(){
   if(S.armor>0){S.armor--;hitFlashT=.3;beep(500,.1,'square',.3);toast('🛡️ Your Armor Vest blocked Little Keevy\'s tag! (it\'s used up now)',2600);return;}
   playerHP=Math.max(0,playerHP-LK_DAMAGE);updatePlayerHPUI();
   hitFlashT=.45;gpRumble(220,.6,.4);beep(900,.07,'square',.22,500);
-  if(playerHP>0){toast(`🧸 Little Keevy tagged you! -${LK_DAMAGE} HP`,1400);return;}
+  if(playerHP>0){toast(`🦉 Little Keevy tagged you! -${LK_DAMAGE} HP`,1400);return;}
   lkSay('lk','Yay, I won!',false);
   if(coopActive()){coopGoDown('littlekeevy');return;}
   gameOver('littlekeevy',true);
@@ -7063,7 +7169,7 @@ function tsDoJoin(){
       // animatronic players get their own ending
       if(d.type==='HOST_WIN'&&S.running&&isAnimatronicPlayer)animEnd(false);
       if(d.type==='TEAM_LOST'&&S.running&&isAnimatronicPlayer)animEnd(true);
-      if(d.type==='LK_TAGGED'&&isAnimatronicPlayer){animCatchAlert();toast(`🧸 You tagged ${String(d.name||'a guard').slice(0,16)}! -${LK_DAMAGE} HP`,2000);}
+      if(d.type==='LK_TAGGED'&&isAnimatronicPlayer){animCatchAlert();toast(`🦉 You tagged ${String(d.name||'a guard').slice(0,16)}! -${LK_DAMAGE} HP`,2000);}
       if(d.type==='LK_SAY'&&S.running)lkSay(d.who==='lk'?'lk':'keevy',String(d.text).slice(0,40),false);
       if(d.type==='COOP_SEEN'&&S.running&&!isAnimatronicPlayer&&CHARS[d.by]){sting();toast(seenMsg(d.by),2500);}
       if(d.type==='COOP_REVIVED')coopRevived();
@@ -8421,7 +8527,7 @@ const SHOP_ITEMS={
   angel:  {name:'Angel',        emoji:'😇',desc:'Bundle-exclusive. Glowing halo!',price:0, bodyCol:0xffffff,headCol:0xffeedd,hatType:'halo', exclusive:true},
   devil:  {name:'Little Devil', emoji:'😈',desc:'Bundle-exclusive. Spicy horns!', price:0, bodyCol:0xaa0000,headCol:0xff3333,hatType:'horns',exclusive:true},
   balloonbuddy:{name:'Balloon Buddy',emoji:'🎈',desc:'Bundle-exclusive. Spinny hat!',price:0,bodyCol:0x1a55dd,headCol:0xffc98a,hatType:'propeller',exclusive:true},
-  keevysuit:{name:'Keevy Suit', emoji:'🐻',desc:'Bundle-exclusive. Become Keevy!',price:0, bodyCol:0x6b3a1a,headCol:0x8b5a2b,hatType:'tophat',exclusive:true},
+  keevysuit:{name:'Keevy Suit', emoji:'🦉',desc:'Bundle-exclusive. Become Keevy!',price:0, bodyCol:0x6b3a1a,headCol:0x8b5a2b,hatType:'tophat',exclusive:true},
   ownersuit:{name:"Owner's Suit",emoji:'👑',desc:'Only for the owner of Five Nights at Keevy\'s! Golden suit, purple top hat, golden watch.',
     price:0,bodyCol:0xffc61a,headCol:0xffddaa,hatType:'ownerhat',ownerOnly:true,shoes:0x5a3311,watch:true,suit:true},
 };
@@ -8441,7 +8547,7 @@ Object.assign(SHOP_ITEMS,{
   crewmate:   {name:'Crewmate',     emoji:'🧑‍🚀',desc:'Among Us style! A puffy red space crewmate with a shiny visor and a backpack. Kinda sus...',price:120,bodyCol:0xc51111,headCol:0xc51111,crewmate:true},
   pumpkinhead:{name:'Pumpkin Head', emoji:'🎃',desc:'Bundle-exclusive. A glowing jack-o\'-lantern!',price:0,bodyCol:0x2a1a3a,headCol:0xff8800,hatType:'pumpkin',exclusive:true},
   banana:     {name:'Banana Suit',  emoji:'🍌',desc:'Bundle-exclusive. Simply a-peeling.',price:0,bodyCol:0xffe135,headCol:0xffe135,hatType:'banana',exclusive:true},
-  captainkeevy:{name:'Captain Keevy',emoji:'🐻',desc:'Bundle-exclusive. The hero this pizzeria needs.',price:0,bodyCol:0x8b5a2b,headCol:0x8b5a2b,hatType:'supermask',capeCol:0xffcc00,exclusive:true},
+  captainkeevy:{name:'Captain Keevy',emoji:'🦉',desc:'Bundle-exclusive. The hero this pizzeria needs.',price:0,bodyCol:0x8b5a2b,headCol:0x8b5a2b,hatType:'supermask',capeCol:0xffcc00,exclusive:true},
   dragonking: {name:'Dragon King',  emoji:'🐲',desc:'Bundle-exclusive. Ruler of all knights.',price:0,bodyCol:0x8a1a1a,headCol:0xb8c0c8,hatType:'knighthelm',plumeCol:0xffcc00,exclusive:true},
 });
 SHOP_ITEMS.creatorhoodie={name:'Creator Hoodie',emoji:'🎧',desc:'Content creators only! Streamer hoodie with a glowing headset and mic.',
@@ -8462,8 +8568,8 @@ const SHOP_BUNDLES=[
   {id:'bundle_legend', name:'LEGENDARY',     emoji:'🌟',desc:'Includes EXCLUSIVE 🌌 Cosmic!',  items:['golden','space','wizard','cosmic'], price:380,save:120,col:'#cc8800'},
   {id:'bundle_holiday',name:'Holiday Party', emoji:'🎄',desc:'Three festive favorites.',       items:['bunny','santa','cat'],              price:200,save:45, col:'#22aa88'},
   {id:'bundle_heaven', name:'Heaven & Heck', emoji:'😇',desc:'2 EXCLUSIVES: 😇 Angel + 😈 Devil!',items:['angel','devil'],                  price:160,save:40, col:'#ff6644'},
-  {id:'bundle_fan',    name:'Animatronic Fan Club',emoji:'🐻',desc:'EXCLUSIVE 🐻 Keevy Suit + 🎈 Balloon Buddy!',items:['chef','keevysuit','balloonbuddy'],price:240,save:60,col:'#4488ff'},
-  {id:'bundle_heroes', name:'Heroes Squad',  emoji:'🦸',desc:'EXCLUSIVE 🐻 Captain Keevy + 3 heroes!',items:['firefighter','police','superhero','captainkeevy'],price:260,save:40,col:'#3366ff'},
+  {id:'bundle_fan',    name:'Animatronic Fan Club',emoji:'🐻',desc:'EXCLUSIVE 🦉 Keevy Suit + 🎈 Balloon Buddy!',items:['chef','keevysuit','balloonbuddy'],price:240,save:60,col:'#4488ff'},
+  {id:'bundle_heroes', name:'Heroes Squad',  emoji:'🦸',desc:'EXCLUSIVE 🦉 Captain Keevy + 3 heroes!',items:['firefighter','police','superhero','captainkeevy'],price:260,save:40,col:'#3366ff'},
   {id:'bundle_spooky', name:'Spooky Season', emoji:'🎃',desc:'EXCLUSIVE 🎃 Pumpkin Head!',            items:['witch','detective','pumpkinhead'],  price:170,save:20, col:'#ff8800'},
   {id:'bundle_medieval',name:'Medieval Legends',emoji:'🏰',desc:'EXCLUSIVE 🐲 Dragon King!',          items:['knight','viking','dragonking'],     price:190,save:25, col:'#c08a4a'},
   {id:'bundle_silly',  name:'Silly Pack',    emoji:'🤪',desc:'EXCLUSIVE 🍌 Banana Suit!',             items:['clown','dino','baseball','banana'], price:210,save:30, col:'#e6c200'},
@@ -8487,7 +8593,7 @@ const SHOP_PETS={
   bunbun:{name:'Bun Bun',    emoji:'🐰',desc:'Hops everywhere you go.',               price:90, type:'bunny', col:0xffffff,col2:0xffaacc},
   batty: {name:'Batty',      emoji:'🦇',desc:'Flaps around your head. Squeaks!',      price:110,type:'bat',   col:0x2a1a33,col2:0xff3355,fly:true},
   boo:   {name:'Boo',        emoji:'👻',desc:'A friendly little ghost.',              price:130,type:'ghost', col:0xeeffff,col2:0x111111,fly:true},
-  minikeevy:{name:'Mini Keevy',emoji:'🐻',desc:'A tiny animatronic... on YOUR side.', price:160,type:'bear',  col:0x8b5a2b,col2:0xff2200},
+  minikeevy:{name:'Mini Keevy',emoji:'🦉',desc:'A tiny animatronic owl... on YOUR side.', price:160,type:'owl',  col:0x5a5a5a,col2:0xff2200,fly:true},
   dragon:{name:'Baby Dragon',emoji:'🐉',desc:'Rare! Flies beside you, flapping wings.',price:250,type:'dragon',col:0x22aa44,col2:0xffcc00,fly:true},
   drone: {name:'Camera Drone',emoji:'📹',desc:'Content creators only! Films your every move. 🔴 REC',price:0,type:'drone',col:0x22262e,col2:0xff2244,fly:true,creatorOnly:true},
 };
@@ -8497,7 +8603,7 @@ Object.assign(SHOP_PETS,{
   owl:      {name:'Hoot',             emoji:'🦉',desc:'A night owl, perfect for night shifts!',  price:150,type:'owl',    col:0x8a6a44,col2:0xffcc33,fly:true},
   slime:    {name:'Gloop',            emoji:'🟢',desc:'Bouncy, squishy and always smiling.',     price:100,type:'slime',  col:0x44ee66,col2:0x111111},
   unicorn:  {name:'Sparkle',          emoji:'🦄',desc:'Rare! A tiny unicorn with a golden horn.',price:300,type:'unicorn',col:0xffffff,col2:0xff66cc},
-  goldkeevy:{name:'Mini Golden Keevy',emoji:'👾',desc:'Super rare! Glowing eyes... but friendly.',price:350,type:'bear',  col:0xd4a017,col2:0xffffff,metal:true},
+  goldkeevy:{name:'Mini Golden Keevy',emoji:'👾',desc:'Super rare! A glowing golden owl... but friendly.',price:350,type:'owl',  col:0xd4a017,col2:0xffffff,metal:true,fly:true},
 });
 let ownedPets=new Set(),equippedPet=null;
 // Flashlight beam colors
