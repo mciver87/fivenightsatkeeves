@@ -1244,6 +1244,42 @@ function buildModel(id){
   if(id==='littlekeevy'){m.scale.setScalar(LK_SCALE);m.userData.headY*=LK_SCALE;}
   return m;
 }
+// Keevy the owl is adorable while he stands still and turns creepy the moment he moves:
+// shiny sparkly eyes, rosy cheeks, a smile and a sweet head tilt  →  tiny burning pinprick eyes,
+// angry brows, a gaping beak, brighter glow and sharp twitchy head jerks.
+let OWL_EYE_CUTE=null,OWL_EYE_CREEPY=null,OWL_EYE_C=null;
+function owlMood(m,dt,moving){
+  if(!OWL_EYE_C){OWL_EYE_CUTE=new THREE.Color(0xf3d25a);OWL_EYE_CREEPY=new THREE.Color(0x1a0303);OWL_EYE_C=new THREE.Color();}
+  const u=m.userData,now=performance.now()/1000;
+  u.mood+=((moving?1:0)-u.mood)*Math.min(1,dt*(moving?7:2.2)); // snaps creepy fast, melts back to cute slowly
+  const k=u.mood,creepy=k>.5;
+  u.cute.visible=!creepy;u.creepy.visible=creepy;
+  // brows: soft and raised when cute, clamped down hard over the eyes when creepy
+  if(u.brows)u.brows.forEach(b=>{b.m.rotation.z=b.s*(.5*k-.22*(1-k));b.m.position.y=.2+(1-k)*.03-k*.07;});
+  // the golden eyes go dark and hollow
+  if(u.eyeballs){OWL_EYE_C.lerpColors(OWL_EYE_CUTE,OWL_EYE_CREEPY,k);u.eyeballs.forEach(mt=>mt.color.copy(OWL_EYE_C));}
+  if(u.beakLower)u.beakLower.rotation.x=.12+k*.75+(creepy?Math.sin(now*23)*.05:0);
+  const h=u.head;if(!h||u.slump)return;
+  h.rotation.x=k*.18; // hunched, staring down at you
+  if(creepy){
+    // sudden twitchy head jerks
+    u.twT=(u.twT||0)-dt;
+    if(u.twT<=0){u.twY=(Math.random()-.5)*1.1;u.twZ=(Math.random()-.5)*.5;u.twT=.2+Math.random()*1.2;}
+    h.rotation.y+=(u.twY-h.rotation.y)*Math.min(1,dt*28);
+    h.rotation.z+=u.twZ*k;
+  } else {
+    // a sweet little head tilt and slow look around
+    h.rotation.y+=(Math.sin(now*.6+u.t*.1)*.25-h.rotation.y)*Math.min(1,dt*3);
+    h.rotation.z+=(1-k)*(.14+Math.sin(now*.9)*.05);
+  }
+}
+// Is this animatronic walking? AI ones say so; player-controlled or network-driven ones are judged by how far they moved
+function charMoved(ch,dt){
+  const px=ch._px===undefined?ch.x:ch._px,pz=ch._pz===undefined?ch.z:ch._pz;ch._px=ch.x;ch._pz=ch.z;
+  const fast=Math.hypot(ch.x-px,ch.z-pz)>.4*Math.max(dt,.001);
+  if(fast)ch._mvT=.25;else ch._mvT=Math.max(0,(ch._mvT||0)-dt);
+  return !!ch.moving||ch._mvT>0;
+}
 function animModel(m,dt,moving,rate,reach){
   const u=m.userData;
   if(u.legs&&u.body){animEater(m,dt,moving);return;} // Eater walks on eight legs
@@ -1256,6 +1292,7 @@ function animModel(m,dt,moving,rate,reach){
   }
   if(u.jaw)u.jaw.rotation.x=reach?.6+Math.sin(u.t*4)*.15:(Math.random()<.004?.3:u.jaw.rotation.x*.9);
   if(u.head&&!u.slump)u.head.rotation.z=Math.sin(u.t*.5)*(moving?.05:.02);
+  if(u.owl)owlMood(m,dt,moving);
   if(u.tent){
     u.tent.forEach((tn,i)=>{const n=tn.segs.length;tn.segs.forEach((sg,j)=>{const k=j/(n-1);let x,y,z;
       if(reach&&tn.arm){x=Math.sin(tn.a)*.25+Math.sin(u.t*2+j)*.06;y=1.05+k*.4+Math.cos(u.t*2.4+j)*.05;z=.25+k*1.15;}
@@ -1267,7 +1304,8 @@ function animModel(m,dt,moving,rate,reach){
   if(u.swirl)u.swirl.rotation.y=u.t*.6;
   if(u.prop)u.prop.rotation.y=u.t*(moving?9:2.5);
   u.bob=moving?Math.abs(Math.sin(u.t))*(u.tent?.09:.05):(u.tent?Math.sin(u.t*.8)*.03+.03:0);
-  if(u.eyeMat)u.eyeMat.emissiveIntensity=Math.random()<.012?.1:u.eyeI;
+  // (Keevy the owl's eyes glow softly while he's cute and blaze while he's creepy)
+  if(u.eyeMat)u.eyeMat.emissiveIntensity=Math.random()<.012?.1:u.eyeI*(u.owl?.35+u.mood*1.5:1);
 }
 
 // ═══════════ REALISTIC ANIMATRONICS (Five Nights at Freddy's style) ═══════════
@@ -1494,13 +1532,17 @@ function fnafOwl(o){
   u.armL=wing(-1);u.armR=wing(1);
   // head: big round owl face with a heart-shaped facial disc, huge eyes, ear tufts and a hooked beak
   const head=new THREE.Group();head.position.set(0,u.headY,0);g.add(head);u.head=head;
+  // two moods: adorable while he stands still, creepy as soon as he moves (see owlMood)
+  u.cute=new THREE.Group();head.add(u.cute);u.creepy=new THREE.Group();u.creepy.visible=false;head.add(u.creepy);
+  u.mood=0;u.owl=true;
   mesh(G.sph(.42,24),fur,0,0,0,head).scale.set(1.1,.96,1);
   [-1,1].forEach(s=>{
     mesh(G.sph(.2,18),belly,s*.15,.05,.27,head).scale.set(1,1.15,.4);              // facial disc
     mesh(new THREE.TorusGeometry(.19,.018,6,24),dark,s*.15,.05,.33,head);            // dark rim around each eye
     mesh(G.sph(.11,16),M(0x0a0806,{roughness:1}),s*.15,.06,.33,head).scale.set(1,1,.5); // socket
     const dead=o.oneEye&&s===-1;
-    mesh(G.sph(.095,16),dead?M(0x050505):M(0xf3d25a,{roughness:.25}),s*.15,.06,.35,head).scale.set(1,1,.6); // golden eye
+    const ball=mesh(G.sph(.095,16),dead?M(0x050505):M(0xf3d25a,{roughness:.25}),s*.15,.06,.35,head);ball.scale.set(1,1,.6); // golden eye
+    if(!dead)(u.eyeballs=u.eyeballs||[]).push(ball.material); // these go dark and hollow when he turns creepy
     if(dead)mesh(G.sph(.012,8),M(0xffffff,{emissive:0xffffff,emissiveIntensity:.8}),s*.15,.06,.41,head);
     else{
       mesh(new THREE.CircleGeometry(.055,18),u.eyeMat,s*.15,.06,.409,head);
@@ -1508,14 +1550,31 @@ function fnafOwl(o){
       mesh(G.sph(.01,6),M(0xffffff,{emissive:0xffffff,emissiveIntensity:1}),s*.15-.018,.08,.414,head);
     }
     const brow=mesh(guardRoundedBox(.17,.04,.05,.012),dark,s*.15,.19,.36,head);brow.rotation.z=s*.28; // angry brow feathers
+    (u.brows=u.brows||[]).push({m:brow,s});
+    if(!dead){
+      // cute face (standing still): huge shiny black pupils with sparkles, and rosy cheeks
+      mesh(new THREE.CircleGeometry(.07,20),M(0x050505,{roughness:.05}),s*.15,.055,.412,u.cute);
+      mesh(new THREE.CircleGeometry(.024,12),M(0xffffff,{emissive:0xffffff,emissiveIntensity:.9}),s*.15-.03,.085,.414,u.cute);
+      mesh(new THREE.CircleGeometry(.011,10),M(0xffffff,{emissive:0xffffff,emissiveIntensity:.9}),s*.15+.025,.03,.414,u.cute);
+      // creepy face (moving): the eye turns into a dark ring with a tiny burning pinprick
+      mesh(new THREE.CircleGeometry(.07,20),M(0x050000,{roughness:.3}),s*.15,.06,.412,u.creepy);
+      mesh(new THREE.CircleGeometry(.019,12),u.eyeMat,s*.15,.06,.414,u.creepy);
+    }
+    mesh(G.sph(.06,12),M(0xff7a9a,{emissive:0x551020,transparent:true,opacity:.85}),s*.29,-.08,.29,u.cute).scale.set(1,.6,.3); // blush
     const tuft=mesh(G.cone(.08,.3,6),fur,s*.27,.36,-.02,head);tuft.rotation.z=-s*.55;      // ear tufts
     mesh(G.cone(.04,.2,6),dark,s*.275,.37,.03,head).rotation.z=-s*.55;
   });
   // hooked upper beak, and a lower beak on the jaw so it still opens and snaps
   mesh(G.cone(.075,.22,10),beakM,0,-.08,.42,head).rotation.x=2.5;
   const jaw=new THREE.Group();jaw.position.set(0,-.16,.36);head.add(jaw);u.jaw=jaw;
-  const lower=new THREE.Group();lower.rotation.x=.12;jaw.add(lower);
+  const lower=new THREE.Group();lower.rotation.x=.12;jaw.add(lower);u.beakLower=lower;
   mesh(G.cone(.05,.12,8),beakM,0,-.02,.05,lower).rotation.x=1.99;
+  // a tiny happy smile under the beak for the cute face
+  const sm=mesh(new THREE.TorusGeometry(.05,.01,6,14,Math.PI),M(0x2a1208),0,-.24,.38,u.cute);sm.rotation.z=Math.PI;
+  // creepy face: a gaping dark mouth under the beak, lined with jagged animatronic teeth
+  mesh(G.sph(.1,14),M(0x0c0202,{roughness:1}),0,-.25,.33,u.creepy).scale.set(1.25,.75,.45);
+  for(let i=-3;i<=3;i++){const tth=mesh(G.cone(.016,.07,4),M(0xe8dcc0,{roughness:.35}),i*.03,-.2-Math.abs(i)*.006,.375,u.creepy);tth.rotation.x=Math.PI;}
+  for(let i=-2;i<=2;i++)mesh(G.cone(.015,.06,4),M(0xe8dcc0,{roughness:.35}),i*.032,-.31+Math.abs(i)*.006,.37,u.creepy);
   mesh(G.box(.1,.05,.08),M(0x2a0606,{roughness:1}),0,.0,.02,lower); // dark inside of the beak
   // the hat (and Keevy's living hat face) sits on top between the tufts
   const hatG=new THREE.Group();hatG.scale.setScalar(1.1);hatG.position.y=.02;head.add(hatG);
@@ -4895,7 +4954,7 @@ function updateAnimatronicPlayer(dt){
 function animateNetChars(dt){
   for(const ch of Object.values(chars)){
     const m=ch.model;if(!m.visible)continue;
-    animModel(m,dt,ch.moving&&!ch.playerControlled,6,false);
+    animModel(m,dt,charMoved(ch,dt),6,false);
     m.position.set(ch.x,floorH(ch.x,ch.z)+m.userData.bob,ch.z);
     let dh=ch.goalHead-ch.heading;while(dh>Math.PI)dh-=Math.PI*2;while(dh<-Math.PI)dh+=Math.PI*2;
     ch.heading+=dh*Math.min(1,dt*7);m.rotation.y=ch.heading;
@@ -5042,7 +5101,7 @@ function update(dt){
   // place & animate animatronics
   for(const ch of Object.values(chars)){
     const m=ch.model;if(!m.visible)continue;
-    animModel(m,dt,ch.moving&&S.running,ch.mode==='run'?14:ch.mode==='chase'?11:6,false);
+    animModel(m,dt,charMoved(ch,dt)&&S.running,ch.mode==='run'?14:ch.mode==='chase'?11:6,false);
     m.position.set(ch.x,floorH(ch.x,ch.z)+m.userData.bob,ch.z);
     let dh=ch.goalHead-ch.heading;while(dh>Math.PI)dh-=Math.PI*2;while(dh<-Math.PI)dh+=Math.PI*2;
     ch.heading+=dh*Math.min(1,dt*7);m.rotation.y=ch.heading;
@@ -7959,7 +8018,7 @@ function specUpdate(dt){
   for(const ch of Object.values(chars)){
     if(ch.netX!==undefined){const k=Math.min(1,dt*10);ch.x+=(ch.netX-ch.x)*k;ch.z+=(ch.netZ-ch.z)*k;}
     const m=ch.model;if(!m.visible)continue;
-    animModel(m,dt,ch.moving,ch.mode==='chase'?11:6,false);
+    animModel(m,dt,charMoved(ch,dt),ch.mode==='chase'?11:6,false);
     m.position.set(ch.x,floorH(ch.x,ch.z)+m.userData.bob,ch.z);
     let dh=ch.goalHead-ch.heading;while(dh>Math.PI)dh-=Math.PI*2;while(dh<-Math.PI)dh+=Math.PI*2;
     ch.heading+=dh*Math.min(1,dt*7);m.rotation.y=ch.heading;
