@@ -198,6 +198,34 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
 #key-hud{position:fixed;top:64px;right:16px;z-index:40;display:none;padding:6px 12px;border:2px solid #ffd700;border-radius:8px;background:rgba(30,20,0,.75);color:#ffd700;font:bold 18px 'Courier New',monospace;text-shadow:0 0 6px #ffaa00}
 #key-hud.all{background:rgba(0,40,0,.8);border-color:#7dff7d;color:#7dff7d;animation:escPulse 1s infinite}
 #game.in-lobby>#key-hud,#game.in-lobby>#escape-screen,#game.in-lobby>#invis-fx,#game.in-lobby>#anim-wait{display:none!important}
+/* Owner updates: the title screen dresses up for whatever update is out */
+#upd-video{position:fixed;inset:0;z-index:5000;background:#000;font-family:'Courier New',monospace}
+#upd-video canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#upd-video .uv-bar{position:absolute;left:0;right:0;height:9vh;background:#000}
+#upd-video .uv-bar.top{top:0}#upd-video .uv-bar.bot{bottom:0}
+#upd-video .uv-tag{position:absolute;top:2.2vh;left:16px;color:#ff4444;font-size:.75rem;letter-spacing:2px;animation:blink 1.4s infinite}
+#upd-video .uv-title{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;opacity:0;transition:opacity .6s;pointer-events:none;text-align:center;padding:0 16px}
+#upd-video .uv-title.show{opacity:1}
+#upd-video .uv-title div{font-size:clamp(2.5rem,8vw,5rem)}
+#upd-video .uv-title b{font-size:clamp(1.8rem,6vw,4rem);color:var(--upd-light,#fff);text-shadow:0 0 24px var(--upd-accent,#fc0);letter-spacing:4px}
+#upd-video .uv-title span{color:#ffd700;letter-spacing:4px}
+#upd-video .uv-sub{position:absolute;left:50%;bottom:11vh;transform:translateX(-50%);width:min(860px,92vw);padding:12px 18px;background:rgba(0,0,0,.72);border:2px solid var(--upd-accent,#fc0);border-radius:10px;color:#fff;font-size:clamp(.95rem,2.4vw,1.35rem);text-align:center;opacity:0;line-height:1.35}
+#upd-video .uv-sub.show{animation:uvIn .35s forwards}
+@keyframes uvIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+#upd-video .uv-skip{position:absolute;right:16px;bottom:2.4vh;padding:6px 14px;background:rgba(255,255,255,.12);border:1px solid #fff6;color:#fff;font:bold .8rem 'Courier New',monospace;border-radius:6px;cursor:pointer}
+#upd-video .uv-skip.done{background:#1aa37a;border-color:#5dffc8;font-size:1rem;padding:10px 20px;animation:escPulse 1.2s infinite}
+.ts-owner-update{background:linear-gradient(135deg,#0a4a3a,#1aa37a)!important;border-color:#5dffc8!important;color:#e6fff6!important}
+#upd-title{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+#upd-title canvas{position:absolute;inset:0;width:100%;height:100%}
+.upd-garland{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;padding:2px 6px;font-size:clamp(1rem,2.6vw,1.7rem);filter:drop-shadow(0 0 6px var(--upd-accent))}
+.upd-garland span{display:inline-block;animation:updSway 2.4s ease-in-out infinite}
+@keyframes updSway{50%{transform:translateY(5px) rotate(8deg)}}
+.upd-corner{position:absolute;bottom:2vh;font-size:clamp(3rem,9vw,7rem);opacity:.85;filter:drop-shadow(0 0 18px var(--upd-accent));animation:updSway 3.5s ease-in-out infinite}
+.upd-corner.l{left:2vw}.upd-corner.r{right:2vw;animation-delay:1.2s}
+.upd-snowbank{position:absolute;left:-5%;right:-5%;bottom:-40px;height:110px;background:radial-gradient(ellipse at 20% 0%,#fff 40%,transparent 41%),radial-gradient(ellipse at 55% 10%,#f2f8ff 38%,transparent 39%),radial-gradient(ellipse at 85% 0%,#fff 40%,transparent 41%);opacity:.9}
+#upd-banner{margin:clamp(26px,5vw,40px) auto 2px;padding:4px 18px;border:2px solid var(--upd-accent);border-radius:20px;color:var(--upd-light);background:rgba(0,0,0,.45);font:bold clamp(.8rem,2.2vw,1.2rem) 'Courier New',monospace;letter-spacing:3px;text-align:center;text-shadow:0 0 10px var(--upd-accent);box-shadow:0 0 18px var(--upd-accent);animation:escPulse 2.4s ease-in-out infinite}
+body.has-update #title-screen .ts-btn{box-shadow:0 0 10px color-mix(in srgb,var(--upd-accent) 45%,transparent)}
+body.has-update #title-screen .title-stars{color:var(--upd-accent);text-shadow:0 0 12px var(--upd-accent)}
 .ts-btn-cpu{background:linear-gradient(135deg,#0d3a5c,#1a6a8a)!important;border-color:#33ccff!important;color:#bff0ff!important}
 .cpu-anims{display:none;flex-wrap:wrap;gap:8px;justify-content:center;margin:4px 0}
 .cpu-anims.show{display:flex}
@@ -424,6 +452,7 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
     <button class="ts-btn" style="background:linear-gradient(135deg,#1a0010,#0d0006);border-color:#aa2255;color:#ff4488" onclick="shopOpen()">🛒 COSTUME SHOP</button>
     <button class="ts-btn ts-owner-gold" id="tsOwnerJoinBtn" onclick="tsOwnerJoin()" style="display:none">👑 JOIN GAME IN PROGRESS</button>
     <button class="ts-btn ts-owner-purple" id="tsOwnerCreatorBtn" onclick="tsShowCreatorPanel()" style="display:none">🎬 MAKE SOMEONE A CONTENT CREATOR</button>
+    <button class="ts-btn ts-owner-update" id="tsOwnerUpdateBtn" onclick="tsShowUpdatePanel()" style="display:none">📢 MAKE AN UPDATE</button>
     <button class="ts-btn ts-rainbow" id="tsOwnerServerBtn" onclick="caveEnter()" style="display:none">🌈 GO TO THE OWNER'S CAVE</button>
     <div id="ts-net-badge" style="font-size:.6rem;letter-spacing:2px;color:#aa8833;text-align:center;margin-top:2px">🌐 ONLINE MODE (room codes). Not opened from the LAN server</div>
     <button class="ts-btn ts-btn-back" id="ts-gfx-btn" onclick="gfxCycle()" style="width:100%">⚙️ GRAPHICS: AUTO</button>
@@ -475,6 +504,18 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
   </div>
 
   <!-- Owner only: choose content creators -->
+  <div class="ts-panel" id="tsUpdatePanel">
+    <h3>📢 MAKE AN UPDATE</h3>
+    <div class="ts-hint">Type any update you want, like <b>Winter Update</b>, <b>Fall Update</b>, <b>Space Update</b> or something totally made up. The game decorates the title screen and the whole pizzeria to match, for everyone.</div>
+    <input class="ts-code-input" id="tsUpdateInput" maxlength="60" placeholder="Winter Update" autocomplete="off" style="width:100%;max-width:340px;letter-spacing:2px;text-transform:none">
+    <div class="ts-hint" id="tsUpdatePreview" style="min-height:1.4em"></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+      <button class="ts-btn ts-btn-start" onclick="tsMakeUpdate()">🚀 RELEASE UPDATE</button>
+      <button class="ts-btn" onclick="tsMakeUpdate('')">🧹 TAKE DOWN UPDATE</button>
+    </div>
+    <div class="ts-err" id="tsUpdateErr"></div>
+    <button class="ts-btn ts-btn-back" onclick="tsBack()">← Back</button>
+  </div>
   <div class="ts-panel" id="tsCreatorPanel">
     <h3>🎬 CONTENT CREATORS</h3>
     <div class="ts-hint">Content creators help make the game, but they're not the owner. They get a 🎬 badge, their own entrance, the 🎧 Creator Hoodie, a 📹 Camera Drone pet and +50% Faz-Tokens for every night they survive.</div>
@@ -4046,6 +4087,7 @@ function initWorld(){
   buildRealismDetails();
   buildNewWings();
   buildFriendsWorld();
+  if(UPD)updDecorateWorld(UPD); // the owner's current update decorates the pizzeria
   applyGraphics();
 
   // animatronics
@@ -4236,8 +4278,10 @@ function humanFaceTex(skinCol,eyeCss,hairCol){
 }
 function buildAvatarFigure(g,cid,cdata,bodyCol,headCol,name){
   const metal=cid==='robot'||cid==='knight'||cid==='golden'||cid==='ownersuit'||cid==='dragonking';
+  // only robots and armour have metal faces and hands; a shiny suit still has a normal face (metal looks black without reflections)
+  const metalSkin=cid==='robot'||cid==='knight'||cid==='dragonking';
   const mat=(c,o)=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:metal?.3:.7,metalness:metal?.75:.05},o||{}));
-  const cloth=mat(bodyCol),pants=mat(cdata&&cdata.pantsCol!=null?cdata.pantsCol:shadeHex(bodyCol,cid?.6:.45)),skin=mat(headCol,{metalness:metal?.6:0,roughness:metal?.3:.55});
+  const cloth=mat(bodyCol),pants=mat(cdata&&cdata.pantsCol!=null?cdata.pantsCol:shadeHex(bodyCol,cid?.6:.45)),skin=mat(headCol,{metalness:metalSkin?.6:0,roughness:metalSkin?.3:.55});
   const add=(geo,m,x,y,z,par)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.userData.human=true;(par||g).add(o);return o;};
   const grp=(x,y,z,par)=>{const o=new THREE.Group();o.position.set(x,y,z);o.userData.human=true;(par||g).add(o);return o;};
   const P={};
@@ -4281,7 +4325,7 @@ function buildAvatarFigure(g,cid,cdata,bodyCol,headCol,name){
   const h=nameHash(name),hairCol=HAIR_COLS[h%HAIR_COLS.length];
   const head=grp(0,1.685,-.005);P.headGroup=head;
   const eyeCss=OUTFIT_EYES[cid]!=null?'#'+new THREE.Color(OUTFIT_EYES[cid]).getHexString():EYE_COLS[(h>>3)%EYE_COLS.length];
-  P.head=add(new THREE.SphereGeometry(.115,28,20),new THREE.MeshStandardMaterial({color:0xffffff,map:humanFaceTex(headCol,eyeCss,hairCol),roughness:metal?.3:.55,metalness:metal?.6:0}),0,0,0,head);
+  P.head=add(new THREE.SphereGeometry(.115,28,20),new THREE.MeshStandardMaterial({color:0xffffff,map:humanFaceTex(headCol,eyeCss,hairCol),roughness:metalSkin?.3:.55,metalness:metalSkin?.6:0}),0,0,0,head);
   P.head.scale.set(.78,1.05,.92);
   add(new THREE.SphereGeometry(.02,10,8),skin,0,-.012,-.1,head).scale.set(.55,1.35,.8); // bridge of the nose
   add(new THREE.SphereGeometry(.014,10,8),skin,0,-.03,-.106,head).scale.set(1.1,.85,1);
@@ -5061,7 +5105,7 @@ function loop(){
   if(isAnimatronicPlayer&&S.running){
     // a host playing an animatronic still runs the whole night (AI, clock, CPU guards); other players just follow
     if(MODE==='host'){update(dt);updateAnimatronicPlayer(dt);coopUpdate(dt);}
-    else{updateAnimatronicPlayer(dt);coopUpdate(dt);lkTick(dt);}
+    else{updateAnimatronicPlayer(dt);coopUpdate(dt);lkTick(dt);updWorldTick(dt);}
     renderer.render(scene,camera);return;
   }
   update(dt);
@@ -5077,7 +5121,7 @@ function update(dt){
   for(const s of['l','r']){const d=DOORS[s];d.mesh.position.y+=((d.closed?1.3:3.95)-d.mesh.position.y)*Math.min(1,dt*12);}
   if(!S.powerOut)fan.userData.blades.rotation.z+=dt*25;
   if(battery.visible){battery.rotation.y+=dt*2;battery.position.y=.45+Math.sin(t*3)*.08;}
-  extraRoomsTick();outsideTick(dt);keysTick(dt);lkTick(dt);bossTick(dt);if(!S.cutscene){friendsTick(dt);extrasTick(dt);}
+  extraRoomsTick();outsideTick(dt);keysTick(dt);lkTick(dt);updWorldTick(dt);bossTick(dt);if(!S.cutscene){friendsTick(dt);extrasTick(dt);}
   if(S.running){
     const net=coopClient();
     if(!net){
@@ -6593,10 +6637,524 @@ function loadCreators(query){
   if(!location.protocol.startsWith('http'))return Promise.resolve();
   return fetch('/lan-creators'+(query||''),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(setCreators).catch(()=>{});
 }
+// ═══════════ OWNER UPDATES ═══════════
+// The owner types any update name ("Winter Update", "Fall Update", "Dragon Taco Update"...). The game reads it,
+// picks matching themes from a big library (several can mix), adds emojis for words it recognises (and any emojis
+// typed in), and when nothing matches it still builds a one-of-a-kind look from the name itself. Then it decorates
+// the title screen and the whole pizzeria. The LAN server keeps the update so every player gets it.
+const UPD_THEMES=[
+  {id:'winter',kw:['winter','snow','ice','icy','frozen','frost','cold','blizzard','arctic','polar','snowman','ski','sled','chill','freez','north pole','december','january'],
+    emojis:['❄️','⛄','☃️','🧣','🧤','🐧','🏔️','🎿'],c:['#06142c','#1d4a7a','#bfe9ff','#ffffff'],p:'snow',snow:true,fog:0x9fb6d6,lights:[0x9fdcff,0xffffff,0x66aaff]},
+  {id:'christmas',kw:['christmas','xmas','santa','holiday','jingle','elf','elves','reindeer','gift','present','noel','festive','candy cane','merry'],
+    emojis:['🎄','🎅','🎁','🦌','🔔','🍪','⭐','🕯️'],c:['#0d2a12','#7a0f14','#ffd84a','#fff4e0'],p:'snow',snow:true,lights:[0xff2233,0x22ff55,0xffdd33,0x3399ff]},
+  {id:'fall',kw:['fall','autumn','leaf','leaves','harvest','thanksgiving','cozy','acorn','maple','september','october','november','pumpkin spice'],
+    emojis:['🍂','🍁','🎃','🌰','🍎','🥧','🦃','🌽'],c:['#2a1206','#7a3a0c','#ffb347','#ffe6c2'],p:'leaves',leaves:true,pumpkins:true,lights:[0xff8822,0xffcc33,0xcc3311]},
+  {id:'halloween',kw:['halloween','spooky','haunt','ghost','witch','zombie','skeleton','skull','vampire','monster','bat','trick','treat','scary','creepy','grave','web','spider','boo'],
+    emojis:['🎃','👻','🦇','🕸️','🕷️','💀','🍬','🧙'],c:['#12051e','#3d0f4a','#ff8a00','#e9d5ff'],p:'bats',pumpkins:true,glowPumpkins:true,fog:0x2a1a3a,lights:[0xff7700,0x9933ff,0x55ff33]},
+  {id:'spring',kw:['spring','flower','bloom','blossom','garden','tulip','daisy','rose','petal','butterfly','bunny','easter','egg','april','may','march'],
+    emojis:['🌸','🌷','🌼','🦋','🐣','🐰','🥚','🌱'],c:['#123018','#3f7a3a','#ffb7d5','#fff8e8'],p:'petals',lights:[0xff9ecb,0xfff07a,0xa8ff9e,0xb9a6ff]},
+  {id:'summer',kw:['summer','beach','sun','sunny','vacation','tropical','island','pool','surf','sand','hot','heat','june','july','august','popsicle','ice cream'],
+    emojis:['☀️','🏖️','🌴','🍉','🍦','🕶️','🐚','🏄'],c:['#0a3c6e','#1f9bd6','#ffd23f','#fffbe6'],p:'sparkle',lights:[0xffd23f,0xff7a59,0x38d6c4]},
+  {id:'valentine',kw:['valentine','love','heart','crush','romance','cupid','kiss','sweetheart','february'],
+    emojis:['💖','💘','💝','🌹','💌','🍫','💕','🧸'],c:['#3a0618','#a3164a','#ff7eb6','#ffe3ef'],p:'hearts',lights:[0xff3377,0xff99cc,0xffffff]},
+  {id:'space',kw:['space','galaxy','star','planet','rocket','alien','moon','mars','astronaut','cosmic','universe','nasa','ufo','orbit','comet','meteor','nebula'],
+    emojis:['🚀','🪐','👽','🌌','⭐','🛸','🌙','☄️'],c:['#05031a','#2a1060','#9b8cff','#e8e4ff'],p:'stars',fog:0x0a0620,lights:[0x7a5cff,0x33e0ff,0xff66ff]},
+  {id:'ocean',kw:['ocean','sea','underwater','fish','shark','whale','mermaid','coral','reef','wave','aqua','water','submarine','octopus','dolphin','bubble'],
+    emojis:['🐠','🐙','🐚','🦈','🐳','🌊','🫧','🪸'],c:['#022a3a','#0b6f86','#5ef2e8','#e6fffd'],p:'bubbles',fog:0x0d4a5a,lights:[0x33e0ff,0x2288ff,0x66ffcc]},
+  {id:'party',kw:['party','birthday','celebrat','anniversary','festival','fiesta','confetti','cake','balloon','fun','carnival'],
+    emojis:['🎉','🎂','🎈','🥳','🎊','🎁','🍰','🪅'],c:['#1a0838','#5a1a8a','#ffde3b','#ffffff'],p:'confetti',lights:[0xff3355,0x33ccff,0xffdd33,0x66ff66,0xcc66ff]},
+  {id:'candy',kw:['candy','sweet','sugar','dessert','lollipop','chocolate','cookie','donut','cupcake','gumdrop','marshmallow'],
+    emojis:['🍭','🍬','🧁','🍩','🍫','🍪','🍰','🍦'],c:['#3a0a2a','#c2407e','#ffb3e6','#fff0fa'],p:'confetti',lights:[0xff8ad8,0x8af3ff,0xfff38a]},
+  {id:'rainbow',kw:['rainbow','pride','colorful','colourful','color','colour','unicorn','magic','sparkle','glitter'],
+    emojis:['🌈','🦄','✨','💫','🌟','🎨'],c:['#160a2e','#3a1a6a','#ff7af5','#ffffff'],p:'confetti',lights:[0xff3333,0xff9933,0xffff33,0x33ff66,0x3399ff,0x9933ff]},
+  {id:'dino',kw:['dino','dinosaur','jurassic','rex','raptor','fossil','prehistoric','volcano'],
+    emojis:['🦖','🦕','🌋','🥚','🌿','🦴'],c:['#0e2010','#2f5a1e','#9be35a','#f1ffe0'],p:'leaves',lights:[0x88ff44,0xffaa22,0xff4422]},
+  {id:'jungle',kw:['jungle','rainforest','safari','wild','animal','zoo','lion','tiger','monkey','elephant','parrot'],
+    emojis:['🌴','🦁','🐒','🐘','🦜','🐯','🌿','🐍'],c:['#0a2412','#1d5a2a','#ffd166','#f2ffe8'],p:'leaves',lights:[0x66ff66,0xffcc33,0xff6633]},
+  {id:'pirate',kw:['pirate','treasure','ship','captain','sail','parrot','anchor','gold','plunder','arr'],
+    emojis:['🏴‍☠️','⚓','💰','🦜','🗺️','⚔️','🦑','💎'],c:['#0c1622','#3a2a14','#ffcc4a','#f5e6c8'],p:'sparkle',lights:[0xffcc33,0xcc4422,0x66ccff]},
+  {id:'music',kw:['music','concert','song','band','rock','dance','disco','dj','rap','guitar','sing','karaoke','beat'],
+    emojis:['🎵','🎸','🎤','🎶','🪩','🥁','🎧','🎹'],c:['#10051f','#4a0a6a','#00f0ff','#ffffff'],p:'notes',lights:[0xff00cc,0x00f0ff,0xffee00,0x7a00ff]},
+  {id:'sports',kw:['sport','soccer','football','basketball','baseball','olympic','champion','trophy','game day','hockey','tennis','golf','race'],
+    emojis:['⚽','🏀','🏈','⚾','🏆','🥇','🏒','🎾'],c:['#06220e','#0f5a2a','#ffd23f','#ffffff'],p:'confetti',lights:[0xffffff,0xffd23f,0x33aaff]},
+  {id:'food',kw:['food','pizza','burger','taco','snack','feast','cheese','fries','hotdog','pasta','bbq'],
+    emojis:['🍕','🍔','🌮','🍟','🌭','🧀','🥤','🍝'],c:['#2a0c04','#8a2a0a','#ffcf40','#fff2d6'],p:'confetti',lights:[0xffcc33,0xff4422,0x66dd44]},
+  {id:'farm',kw:['farm','country','barn','cow','chicken','pig','tractor','ranch','horse','hay'],
+    emojis:['🐄','🐔','🐷','🌾','🚜','🐴','🌻','🥕'],c:['#1e1406','#6a4a14','#ffd166','#fff6e0'],p:'leaves',lights:[0xffcc33,0xff6633,0x88dd44]},
+  {id:'tech',kw:['robot','tech','cyber','neon','future','computer','digital','ai','laser','glitch','hack','code','pixel','retro','arcade','game'],
+    emojis:['🤖','⚡','💾','🕹️','👾','🔋','🛰️','💻'],c:['#020a14','#06283a','#00ffd0','#d8fff8'],p:'pixels',fog:0x041820,lights:[0x00ffd0,0xff00aa,0x33aaff]},
+  {id:'fire',kw:['fire','lava','flame','inferno','blaze','burn','dragon','phoenix','magma'],
+    emojis:['🔥','🌋','🐉','☄️','🧨','💥'],c:['#1e0400','#6e1400','#ff8a1e','#ffe6c8'],p:'embers',fog:0x2a0800,lights:[0xff4400,0xffaa00,0xff2200]},
+  {id:'night',kw:['night','midnight','moon','dark','shadow','owl','star light','dream','sleep'],
+    emojis:['🌙','🦉','✨','🌌','🕯️','💤'],c:['#03031a','#14143a','#cfd8ff','#ffffff'],p:'stars',lights:[0xcfd8ff,0x7a8cff]},
+  {id:'lucky',kw:['lucky','luck','clover','irish','patrick','leprechaun','shamrock'],
+    emojis:['🍀','☘️','🌈','🪙','🎩','💚'],c:['#032010','#0f5a2a','#5dff8a','#eaffef'],p:'confetti',lights:[0x33ff66,0xffd23f]},
+  {id:'newyear',kw:['new year','firework','countdown','midnight','celebration','sparkler','2025','2026','2027'],
+    emojis:['🎆','🎇','🥂','🕛','🎉','✨'],c:['#05051a','#1a1a4a','#ffd84a','#ffffff'],p:'sparkle',lights:[0xffd84a,0xffffff,0xff66cc]},
+  {id:'egypt',kw:['egypt','pyramid','mummy','pharaoh','desert','sphinx','camel'],
+    emojis:['🏺','🐫','🌴','🏜️','👁️','🪲'],c:['#2a1a04','#8a6a24','#ffd27a','#fff4dc'],p:'sand',lights:[0xffd27a,0x33ccbb]},
+  {id:'medieval',kw:['medieval','castle','knight','king','queen','princess','prince','kingdom','royal','crown','sword','shield','wizard','magic'],
+    emojis:['🏰','🐉','⚔️','🛡️','👑','🧙','🦄','📜'],c:['#140a22','#3a2266','#ffcc4a','#f4e8ff'],p:'sparkle',lights:[0xffcc4a,0x9966ff,0xcc3333]},
+  {id:'western',kw:['western','cowboy','wild west','desert','cactus','sheriff','rodeo','saloon'],
+    emojis:['🤠','🌵','🐎','⭐','🏜️','🪢'],c:['#2a1206','#7a4a1a','#ffc266','#fff0d8'],p:'sand',lights:[0xffaa44,0xff6633]},
+  {id:'circus',kw:['circus','clown','carnival','fair','ferris','juggle','acrobat','big top'],
+    emojis:['🎪','🤡','🎠','🎡','🎈','🍿','🎢'],c:['#2a0410','#8a1424','#ffd23f','#ffffff'],p:'confetti',lights:[0xff3333,0xffffff,0xffd23f,0x3366ff]},
+  {id:'hero',kw:['hero','superhero','power','super','villain','comic','cape'],
+    emojis:['🦸','⚡','💥','🦹','🛡️','🌟'],c:['#0a0a2a','#1a3a8a','#ff3333','#ffffff'],p:'sparkle',lights:[0xff3333,0x3366ff,0xffd23f]},
+  {id:'pets',kw:['pet','cat','kitten','dog','puppy','paw','hamster','bunny'],
+    emojis:['🐱','🐶','🐾','🐹','🐰','🦴'],c:['#1e1210','#5a3a2a','#ffb38a','#fff3ec'],p:'paws',lights:[0xffb38a,0xffe08a]},
+  {id:'japan',kw:['japan','ninja','samurai','sakura','anime','sushi','dojo','kawaii'],
+    emojis:['🌸','🏯','🍣','🎋','🥷','🎎','🍡'],c:['#1a0610','#6a1a2a','#ffb7d0','#fff2f6'],p:'petals',lights:[0xff4466,0xffb7d0,0xffffff]},
+  {id:'rain',kw:['rain','storm','thunder','cloud','umbrella','puddle','lightning'],
+    emojis:['🌧️','☔','⛈️','🌈','🐸','💧'],c:['#0a1420','#24384e','#9fd0ff','#e8f4ff'],p:'rain',fog:0x223344,lights:[0x9fd0ff,0xffd23f]},
+  {id:'horror',kw:['horror','nightmare','blood','fear','terror','evil','demon','cursed','dead','death'],
+    emojis:['💀','🩸','👁️','🕯️','⚰️','🔪'],c:['#0a0000','#3a0000','#ff2222','#ffd0d0'],p:'embers',fog:0x1a0000,lights:[0xff1111,0x660000]},
+  {id:'golden',kw:['gold','golden','rich','money','cash','coin','diamond','luxury','vip','royal','premium'],
+    emojis:['💰','💎','👑','🪙','✨','🏆'],c:['#1a1200','#5a4200','#ffd84a','#fff8dc'],p:'sparkle',lights:[0xffd84a,0xffffff,0xffaa00]},
+  {id:'keevy',kw:['keevy','keeve','owl','animatronic','fnaf','five nights','anniversary'],
+    emojis:['🦉','🎩','🍕','🎤','👾','⭐'],c:['#14080a','#5a1414','#ff3333','#ffd0d0'],p:'confetti',lights:[0xff3333,0xffaa00,0xffffff]}
+];
+// words the game knows an emoji for, used to make any made-up update look right
+const UPD_WORDS={apple:'🍎',banana:'🍌',grape:'🍇',cherry:'🍒',lemon:'🍋',orange:'🍊',peach:'🍑',strawberry:'🍓',watermelon:'🍉',pineapple:'🍍',coconut:'🥥',avocado:'🥑',
+  bread:'🍞',egg:'🥚',bacon:'🥓',pancake:'🥞',waffle:'🧇',popcorn:'🍿',noodle:'🍜',ramen:'🍜',soup:'🍲',salad:'🥗',sandwich:'🥪',burrito:'🌯',taco:'🌮',pizza:'🍕',burger:'🍔',fries:'🍟',
+  milk:'🥛',juice:'🧃',soda:'🥤',coffee:'☕',tea:'🍵',honey:'🍯',cheese:'🧀',
+  car:'🚗',truck:'🚚',bus:'🚌',train:'🚂',plane:'✈️',boat:'⛵',bike:'🚲',motorcycle:'🏍️',helicopter:'🚁',rocket:'🚀',
+  dragon:'🐉',unicorn:'🦄',cat:'🐱',dog:'🐶',fox:'🦊',wolf:'🐺',bear:'🐻',panda:'🐼',koala:'🐨',tiger:'🐯',lion:'🦁',frog:'🐸',monkey:'🐵',chicken:'🐔',penguin:'🐧',
+  bird:'🐦',duck:'🦆',eagle:'🦅',owl:'🦉',bee:'🐝',bug:'🐛',ant:'🐜',snail:'🐌',turtle:'🐢',snake:'🐍',lizard:'🦎',crab:'🦀',lobster:'🦞',shrimp:'🦐',squid:'🦑',
+  horse:'🐴',cow:'🐮',pig:'🐷',sheep:'🐑',goat:'🐐',rabbit:'🐰',mouse:'🐭',hamster:'🐹',hedgehog:'🦔',bat:'🦇',shark:'🦈',whale:'🐳',dolphin:'🐬',octopus:'🐙',
+  tree:'🌳',cactus:'🌵',mushroom:'🍄',rose:'🌹',sunflower:'🌻',leaf:'🍃',rock:'🪨',mountain:'⛰️',volcano:'🌋',
+  sun:'☀️',moon:'🌙',star:'⭐',cloud:'☁️',rainbow:'🌈',lightning:'⚡',tornado:'🌪️',snowflake:'❄️',fire:'🔥',water:'💧',ice:'🧊',
+  crown:'👑',ring:'💍',gem:'💎',diamond:'💎',key:'🔑',lock:'🔒',bomb:'💣',magnet:'🧲',robot:'🤖',alien:'👽',ghost:'👻',clown:'🤡',ninja:'🥷',zombie:'🧟',vampire:'🧛',
+  wizard:'🧙',fairy:'🧚',mermaid:'🧜',genie:'🧞',king:'🤴',queen:'👸',princess:'👸',
+  ball:'⚽',soccer:'⚽',basketball:'🏀',football:'🏈',baseball:'⚾',tennis:'🎾',bowling:'🎳',trophy:'🏆',medal:'🥇',
+  music:'🎵',guitar:'🎸',drum:'🥁',piano:'🎹',trumpet:'🎺',violin:'🎻',microphone:'🎤',
+  book:'📚',school:'🏫',pencil:'✏️',art:'🎨',paint:'🎨',camera:'📷',movie:'🎬',tv:'📺',phone:'📱',computer:'💻',game:'🎮',toy:'🧸',puzzle:'🧩',dice:'🎲',
+  house:'🏠',castle:'🏰',city:'🏙️',island:'🏝️',tent:'⛺',bridge:'🌉',map:'🗺️',globe:'🌍',world:'🌍',earth:'🌍',
+  heart:'❤️',smile:'😊',laugh:'😂',cool:'😎',angry:'😠',sad:'😢',sleep:'😴',crazy:'🤪',
+  gift:'🎁',balloon:'🎈',candle:'🕯️',lamp:'💡',clock:'⏰',bell:'🔔',flag:'🚩',sword:'⚔️',shield:'🛡️',bow:'🏹',hammer:'🔨',tool:'🔧',
+  science:'🔬',potion:'🧪',dna:'🧬',atom:'⚛️',magic:'🪄',slime:'🟢',cookie:'🍪',candy:'🍬',donut:'🍩',cake:'🎂',chocolate:'🍫',icecream:'🍦'};
+let UPD=null; // the current update: {name, theme}
+function updThemeFor(name){
+  const txt=' '+String(name||'').toLowerCase()+' ';
+  // themes that match (several can mix); longer keyword matches count more
+  const hits=[];
+  for(const th of UPD_THEMES){let sc=0;for(const k of th.kw)if(txt.includes(k))sc+=k.length;if(sc)hits.push({th,sc});}
+  hits.sort((a,b)=>b.sc-a.sc);
+  // emojis typed in the name, then emojis for words we know
+  const typed=[...String(name||'').matchAll(/\p{Extended_Pictographic}(️|‍\p{Extended_Pictographic})*/gu)].map(m=>m[0]);
+  const words=txt.replace(/[^a-z ]/g,' ').split(/\s+/).filter(w=>w&&w!=='update');
+  const wordEm=[];for(const w of words){const e=UPD_WORDS[w]||UPD_WORDS[w.replace(/(es|s)$/,'')];if(e&&!wordEm.includes(e))wordEm.push(e);}
+  let emojis=[...typed,...wordEm];
+  hits.forEach(h=>h.th.emojis.forEach(e=>{if(!emojis.includes(e))emojis.push(e);}));
+  const main=hits.length?hits[0].th:null;
+  // colours: from the main theme, or made from the name itself so every update looks different
+  let c;
+  if(main)c=main.c.slice();
+  else{let hsh=0;for(const ch of txt)hsh=(hsh*31+ch.charCodeAt(0))>>>0;const hue=hsh%360,h2=(hue+40+(hsh>>9)%80)%360;
+    c=[`hsl(${hue},60%,8%)`,`hsl(${hue},55%,26%)`,`hsl(${h2},95%,65%)`,`hsl(${h2},100%,94%)`];}
+  if(!emojis.length)emojis=['✨','🎉','⭐','🎈','🎊'];
+  const lights=main?main.lights:[0,1,2,3].map(i=>hslHex(((parseInt(c[2].match(/\d+/))||0)+i*70)%360,.9,.6));
+  const any=k=>hits.some(h=>h.th[k]);
+  const STOP=['the','a','an','of','and','new','big','super','mega','with','for','to','in','on','my','our','is','it','this','that','update','updates','edition','version','part'];
+  return {name:String(name).trim(),c,emojis:emojis.slice(0,14),words:words.filter(w=>w.length>2&&!STOP.includes(w)).slice(0,6),wordEm,p:main?main.p:(wordEm.length?'emoji':'confetti'),
+    snow:any('snow'),leaves:any('leaves'),pumpkins:any('pumpkins'),glowPumpkins:any('glowPumpkins'),fog:main&&main.fog!=null?main.fog:null,
+    lights,themes:hits.map(h=>h.th.id)};
+}
+function hslHex(h,s,l){const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l),f=n=>l-a*Math.max(-1,Math.min(k(n)-3,9-k(n),1));return (Math.round(f(0)*255)<<16)|(Math.round(f(8)*255)<<8)|Math.round(f(4)*255);}
+function updTitleText(name){let n=String(name||'').trim();if(!/update/i.test(n))n+=' Update';return n.toUpperCase();}
+
+// ── Title screen ──
+let updTitleRaf=0;
+function updDecorateTitle(th){
+  const ts=document.getElementById('title-screen');
+  let deco=document.getElementById('upd-title'),banner=document.getElementById('upd-banner');
+  cancelAnimationFrame(updTitleRaf);
+  if(!th){if(deco)deco.remove();if(banner)banner.remove();document.body.classList.remove('has-update');return;}
+  document.body.classList.add('has-update');
+  document.body.style.setProperty('--upd-accent',th.c[2]);document.body.style.setProperty('--upd-light',th.c[3]);
+  if(!deco){deco=document.createElement('div');deco.id='upd-title';ts.prepend(deco);}
+  deco.style.background=`radial-gradient(ellipse at 50% 0%,${th.c[1]}cc,${th.c[0]}ee 60%,#000 100%)`;
+  deco.innerHTML=`<canvas id="upd-fx"></canvas>
+    <div class="upd-garland">${Array.from({length:24},(_,i)=>`<span style="animation-delay:${(i%6)*.25}s">${th.emojis[i%th.emojis.length]}</span>`).join('')}</div>
+    <div class="upd-corner l">${th.emojis[0]}</div><div class="upd-corner r">${th.emojis[1%th.emojis.length]}</div>
+    ${th.snow?'<div class="upd-snowbank"></div>':''}`;
+  if(!banner){banner=document.createElement('div');banner.id='upd-banner';ts.insertBefore(banner,ts.querySelector('.title-logo'));}
+  banner.textContent=`${th.emojis[0]} ${updTitleText(th.name)} ${th.emojis[0]}`;
+  // falling particles
+  const cv=document.getElementById('upd-fx'),ctx=cv.getContext('2d');
+  const parts=[];const N=th.p==='rain'?120:70;
+  const resize=()=>{cv.width=innerWidth;cv.height=innerHeight;};resize();
+  for(let i=0;i<N;i++)parts.push(updParticle(th,true));
+  let last=performance.now();
+  const step=()=>{
+    updTitleRaf=requestAnimationFrame(step);
+    if(ts.style.display==='none'||document.hidden)return;
+    if(cv.width!==innerWidth||cv.height!==innerHeight)resize();
+    const now=performance.now(),dt=Math.min(.05,(now-last)/1000);last=now;
+    ctx.clearRect(0,0,cv.width,cv.height);
+    for(const q of parts){
+      q.y+=q.vy*dt;q.x+=q.vx*dt+Math.sin(now/1000*q.w+q.ph)*q.sway*dt;q.r+=q.vr*dt;
+      if(q.y>cv.height+40||q.y<-60||q.x<-60||q.x>cv.width+60)Object.assign(q,updParticle(th,false));
+      updDrawParticle(ctx,th,q);
+    }
+  };
+  step();
+}
+function updParticle(th,anyY){
+  const W=innerWidth,H=innerHeight,up=th.p==='bubbles'||th.p==='embers';
+  const em=th.emojis[(Math.random()*th.emojis.length)|0];
+  return {x:Math.random()*W,y:anyY?Math.random()*H:(up?H+30:-30),vy:(up?-1:1)*(th.p==='rain'?520+Math.random()*200:30+Math.random()*60),
+    vx:th.p==='rain'?-60:0,sway:th.p==='rain'?0:20+Math.random()*30,w:.5+Math.random()*1.5,ph:Math.random()*6,r:Math.random()*6,vr:(Math.random()-.5)*2,
+    s:6+Math.random()*12,em,col:'#'+(th.lights[(Math.random()*th.lights.length)|0]>>>0).toString(16).padStart(6,'0')};
+}
+function updDrawParticle(ctx,th,q){
+  const col=q.col;
+  ctx.save();ctx.translate(q.x,q.y);ctx.rotate(q.r);ctx.globalAlpha=.85;
+  switch(th.p){
+    case 'snow':ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(0,0,q.s*.25,0,7);ctx.fill();break;
+    case 'rain':ctx.strokeStyle='rgba(170,210,255,.7)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-3,14);ctx.stroke();break;
+    case 'confetti':case 'pixels':ctx.fillStyle=col;ctx.fillRect(-q.s*.35,-q.s*.2,q.s*.7,q.s*.4);break;
+    case 'stars':case 'sparkle':ctx.fillStyle=th.p==='stars'?'#fff':col;ctx.beginPath();for(let i=0;i<8;i++){const a=i*Math.PI/4,rr=i%2?q.s*.12:q.s*.4;ctx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr);}ctx.fill();break;
+    case 'bubbles':ctx.strokeStyle='rgba(200,255,255,.8)';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(0,0,q.s*.35,0,7);ctx.stroke();break;
+    case 'embers':ctx.fillStyle=col;ctx.shadowColor=col;ctx.shadowBlur=8;ctx.beginPath();ctx.arc(0,0,q.s*.15,0,7);ctx.fill();break;
+    case 'sand':ctx.fillStyle='rgba(255,220,150,.7)';ctx.fillRect(0,0,2,2);break;
+    default: // leaves, petals, hearts, bats, notes, paws, emoji: draw the theme's emojis
+      ctx.font=`${q.s*1.6}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText({leaves:'🍂',petals:'🌸',hearts:'💖',bats:'🦇',notes:'🎵',paws:'🐾'}[th.p]||q.em,0,0);
+  }
+  ctx.restore();
+}
+
+// ── The pizzeria ──
+let updWorld=null;
+const updEmojiTexCache={};
+function updEmojiTex(e){
+  if(updEmojiTexCache[e])return updEmojiTexCache[e];
+  const t=canvasTex(128,128,(g,W,H)=>{g.clearRect(0,0,W,H);g.font='104px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(e,W/2,H/2+6);});
+  t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;return updEmojiTexCache[e]=t;
+}
+function updDecorateWorld(th){
+  if(!scene)return;
+  if(updWorld){scene.remove(updWorld.group);updWorld=null;}
+  if(updWorld===null&&Lt.amb&&Lt.amb.userData.c0===undefined){Lt.amb.userData.c0=Lt.amb.color.getHex();Lt.amb.userData.i0=Lt.amb.intensity;}
+  if(Lt.amb&&Lt.amb.userData.c0!==undefined){Lt.amb.color.setHex(Lt.amb.userData.c0);Lt.amb.intensity=Lt.amb.userData.i0;}
+  if(!th)return;
+  const grp=new THREE.Group();grp.name='update-decor';scene.add(grp);
+  updWorld={group:grp,th,particles:null};
+  const acc=new THREE.Color(th.c[2]);
+  // a hint of the update's colour in the air
+  if(Lt.amb){Lt.amb.color.lerp(acc,.35);Lt.amb.intensity=Lt.amb.userData.i0*1.2;}
+  // ── string lights along the halls, the dining hall, the lobby and the fence ──
+  const FXr=(GW-1)*C-.4,FZr=(GH-1)*C-.4; // just inside the property fence
+  const runs=[[16.4,18,16.4,36],[33.6,18,33.6,36],[12.4,6.4,37.6,6.4],[12.4,17.6,37.6,17.6],[50.6,4.4,67.6,4.4],[50.6,11.6,67.6,11.6],[BW*C+1,2.4,FXr,2.4],[FXr,2.4,FXr,FZr],[2.4,FZr,FXr,FZr],[40.4,22.4,47.6,22.4],[2.4,18.4,13.6,18.4]];
+  const okCell=(x,z)=>cell(cellOf(x),cellOf(z))===0; // only decorate floor that exists
+  const pts=[];for(const [x0,z0,x1,z1] of runs){const L=Math.hypot(x1-x0,z1-z0),n=Math.max(2,Math.round(L/1.1));
+    for(let i=0;i<=n;i++){const t=i/n,x=x0+(x1-x0)*t,z=z0+(z1-z0)*t,out=isOutside(x,z);if(!okCell(x,z))continue;pts.push([x,(out?3.25:WALL_H-.3)-Math.sin(t*n*Math.PI)*.18,z]);}}
+  const bulbs=new THREE.InstancedMesh(new THREE.SphereGeometry(.07,8,6),new THREE.MeshBasicMaterial({color:0xffffff}),pts.length);
+  const mx=new THREE.Matrix4(),col=new THREE.Color();
+  pts.forEach(([x,y,z],i)=>{mx.makeTranslation(x,y,z);bulbs.setMatrixAt(i,mx);bulbs.setColorAt(i,col.setHex(th.lights[i%th.lights.length]));});
+  grp.add(bulbs);updWorld.bulbs=bulbs;
+  // ── big cardboard cut-outs of the update's emojis, standing around the pizzeria and outside ──
+  const spots=KEY_SPOTS.filter(s=>!s[3]).map(s=>[s[0],s[1]]).concat(YARD_SPOTS,[[22,14],[28,14],[47,6.5],[44,33],[8,48],[60,40]]);
+  spots.filter(([x,z])=>okCell(x,z)).forEach(([x,z],i)=>{
+    const e=th.emojis[i%th.emojis.length],sz=isOutside(x,z)?2.2:1.2+((i*7)%5)*.12;
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:updEmojiTex(e),transparent:true,depthWrite:false}));
+    sp.scale.set(sz,sz,1);sp.position.set(x,sz/2+floorH(x,z)+.02,z);grp.add(sp);
+  });
+  // ── update banners: over the show stage, in the office, the lobby and on the front of the building ──
+  const label=`${th.emojis[0]} ${updTitleText(th.name)} ${th.emojis[0]}`;
+  const ban=(x,y,z,ry,w)=>{const b=textPlane(w,w*.16,label,{bg:th.c[1],color:th.c[3],border:th.c[2],glow:true,size:56});b.position.set(x,y,z);b.rotation.y=ry;grp.add(b);};
+  ban(25,3.75,2.1,0,8);ban(25,3.15,37.9,Math.PI,4.2);if(okCell(59,5))ban(59,4.1,4.08,0,6);
+  if(lotSign)ban(lotSign.position.x+.03,4.42,lotSign.position.z,Math.PI/2,7); // over the big sign on the front of the building
+  // ── snow: white ground outside, drifts along the walls and frosty fog ──
+  if(th.snow){
+    const snowM=new THREE.MeshStandardMaterial({color:0xf4f8ff,roughness:.9,emissive:0x2a3442});
+    [[BW*C,0,GW*C,GH*C],[0,BH*C,BW*C,GH*C]].forEach(([x0,z0,x1,z1])=>{const p=mesh(new THREE.PlaneGeometry(x1-x0,z1-z0),snowM,(x0+x1)/2,.03,(z0+z1)/2,grp);p.rotation.x=-Math.PI/2;});
+    const drift=new THREE.InstancedMesh(new THREE.SphereGeometry(1,10,6),snowM,90);
+    for(let i=0;i<90;i++){let x,z;if(i<40){x=BW*C+.6;z=1+Math.random()*(BH*C-2);}else if(i<70){x=2+Math.random()*(BW*C-4);z=BH*C+.6;}else{x=(GW-1)*C-1+Math.random();z=3+Math.random()*((GH-1)*C-6);}
+      const s=.5+Math.random()*.9;mx.compose(new THREE.Vector3(x,0,z),new THREE.Quaternion(),new THREE.Vector3(s,s*.35,s*.8));drift.setMatrixAt(i,mx);}
+    grp.add(drift);
+    // a little snow blown in through the front doors
+    if(lotSign)for(let i=0;i<6;i++){const x=lotSign.position.x-2-Math.random()*4,z=lotSign.position.z-1.5+Math.random()*3;if(!okCell(x,z))continue;const d=mesh(G.sph(.4,8),snowM,x,0,z,grp);d.scale.set(1,.25,1);}
+  }
+  // ── fall: piles of red, orange and yellow leaves ──
+  if(th.leaves){
+    const leafCols=[0xd2541c,0xe8962a,0xb83218,0xf2c230,0x8a4a1a];
+    const lv=new THREE.InstancedMesh(new THREE.BoxGeometry(.18,.02,.12),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.9}),500);
+    for(let i=0;i<500;i++){
+      const pile=i%25,cx=pile<12?BW*C+3+((pile*7)%20):5+((pile*11)%60),cz=pile<12?4+((pile*13)%74):BH*C+2+((pile*5)%16);
+      const a=Math.random()*6.28,r=Math.random()*1.4;
+      mx.compose(new THREE.Vector3(cx+Math.cos(a)*r,.03+Math.random()*.25*(1.4-r),cz+Math.sin(a)*r),new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random(),Math.random()*6,Math.random())),new THREE.Vector3(1,1,1));
+      lv.setMatrixAt(i,mx);lv.setColorAt(i,col.setHex(leafCols[i%leafCols.length]));}
+    grp.add(lv);
+  }
+  // ── pumpkins (with glowing faces for spooky updates) ──
+  if(th.pumpkins){
+    const pm=M(0xff7a12,{roughness:.6}),stem=M(0x3a6a1a),face=E(0xffbb33,th.glowPumpkins?2.4:0);
+    [[22,8],[28,8],[13,17],[37,17],[25,30],[60,6],[66,10],[BW*C+4,10],[BW*C+4,26],[30,BH*C+4],[12,BH*C+4],[47,33],[3,22],[56,25]].filter(([x,z])=>okCell(x,z)).forEach(([x,z],i)=>{
+      const p=new THREE.Group();p.position.set(x,0,z);p.rotation.y=i;grp.add(p);
+      const s=.28+((i*3)%4)*.06;mesh(G.sph(s,14),pm,0,s*.85,0,p).scale.set(1.15,.85,1.15);
+      mesh(G.cyl(.03,.04,.12,6),stem,0,s*1.6,0,p);
+      if(th.glowPumpkins){[-1,1].forEach(k=>mesh(G.cone(.05,.08,3),face,k*s*.35,s*.95,s*1.1,p).rotation.x=-Math.PI/2);mesh(G.box(s*.8,.05,.02),face,0,s*.65,s*1.12,p);}
+    });
+  }
+  // ── particles drifting around you (snow and rain only fall outside) ──
+  const N=th.p==='rain'?500:260,pos=new Float32Array(N*3),seeds=[];
+  for(let i=0;i<N;i++)seeds.push([Math.random()*30-15,Math.random()*6,Math.random()*30-15,.6+Math.random()*.8]);
+  const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const ptex=['snow','rain','stars','sparkle','embers','bubbles','sand'].includes(th.p)?sparkTex():updEmojiTex({leaves:'🍂',petals:'🌸',hearts:'💖',bats:'🦇',notes:'🎵',paws:'🐾'}[th.p]||th.emojis[0]);
+  const pcol=th.p==='snow'?0xffffff:th.p==='rain'?0x9fd0ff:th.p==='embers'?0xff8822:th.p==='bubbles'?0xbffcff:['stars','sparkle'].includes(th.p)?th.lights[0]:0xffffff;
+  const pts2=new THREE.Points(pg,new THREE.PointsMaterial({color:pcol,size:th.p==='rain'?.06:['snow','stars','sparkle','embers','bubbles','sand'].includes(th.p)?.12:.32,map:ptex,transparent:true,depthWrite:false,
+    blending:['leaves','petals','hearts','bats','notes','paws','confetti','pixels','emoji'].includes(th.p)?THREE.NormalBlending:THREE.AdditiveBlending}));
+  pts2.frustumCulled=false;grp.add(pts2);
+  updWorld.particles={pts:pts2,pos,seeds,outdoorOnly:th.snow||th.p==='rain'||th.p==='sand',up:th.p==='bubbles'||th.p==='embers',fall:th.p==='rain'?9:th.p==='snow'?.8:.5};
+}
+function updWorldTick(dt){
+  if(!updWorld||!updWorld.particles||!camera)return;
+  const w=updWorld.particles,t=performance.now()/1000,cx=camera.position.x,cz=camera.position.z;
+  for(let i=0;i<w.seeds.length;i++){
+    const s=w.seeds[i];
+    s[1]=(s[1]+(w.up?1:-1)*w.fall*s[3]*dt+6)%6;
+    let x=cx+((s[0]-cx%30+45)%30-15),z=cz+((s[2]-cz%30+45)%30-15),y=s[1]+Math.sin(t+i)*.1;
+    x+=Math.sin(t*.7+i)*.3;
+    if(w.outdoorOnly&&!isOutside(x,z))y=-50; // no snow or rain falling indoors
+    w.pos[i*3]=x;w.pos[i*3+1]=y;w.pos[i*3+2]=z;
+  }
+  w.pts.geometry.attributes.position.needsUpdate=true;
+  // twinkle the string lights
+  if(updWorld.bulbs&&Math.random()<dt*2){updWorld.bulbs.material.color.setScalar(.75+Math.random()*.25);}
+}
+
+// ── Owner panel and syncing ──
+function tsShowUpdatePanel(){
+  if(!isOwnerName(tsGetName()))return;
+  document.getElementById('tsMain').style.display='none';
+  document.getElementById('tsUpdatePanel').classList.add('show');
+  const inp=document.getElementById('tsUpdateInput');inp.value=UPD?UPD.name:'';updPreview();
+  setTimeout(()=>inp.focus(),60);
+}
+function updPreview(){
+  const v=document.getElementById('tsUpdateInput').value.trim(),el=document.getElementById('tsUpdatePreview');
+  if(!v){el.textContent=UPD?'Current update: '+updTitleText(UPD.name):'No update right now.';return;}
+  const th=updThemeFor(v);
+  el.textContent=`${th.emojis.slice(0,6).join(' ')}  ·  ${th.themes.length?'Theme: '+th.themes.join(' + '):'A brand-new look made just for this update'}`;
+}
+document.getElementById('tsUpdateInput').addEventListener('input',updPreview);
+document.getElementById('tsUpdateInput').addEventListener('keydown',e=>{if(e.key==='Enter')tsMakeUpdate();});
+function tsMakeUpdate(v){
+  if(!isOwnerName(tsGetName()))return;
+  const name=(v===undefined?document.getElementById('tsUpdateInput').value:v).trim().slice(0,60);
+  const err=document.getElementById('tsUpdateErr');err.textContent='';
+  applyUpdate(name);
+  try{localStorage.setItem('keevys_update',name);}catch(e){}
+  if(LAN_MODE)fetch('/lan-update?owner=KEEVE&set='+encodeURIComponent(name)+'&costume='+encodeURIComponent(wornCostume()||''),{cache:'no-store'}).then(r=>r.json()).then(j=>{updSeen=j.v||'';}).catch(()=>{err.textContent='Couldn\'t reach the LAN server. Only this computer got the update.';});
+  if(name)setTimeout(()=>updShowVideo(UPD,wornCostume()),400); // the owner sees the announcement too
+  toast(name?`📢 ${updTitleText(name)} is out! Everyone's game is getting decorated.`:'🧹 The update was taken down.',3500);
+  if(name)[523,659,784,1047,1319].forEach((f,i)=>setTimeout(()=>beep(f,.12,'triangle',.25),i*90));
+  tsBack();
+}
+function applyUpdate(name){
+  name=String(name||'').trim();
+  if((UPD?UPD.name:'')===name)return;
+  const th=name?updThemeFor(name):null;
+  UPD=th;
+  updDecorateTitle(th);
+  updDecorateWorld(th);
+}
+// a new release (different stamp than this browser has seen) logs everyone off and plays the announcement video
+let updSeen=null;try{updSeen=localStorage.getItem('keevys_update_seen');}catch(e){}
+function loadUpdate(){
+  if(!LAN_MODE)return;
+  fetch('/lan-update',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{
+    if(!j)return;
+    applyUpdate(j.name||'');
+    const v=j.v||'';
+    if(j.name&&v&&v!==updSeen&&v!=='0'){
+      const first=updSeen===null; // a brand-new browser just shows the decorations, no surprise video
+      updSeen=v;try{localStorage.setItem('keevys_update_seen',v);}catch(e){}
+      if(!first&&!updVideo)updShowVideo(UPD,j.costume||'ownersuit');
+    } else if(updSeen===null){updSeen=v;try{localStorage.setItem('keevys_update_seen',v);}catch(e){}}
+  }).catch(()=>{});
+}
+// ── The update announcement video ──
+// Everyone gets logged off and watches a little show the game makes up on the spot: the owner, in their outfit,
+// walks onto a stage decorated for the update and talks about it. The script is written from the update itself
+// (its themes, its emojis and the words in its name), picked at random, so every release sounds different.
+const UPD_TALK={
+  winter:["It's snowing at Keevy's! The whole parking lot is buried in fresh snow.","We hung icy string lights through the halls, so you can see Keevy coming. Maybe.","Bundle up, guards. This night shift is going to be cold. Really cold.","Somebody built a snowman out back. Nobody knows who. Don't look at it too long."],
+  christmas:["The pizzeria is all lit up for the holidays, with red and green lights everywhere!","Santa left presents all over the building. Keevy says he didn't peek. Keevy peeked.","Jingle bells, Keevy smells... don't tell him I said that."],
+  fall:["The leaves are falling, and they piled up all over the back lot!","Pumpkins showed up around the pizzeria overnight. We didn't order them.","Grab a cozy sweater, because it's fall at Keevy's."],
+  halloween:["The pizzeria is SPOOKIER than ever, and the pumpkins glow in the dark!","Bats moved into the vents. They're paying rent in candy.","Trick or treat, guards! And Keevy really, really likes tricks."],
+  spring:["Flowers are blooming all over Keevy's, and the halls smell like a garden!","Butterflies got into the dining hall. Lily keeps trying to catch them.","Spring cleaning? Nope. Spring DECORATING!"],
+  summer:["Summer is HERE! Grab your sunglasses, the pizzeria is a beach party now.","We swapped the night shift snacks for ice cream. You're welcome.","It's so hot even Poopy is melting. Wait, he always looks like that."],
+  valentine:["Love is in the air at Keevy's! There are hearts everywhere!","Keevy wrote everyone a valentine. Most of them just say 'I SEE YOU'.","Bring someone you love on the night shift. Then hide together."],
+  space:["Blast off! Keevy's Pizzeria just went to OUTER SPACE!","There are planets in the dining hall and stars in every hallway.","Balloon Boy says he saw a UFO in the parking lot. We believe him. Mostly."],
+  ocean:["Dive in! The whole pizzeria is under the sea now!","Bubbles are floating through the halls, and something big is swimming nearby.","Lily is SO happy. She's a pirate fox, and there's finally an ocean."],
+  party:["It's a PARTY at Keevy's! Confetti, balloons and cake for everybody!","The party room got a little out of hand. In a good way.","Even the animatronics are dancing. Please don't dance with them."],
+  candy:["Everything is made of candy now! Okay, not everything. Don't lick the walls.","Lollipops, cupcakes and donuts are hiding all over the pizzeria."],
+  rainbow:["The pizzeria went full RAINBOW! Every color you can think of!","Sparkles everywhere. We're still finding glitter in Keevy's feathers."],
+  dino:["The dinosaurs are BACK, and they're stomping around the pizzeria!","Somebody found a giant egg in the basement. It's... wiggling."],
+  jungle:["Welcome to the jungle! Watch out for monkeys in the vents.","The pizzeria is wild now. Like, actually wild."],
+  pirate:["Ahoy, guards! There's treasure hidden all over Keevy's!","Lily is in charge now. She made everyone call her Captain."],
+  music:["Turn it up! The pizzeria is a giant concert now!","Keevy has his microphone, and he WILL sing. You've been warned."],
+  sports:["It's game day at Keevy's! Who's ready to win?","Trophies for everybody who survives till six. Run fast!"],
+  food:["Pizza, burgers, tacos and more! This update is DELICIOUS.","The kitchen is open all night. Just don't ask what's in the sauce."],
+  farm:["Yee-haw! Keevy's is a farm now, with hay and animals everywhere.","There's a cow in the dining hall. It won't leave. We named it."],
+  tech:["Beep boop! Keevy's just got a futuristic upgrade!","Neon lights, glitchy screens and robots. It's the future, guards."],
+  fire:["Things are heating up! The pizzeria is on FIRE. Not literally. Probably.","Watch out for the embers floating through the halls."],
+  night:["The stars came out over the pizzeria, and the moon is watching too.","Keevy loves this one. He IS an owl, after all."],
+  lucky:["Feeling lucky? Four-leaf clovers are hiding all over Keevy's!"],
+  newyear:["Happy New Year from Keevy's! Fireworks all night long!"],
+  egypt:["We found a pyramid in the basement. Please do not open the mummy."],
+  medieval:["Hear ye, hear ye! Keevy's is a royal castle now!","Knights, dragons and a whole lot of crowns. Long live King Keevy!"],
+  western:["Howdy, partner! This pizzeria ain't big enough for the both of us."],
+  circus:["Step right up! The greatest show at Keevy's starts now!","The clowns are friendly. Probably. Don't let them hug you."],
+  hero:["Every guard is a superhero in this update! Capes not included."],
+  pets:["Puppies and kittens everywhere! Pet them all. Except Keevy."],
+  japan:["Cherry blossoms are falling all through the pizzeria. It's beautiful!"],
+  rain:["A big storm rolled in over the pizzeria. Hear that thunder?","Bring an umbrella to the parking lot. And maybe a flashlight."],
+  horror:["This is our SCARIEST update ever. Are you brave enough?","The lights flicker. The halls creak. Good luck, guards."],
+  golden:["Everything is GOLDEN! This is the fanciest update ever made.","Golden Keevy approves. And Golden Keevy never approves."],
+  keevy:["This one is ALL about Keevy, the best owl in the whole world!","Keevy's hat says hi. It always says hi."]
+};
+function pick(a){return a[(Math.random()*a.length)|0];}
+function updWriteScript(th){
+  const title=updTitleText(th.name),e=th.emojis,lines=[];
+  lines.push(pick([`Hey, everybody! It's KEEVE, the owner of Five Nights at Keevy's!`,`What's up, guards? KEEVE here, the owner of Keevy's!`,`Attention, all night guards! This is KEEVE, your owner, speaking!`]));
+  lines.push(pick([`Today I'm SO excited to show you the brand-new ${title}!`,`Say hello to the ${title}! It's finally here!`,`Drumroll please... it's the ${title}!`]));
+  // the matching themes, shuffled
+  const talk=[];th.themes.forEach(id=>(UPD_TALK[id]||[]).forEach(l=>talk.push(l)));
+  talk.sort(()=>Math.random()-.5);
+  talk.slice(0,3).forEach(l=>lines.push(l));
+  // lines made from the words of the update's name
+  th.words.slice(0,2).forEach((w,i)=>{
+    const em=th.wordEm[i]||e[i%e.length];
+    lines.push(pick([`You asked for ${w}, so we put ${w} EVERYWHERE! ${em}`,`I love ${w}. Keevy loves ${w}. Everybody loves ${w}! ${em}`,`There's ${w} hiding in places you would never expect. ${em}`,`Fun fact: the animatronics were never told about the ${w}. They're very confused. ${em}`]));
+  });
+  // and about what the game actually decorated
+  const deco=[`Look for giant ${e[0]} cut-outs standing all around the pizzeria.`,`We strung brand-new lights through the halls and all along the fence outside.`,`There's a huge new banner hanging right over the show stage.`,`Even the parking lot got decorated. Go take a look!`];
+  if(th.snow)deco.push('And yes, there is real snow outside. Try not to slip!');
+  if(th.leaves)deco.push('Watch your step in the back lot. Those leaf piles are deep.');
+  if(th.pumpkins)deco.push('Count the pumpkins. Then count them again. Did one move?');
+  deco.sort(()=>Math.random()-.5);
+  lines.push(deco[0]);if(talk.length<2)lines.push(deco[1]);
+  lines.push(pick([`Little Keevy already popped out of the hat to check it out. He gives it five stars!`,`Keevy saw it and he's SO happy. When he stands still, anyway.`,`The animatronics are excited too. Maybe a little TOO excited.`]));
+  lines.push(pick([`So get back in there, survive the night, and enjoy the ${title}!`,`That's all for now. Go play the ${title}, and remember: Keevy is watching!`,`Thanks for playing Five Nights at Keevy's. See you on the night shift!`]));
+  return lines;
+}
+let updVideo=null;
+function updShowVideo(th,costume){
+  if(!th||updVideo||typeof THREE==='undefined')return;
+  // log everyone off whatever they were doing
+  const wasPlaying=S.running||lobbyActive||(typeof caveActive!=='undefined'&&caveActive);
+  try{if(typeof caveActive!=='undefined'&&caveActive&&typeof caveLeave==='function')caveLeave();}catch(e){}
+  try{if(lobbyActive)tsLeaveLobby();}catch(e){}
+  try{if(S.running||document.getElementById('game').style.display!=='none')toTitle();}catch(e){}
+  unlockMouse();
+  // the stage
+  const ov=document.createElement('div');ov.id='upd-video';
+  ov.innerHTML=`<canvas></canvas><div class="uv-bar top"></div><div class="uv-bar bot"></div>
+    <div class="uv-tag">📺 UPDATE ANNOUNCEMENT${wasPlaying?' · you were logged off for the update':''}</div>
+    <div class="uv-title"><div>${th.emojis.slice(0,3).join(' ')}</div><b>${coopEsc(updTitleText(th.name))}</b><span>presented by KEEVE 👑</span></div>
+    <div class="uv-sub"></div><button class="uv-skip">SKIP ▶</button>`;
+  document.body.appendChild(ov);
+  const cv=ov.querySelector('canvas'),r=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+  r.setPixelRatio(Math.min(2,devicePixelRatio||1));
+  const sc=new THREE.Scene();sc.background=new THREE.Color(th.c[0]);sc.fog=new THREE.Fog(new THREE.Color(th.c[0]),12,26);
+  sc.add(new THREE.HemisphereLight(0xffffff,0x332244,.7));
+  const spot=new THREE.SpotLight(0xffffff,2.2,20,Math.PI/6,.5,1);spot.position.set(0,6,4);spot.target.position.set(0,1,0);sc.add(spot,spot.target);
+  const acc=new THREE.Color(th.c[2]);
+  [-1,1].forEach(s=>{const sl=new THREE.SpotLight(acc,1.6,18,Math.PI/7,.6,1);sl.position.set(s*5,5,3);sl.target.position.set(s*.5,0,0);sc.add(sl,sl.target);});
+  // stage floor, curtains and banner
+  const floor=new THREE.Mesh(new THREE.CylinderGeometry(4.2,4.4,.4,40),new THREE.MeshStandardMaterial({color:0x2a1430,roughness:.7}));floor.position.y=-.2;sc.add(floor);
+  const curtTex=canvasTex(256,64,(g,w,h)=>{for(let x=0;x<w;x++){const v=Math.floor(60+50*Math.sin(x*.25));g.fillStyle=`rgb(${v+40},${(v*.1)|0},${(v*.15)|0})`;g.fillRect(x,0,1,h);}},4,1);
+  const curt=new THREE.Mesh(new THREE.PlaneGeometry(14,7),new THREE.MeshStandardMaterial({map:curtTex,color:new THREE.Color(th.c[1]).lerp(new THREE.Color(0xffffff),.35),roughness:1}));curt.position.set(0,3,-3);sc.add(curt);
+  const ban=textPlane(5.4,.85,updTitleText(th.name),{bg:th.c[1],color:th.c[3],border:th.c[2],glow:true,size:60});ban.position.set(0,4.15,-2.9);sc.add(ban);
+  // the update's emojis standing on both sides of the stage, and lights overhead
+  th.emojis.slice(0,6).forEach((em,i)=>{const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:updEmojiTex(em),transparent:true}));const s=i%2?1:-1,k=(i>>1);
+    sp.scale.set(1.3,1.3,1);sp.position.set(s*(2.6+k*1.2),.65+k*.15,-1.2-k*.5);sc.add(sp);});
+  const bulbs=[];for(let i=0;i<22;i++){const b=new THREE.Mesh(new THREE.SphereGeometry(.08,8,6),new THREE.MeshBasicMaterial({color:th.lights[i%th.lights.length]}));b.position.set(-6.3+i*.6,5.4-Math.sin(i/21*Math.PI)*.6,-2.6);sc.add(b);bulbs.push(b);}
+  // falling particles
+  const N=160,pp=new Float32Array(N*3),seeds=[];for(let i=0;i<N;i++){seeds.push([Math.random()*14-7,Math.random()*8,Math.random()*6-4,.5+Math.random()]);}
+  const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(pp,3));
+  const em=['snow','rain','stars','sparkle','embers','bubbles','sand'].includes(th.p);
+  const parts=new THREE.Points(pg,new THREE.PointsMaterial({size:em?.14:.4,map:em?sparkTex():updEmojiTex({leaves:'🍂',petals:'🌸',hearts:'💖',bats:'🦇',notes:'🎵',paws:'🐾'}[th.p]||th.emojis[1%th.emojis.length]),transparent:true,depthWrite:false,color:th.p==='snow'?0xffffff:em?th.lights[0]:0xffffff,blending:em?THREE.AdditiveBlending:THREE.NormalBlending}));
+  sc.add(parts);
+  // the owner, in their outfit
+  const owner=buildGuardAvatar('owner','KEEVE',costume||'ownersuit',0x334466,true);owner.scale.setScalar(1.5);sc.add(owner);
+  const P0=owner.userData.parts||{};
+  const cam=new THREE.PerspectiveCamera(40,1,.1,60);
+  const lines=updWriteScript(th);
+  let li=-1,lineT=0,lineDur=0,t0=performance.now(),last=t0,raf=0,done=false;
+  const sub=ov.querySelector('.uv-sub'),titleEl=ov.querySelector('.uv-title');
+  const say=i=>{
+    li=i;lineT=0;const txt=lines[i];lineDur=Math.max(3.2,1.2+txt.split(/\s+/).length*.42);
+    sub.textContent=txt;sub.classList.remove('show');void sub.offsetWidth;sub.classList.add('show');
+    try{if(window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(txt.replace(/\p{Extended_Pictographic}/gu,''));u.rate=1.05;u.pitch=1.05;speechSynthesis.speak(u);}}catch(e){}
+  };
+  const finish=()=>{
+    if(done)return;done=true;cancelAnimationFrame(raf);try{speechSynthesis.cancel();}catch(e){}
+    sub.textContent=`${th.emojis[0]} The ${updTitleText(th.name)} is out NOW! ${th.emojis[0]}`;sub.classList.add('show');
+    const sk=ov.querySelector('.uv-skip');sk.textContent='▶ BACK TO THE GAME';sk.classList.add('done');
+    sk.onclick=close;
+    setTimeout(()=>{if(updVideo)renderOnce();},0);
+  };
+  const close=()=>{
+    try{speechSynthesis.cancel();}catch(e){}cancelAnimationFrame(raf);
+    try{r.dispose();r.forceContextLoss();}catch(e){}
+    ov.remove();updVideo=null;
+    if(wasPlaying)toast(`📢 You were logged off for the ${updTitleText(th.name)}. Jump back in and check it out!`,5000);
+  };
+  ov.querySelector('.uv-skip').onclick=()=>{if(done)close();else finish();};
+  const resize=()=>{const w=innerWidth,h=innerHeight;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();};
+  const renderOnce=()=>{resize();r.render(sc,cam);};
+  const frame=()=>{
+    raf=requestAnimationFrame(frame);
+    const now=performance.now(),t=(now-t0)/1000,dt=Math.min(.1,(now-last)/1000);last=now;
+    // title card for the first 2.6 seconds, then the owner walks out and starts talking
+    titleEl.classList.toggle('show',t<2.6);
+    const walkIn=Math.min(1,Math.max(0,(t-1.4)/2));
+    owner.position.set(-5+walkIn*5,0,0);
+    // walks in from the side, then turns to face the camera (avatars face -z)
+    if(walkIn<1)owner.rotation.y=-Math.PI/2;else owner.rotation.y=Math.PI+Math.sin(t*.6)*.15;
+    const walking=walkIn>0&&walkIn<1;
+    if(P0.legs)P0.legs.forEach((l,i)=>l.rotation.x=walking?Math.sin(t*9+i*Math.PI)*.5:0);
+    if(P0.arms){
+      P0.arms[0].rotation.x=walking?Math.sin(t*9)*.4:Math.sin(t*1.7)*.12;
+      // the right arm gestures while talking
+      P0.arms[1].rotation.x=walking?-Math.sin(t*9)*.4:-.9-Math.sin(t*3.1)*.35;P0.arms[1].rotation.z=walking?.1:.5+Math.sin(t*2.3)*.15;
+    }
+    if(P0.head)P0.head.position.y=1.15+(li>=0&&!walking?Math.abs(Math.sin(t*9))*.025:0);
+    owner.position.y=walking?Math.abs(Math.sin(t*9))*.05:Math.sin(t*2)*.01;
+    (owner.userData.fx||[]).forEach(f=>f(t));
+    // camera: wide shot, then a close-up, then a low shot, switching with each line
+    const shot=walkIn<1?0:(li<0?0:li%3);
+    const tgt=shot===0?[0,2.2,9,0,1.6]:shot===1?[1.2,2.3,4.2,0,2.0]:[-1.6,.9,5.5,0,2.1];
+    cam.position.set(tgt[0]+Math.sin(t*.3)*.2,tgt[1],tgt[2]);cam.lookAt(tgt[3],tgt[4],0);
+    bulbs.forEach((b,i)=>b.material.color.setHex(th.lights[(i+Math.floor(t*2))%th.lights.length]));
+    for(let i=0;i<N;i++){const s=seeds[i];s[1]=(s[1]-(th.p==='bubbles'||th.p==='embers'?-1:1)*s[3]*.02+8)%8;pp[i*3]=s[0]+Math.sin(t+i)*.2;pp[i*3+1]=s[1];pp[i*3+2]=s[2];}
+    pg.attributes.position.needsUpdate=true;
+    // the script
+    if(walkIn>=1){
+      if(li<0)say(0);
+      lineT+=dt;
+      if(lineT>=lineDur){if(li+1<lines.length)say(li+1);else finish();}
+    }
+    resize();r.render(sc,cam);
+  };
+  updVideo={close};
+  frame();
+}
+
+// the update shows up right away from this computer's last copy, then the LAN server keeps everyone in sync
+try{const saved=localStorage.getItem('keevys_update');if(saved)setTimeout(()=>applyUpdate(saved),50);}catch(e){}
+setInterval(()=>{if(!document.hidden)loadUpdate();},6000);
+setTimeout(loadUpdate,1200);
+
 function updateRoleUI(){
   const n=document.getElementById('tsNameInput').value,owner=isOwnerName(n),creator=isCreatorName(n);
   document.getElementById('tsCreatorBadge').style.display=creator?'inline':'none';
-  ['tsOwnerJoinBtn','tsOwnerCreatorBtn'].forEach(id=>document.getElementById(id).style.display=owner?'':'none');
+  ['tsOwnerJoinBtn','tsOwnerCreatorBtn','tsOwnerUpdateBtn'].forEach(id=>document.getElementById(id).style.display=owner?'':'none');
   const rb=document.getElementById('tsOwnerServerBtn');
   rb.style.display=owner||creator?'':'none';
 }
@@ -7128,6 +7686,7 @@ function tsBack(){
   document.getElementById('tsHostPanel').classList.remove('show');
   document.getElementById('tsJoinPanel').classList.remove('show');
   document.getElementById('tsCpuPanel').classList.remove('show');
+  document.getElementById('tsUpdatePanel').classList.remove('show');
   // Reset join panel title in case animatronic mode changed it
   const jh=document.getElementById('tsJoinPanel').querySelector('h3');if(jh)jh.textContent='🔗 JOIN SERVER';
 }

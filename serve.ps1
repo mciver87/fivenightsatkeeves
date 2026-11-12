@@ -118,6 +118,7 @@ public static class LanServer {
       }
       if (path == "/lan-stats") { LogStats(parts[1], ip); Respond(s, "204 No Content", "text/plain", new byte[0]); tcp.Close(); return; }
       if (path == "/lan-creators") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(CreatorsRequest(parts[1]))); tcp.Close(); return; }
+      if (path == "/lan-update") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(UpdateRequest(parts[1]))); tcp.Close(); return; }
       if (path == "/") path = "/index.html";
       string full = Path.GetFullPath(Path.Combine(Root, path.TrimStart('/').Replace('/', '\\')));
       if (full.StartsWith(Root + "\\", StringComparison.OrdinalIgnoreCase) && File.Exists(full)) {
@@ -222,6 +223,38 @@ public static class LanServer {
       if (e > 0) d[kv.Substring(0, e)] = Uri.UnescapeDataString(kv.Substring(e + 1).Replace('+', ' '));
     }
     return d;
+  }
+
+  // The owner's "Make an update": a made-up update name (like "Winter Update") that every player's game
+  // turns into decorations for the title screen and the pizzeria. Saved to update.txt next to the game.
+  static string UpdateRequest(string target) {
+    Dictionary<string, string> q = Query(target);
+    string owner, v;
+    bool isOwner = q.TryGetValue("owner", out owner) && owner.Trim().ToUpperInvariant() == "KEEVE";
+    string file = Path.Combine(Root, "update.txt");
+    lock (L) {
+      if (isOwner && q.TryGetValue("set", out v)) {
+        StringBuilder sb = new StringBuilder();
+        foreach (char ch in v) if (ch >= 32 && ch != '\r' && ch != '\n') sb.Append(ch);
+        string name = sb.ToString().Trim(); if (name.Length > 60) name = name.Substring(0, 60);
+        // the outfit the owner had on, so the announcement video shows them in it
+        string costume = "", c0;
+        if (q.TryGetValue("costume", out c0)) foreach (char ch in c0) if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) costume += ch;
+        if (costume.Length > 30) costume = costume.Substring(0, 30);
+        try { if (name == "") File.Delete(file); else File.WriteAllText(file, name + "\n" + costume, new UTF8Encoding(false)); } catch { }
+        Console.WriteLine(name == "" ? "  * The owner took the update down" : "  * The owner made an update: " + name);
+      }
+      if (isOwner && q.ContainsKey("clear")) { try { File.Delete(file); } catch { } Console.WriteLine("  * The owner took the update down"); }
+      string cur = "", cos = ""; long ver = 0;
+      try {
+        if (File.Exists(file)) {
+          string[] l = File.ReadAllText(file, Encoding.UTF8).Split('\n');
+          cur = l[0].Trim(); if (l.Length > 1) cos = l[1].Trim();
+          ver = File.GetLastWriteTimeUtc(file).Ticks; // changes every release, so re-releasing announces again
+        }
+      } catch { }
+      return "{\"name\":\"" + Esc(cur) + "\",\"costume\":\"" + Esc(cos) + "\",\"v\":\"" + ver + "\"}";
+    }
   }
 
   static string CreatorsRequest(string target) {
