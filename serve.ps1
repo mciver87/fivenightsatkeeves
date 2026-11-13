@@ -11,6 +11,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Net.Security;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -24,7 +27,7 @@ public class LanClient {
   public readonly HashSet<string> Rooms = new HashSet<string>();
   public long LastSeen = DateTime.UtcNow.Ticks;
   public TcpClient Tcp;
-  public NetworkStream S;
+  public Stream S;
   public readonly object WriteLock = new object();
   public readonly HashSet<string> Links = new HashSet<string>();
 }
@@ -47,7 +50,8 @@ public static class LanServer {
     LoadStatues();
     listener = new TcpListener(IPAddress.Any, port);
     listener.Start();
-    Thread t = new Thread(AcceptLoop);
+    TcpListener l1 = listener;
+    Thread t = new Thread(() => AcceptLoop(l1, null));
     t.IsBackground = true;
     t.Start();
     Thread hb = new Thread(Heartbeat);
@@ -71,16 +75,25 @@ public static class LanServer {
     }
   }
 
-  static void AcceptLoop() {
+  // The same game over https (self-signed certificate), so browsers on other devices allow the microphone for voice chat.
+  public static void StartSecure(int port, X509Certificate2 cert) {
+    TcpListener l2 = new TcpListener(IPAddress.Any, port);
+    l2.Start();
+    Thread t = new Thread(() => AcceptLoop(l2, cert));
+    t.IsBackground = true;
+    t.Start();
+  }
+
+  static void AcceptLoop(TcpListener lis, X509Certificate2 cert) {
     while (true) {
-      TcpClient c = listener.AcceptTcpClient();
-      Thread t = new Thread(() => Handle(c));
+      TcpClient c = lis.AcceptTcpClient();
+      Thread t = new Thread(() => Handle(c, cert));
       t.IsBackground = true;
       t.Start();
     }
   }
 
-  static string ReadHead(NetworkStream s) {
+  static string ReadHead(Stream s) {
     MemoryStream ms = new MemoryStream();
     int last4 = 0;
     while (ms.Length < 16384) {
@@ -93,11 +106,16 @@ public static class LanServer {
     return null;
   }
 
-  static void Handle(TcpClient tcp) {
+  static void Handle(TcpClient tcp, X509Certificate2 cert) {
     try {
       tcp.NoDelay = true;
       string ip = ((IPEndPoint)tcp.Client.RemoteEndPoint).Address.ToString();
-      NetworkStream s = tcp.GetStream();
+      Stream s = tcp.GetStream();
+      if (cert != null) {
+        SslStream ssl = new SslStream(s, false);
+        ssl.AuthenticateAsServer(cert, false, SslProtocols.Tls12, false);
+        s = ssl;
+      }
       string head = ReadHead(s);
       if (head == null) { tcp.Close(); return; }
       string[] lines = head.Split(new string[] { "\r\n" }, StringSplitOptions.None);
@@ -148,7 +166,7 @@ public static class LanServer {
     }
   }
 
-  static void Respond(NetworkStream s, string status, string type, byte[] body) {
+  static void Respond(Stream s, string status, string type, byte[] body) {
     byte[] h = Encoding.ASCII.GetBytes("HTTP/1.1 " + status + "\r\nContent-Type: " + type + "\r\nContent-Length: " + body.Length + "\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n");
     s.Write(h, 0, h.Length);
     s.Write(body, 0, body.Length);
@@ -437,7 +455,7 @@ public static class LanServer {
     return sb.Append("]").ToString();
   }
 
-  static byte[] ReadN(NetworkStream s, int n) {
+  static byte[] ReadN(Stream s, int n) {
     byte[] b = new byte[n];
     int got = 0;
     while (got < n) {
@@ -448,7 +466,7 @@ public static class LanServer {
     return b;
   }
 
-  static void WsLoop(TcpClient tcp, NetworkStream s, string key, string ip) {
+  static void WsLoop(TcpClient tcp, Stream s, string key, string ip) {
     string accept = Convert.ToBase64String(SHA1.Create().ComputeHash(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
     byte[] h = Encoding.ASCII.GetBytes("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n");
     s.Write(h, 0, h.Length);
@@ -627,11 +645,31 @@ if (-not $started) {
   exit 1
 }
 
+# Secure (https) address for voice chat: browsers only let a page use the microphone over https (or on localhost).
+# Makes a self-signed certificate for this PC once and reuses it.
+$securePort = 8443
+$secureOn = $false
+try {
+  $cert = Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.FriendlyName -eq 'Keevys LAN Server' -and $_.NotAfter -gt (Get-Date).AddDays(7) -and $_.HasPrivateKey } | Select-Object -First 1
+  if (-not $cert) {
+    $names = @('localhost', $env:COMPUTERNAME) + @(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.*' } | ForEach-Object { $_.IPAddress })
+    $san = ($names | ForEach-Object { if ($_ -match '^\d+\.\d+\.\d+\.\d+$') { "IPAddress=$_" } else { "DNS=$_" } }) -join '&'
+    $cert = New-SelfSignedCertificate -Subject "CN=Keevys LAN Server" -FriendlyName 'Keevys LAN Server' -CertStoreLocation Cert:\CurrentUser\My `
+      -KeyAlgorithm RSA -KeyLength 2048 -KeyExportPolicy Exportable -NotAfter (Get-Date).AddYears(5) `
+      -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.1", "2.5.29.17={text}$san")
+  }
+  [LanServer]::StartSecure($securePort, $cert)
+  $secureOn = $true
+} catch { Write-Host "  (Voice chat over https is off: $_)" -ForegroundColor DarkGray }
+
 $ips = Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.*' } | ForEach-Object { $_.IPAddress }
 Write-Host ""
 Write-Host "  FIVE NIGHTS AT KEEVY'S - LAN SERVER" -ForegroundColor Red
 Write-Host "  This computer:   http://localhost:$port" -ForegroundColor Green
 foreach ($ip in $ips) { Write-Host "  Other devices:   http://${ip}:$port" -ForegroundColor Yellow }
+if ($secureOn) {
+  foreach ($ip in $ips) { Write-Host "  With voice chat: https://${ip}:$securePort  (click Advanced > Continue on the warning)" -ForegroundColor Magenta }
+}
 Write-Host "  LAN multiplayer is ON - no codes needed. Close this window to stop the server."
 $autoUpdate = (Test-Path (Join-Path $root '.git')) -and (Get-Command git -ErrorAction SilentlyContinue)
 if ($autoUpdate) { Write-Host "  Auto-update is ON: new versions pushed to GitHub are pulled in every 30 seconds." -ForegroundColor Cyan }

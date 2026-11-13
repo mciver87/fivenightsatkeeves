@@ -8459,6 +8459,145 @@ setTimeout(function touchControls(){ // waits until the whole script has loaded 
   toast&&setTimeout(()=>{try{toast('📱 Touch controls: joystick to walk (push all the way up to run), drag the right side to look, tap to use',5000);}catch(e){}},2500);
 },0);
 
+// ═══ VOICE CHAT ═══
+// 🎤 VOICE CHAT and 🎧 HEAR OTHERS buttons stay on screen everywhere. A red X means it's off.
+// You only talk with the people you're actually playing with: the same server / lobby (host, guards, animatronics),
+// or everyone in the Owner's Cave. Nobody can talk on the title screen.
+// Sound goes through the LAN server: 16 kHz, 8-bit mu-law, and only while you're actually making noise.
+const VC={mic:false,hear:true,peer:null,room:null,ctx:null,out:null,stream:null,src:null,proc:null,heads:{},talk:{},lastLoud:0};
+try{VC.hear=localStorage.getItem('keevys_hear')!=='0';}catch(e){}
+const VC_RATE=16000,MU_DEC=new Float32Array(256);
+for(let b=0;b<256;b++){const m=(b&127)/127;MU_DEC[b]=(b&128?-1:1)*(Math.pow(256,m)-1)/255;}
+function muEnc(x){x=x<-1?-1:x>1?1:x;return (x<0?128:0)|Math.round(Math.log(1+255*Math.abs(x))/Math.log(256)*127);}
+function vcHash(s){let h=5381;for(let i=0;i<s.length;i++)h=((h*33)^s.charCodeAt(i))>>>0;return h.toString(36);}
+// who you're playing with right now (null = nobody: title screen, solo, not on the LAN)
+function vcGroup(){
+  if(!LAN_MODE)return null;
+  if(caveActive)return 'cave';
+  const ts=document.getElementById('title-screen');
+  if(ts&&getComputedStyle(ts).display!=='none'&&!lobbyActive)return null;
+  if(MODE==='host'||lobbyIsHost)return mpPeer&&mpPeer.id&&Object.keys(mpClients||{}).length?mpPeer.id:null;
+  if(mpHostConn&&mpHostConn.open!==false)return mpHostConn.peer||null;
+  return null;
+}
+function vcCtx(){
+  if(!VC.ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;VC.ctx=new AC();VC.out=VC.ctx.createGain();VC.out.gain.value=1.5;VC.out.connect(VC.ctx.destination);}
+  if(VC.ctx.state==='suspended')VC.ctx.resume().catch(()=>{});
+  return VC.ctx;
+}
+function vcPeer(){
+  const p=VC.peer=new LanPeer();
+  p.on('roommsg',(room,from,d)=>{if(VC.peer===p&&room===VC.room)vcIn(from,d);});
+  p.on('roomleave',(room,from)=>{delete VC.heads[from];delete VC.talk[from];});
+  p.on('error',()=>{});
+}
+function vcTick(){
+  const g=vcGroup(),want=g&&(VC.mic||VC.hear)?'v'+vcHash(g):null;
+  if(want!==VC.room){
+    if(VC.peer&&VC.room)VC.peer.leaveRoom(VC.room);
+    VC.room=want;VC.heads={};VC.talk={};
+    if(want){if(!VC.peer)vcPeer();VC.peer.joinRoom(want);}
+    else if(VC.peer){try{VC.peer.destroy();}catch(e){}VC.peer=null;}
+  }
+}
+function vcCapture(buf,rate){
+  if(!VC.mic||!VC.room||!VC.peer)return;
+  let sum=0;for(let i=0;i<buf.length;i++)sum+=buf[i]*buf[i];
+  const now=performance.now();
+  if(Math.sqrt(sum/buf.length)>.012)VC.lastLoud=now;
+  if(now-VC.lastLoud>400)return; // quiet: send nothing
+  const step=rate/VC_RATE,n=Math.floor(buf.length/step);let s='';
+  for(let i=0;i<n;i++){const a=Math.floor(i*step),b=Math.max(a+1,Math.floor((i+1)*step));let v=0;for(let k=a;k<b;k++)v+=buf[k];s+=String.fromCharCode(muEnc(v/(b-a)));}
+  VC.peer.roomSend(VC.room,{vc:1,n:String(MY_NAME||tsGetName()).slice(0,16),a:btoa(s)});
+}
+function vcIn(from,d){
+  if(!d||d.vc!==1||typeof d.a!=='string')return;
+  VC.talk[from]={n:String(d.n||'Someone').slice(0,16),t:performance.now()};
+  if(!VC.hear)return;
+  const ctx=vcCtx();if(!ctx||ctx.state!=='running')return;
+  let raw;try{raw=atob(d.a);}catch(e){return;}
+  const n=raw.length;if(!n||n>8000)return;
+  const ab=ctx.createBuffer(1,n,VC_RATE),ch=ab.getChannelData(0);
+  for(let i=0;i<n;i++)ch[i]=MU_DEC[raw.charCodeAt(i)];
+  const src=ctx.createBufferSource();src.buffer=ab;src.connect(VC.out);
+  let at=VC.heads[from]||0;const now=ctx.currentTime;
+  if(at<now+.02||at>now+.6)at=now+.12; // a tiny cushion so it doesn't crackle; skip ahead if it falls behind
+  src.start(at);VC.heads[from]=at+ab.duration;
+}
+async function vcMicOn(){
+  if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    if(LAN_MODE&&location.protocol==='http:'){
+      if(confirm('🎤 Voice chat needs the secure version of the game (browsers only allow the microphone there).\n\nGo there now? If you see a warning, click "Advanced" and then "Continue".'))
+        location.href='https://'+location.hostname+':8443'+location.pathname;
+    } else toast('🎤 Voice chat works when you play on the LAN server.',3500);
+    return false;
+  }
+  try{VC.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});}
+  catch(e){toast('🎤 The microphone is blocked. Allow it in the address bar, then press VOICE CHAT again.',4500);return false;}
+  const ctx=vcCtx();if(!ctx)return false;
+  VC.src=ctx.createMediaStreamSource(VC.stream);
+  VC.proc=ctx.createScriptProcessor(2048,1,1);
+  VC.proc.onaudioprocess=e=>vcCapture(e.inputBuffer.getChannelData(0),ctx.sampleRate);
+  const silent=ctx.createGain();silent.gain.value=0; // the processor must be connected to run, but you don't hear yourself
+  VC.src.connect(VC.proc);VC.proc.connect(silent);silent.connect(ctx.destination);
+  return true;
+}
+function vcMicOff(){
+  try{if(VC.proc)VC.proc.disconnect();if(VC.src)VC.src.disconnect();}catch(e){}
+  VC.proc=VC.src=null;
+  if(VC.stream){VC.stream.getTracks().forEach(t=>t.stop());VC.stream=null;}
+}
+let vcBusy=false;
+async function vcToggleMic(){
+  if(vcBusy)return;vcBusy=true;
+  try{
+    if(VC.mic){VC.mic=false;vcMicOff();toast('🎤 Muted. Nobody can hear you.',1800);}
+    else if(await vcMicOn()){VC.mic=true;toast(vcGroup()?'🎤 Mic on! The people you\'re playing with can hear you. (V = mute)':'🎤 Mic on! You can talk once you\'re playing with other people.',3000);}
+  }finally{vcBusy=false;}
+  vcTick();vcUI();
+}
+function vcToggleHear(){
+  VC.hear=!VC.hear;try{localStorage.setItem('keevys_hear',VC.hear?'1':'0');}catch(e){}
+  if(VC.hear)vcCtx();else VC.heads={};
+  toast(VC.hear?'🎧 You can hear the people you\'re playing with.':'🎧 Sound off. You can\'t hear anyone.',2000);
+  vcTick();vcUI();
+}
+function vcUI(){
+  const m=document.getElementById('vc-mic'),h=document.getElementById('vc-hear');if(!m)return;
+  const now=performance.now();
+  m.classList.toggle('off',!VC.mic);h.classList.toggle('off',!VC.hear);
+  m.classList.toggle('live',VC.mic&&!!VC.room&&now-VC.lastLoud<300);
+  const g=!!vcGroup();
+  m.title=VC.mic?'Mic on: click to mute (V)':'Muted: click to talk (V)';
+  h.title=VC.hear?'Hearing others: click to stop':'Not hearing others: click to listen';
+  document.getElementById('vc-bar').classList.toggle('alone',!g);
+  const who=document.getElementById('vc-who');who.textContent='';
+  if(VC.hear)for(const k in VC.talk){const x=VC.talk[k];if(now-x.t>500)continue;const d=document.createElement('div');d.textContent='🔊 '+x.n;who.appendChild(d);}
+}
+setTimeout(function vcSetup(){ // after the whole script has loaded
+  const css=document.createElement('style');
+  css.textContent=`#vc-bar{position:fixed;left:10px;top:50%;transform:translateY(-50%);z-index:2147483000;display:flex;flex-direction:column;gap:8px;align-items:flex-start;user-select:none;-webkit-user-select:none}
+.vc-b{position:relative;width:70px;height:62px;border-radius:14px;border:2px solid rgba(120,255,160,.75);background:rgba(10,30,18,.78);color:#dfffe8;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:bold 9px monospace;letter-spacing:.5px;padding:0;box-shadow:0 0 10px rgba(80,255,140,.25)}
+.vc-b .vc-ic{position:relative;font-size:24px;line-height:1}
+.vc-b.off{border-color:rgba(255,80,80,.7);background:rgba(35,8,8,.78);color:#ffd0d0;box-shadow:none}
+.vc-b.off .vc-ic::before,.vc-b.off .vc-ic::after{content:'';position:absolute;left:-4px;right:-4px;top:50%;height:4px;margin-top:-2px;border-radius:2px;background:#ff2a2a;box-shadow:0 0 3px #000}
+.vc-b.off .vc-ic::before{transform:rotate(45deg)}.vc-b.off .vc-ic::after{transform:rotate(-45deg)}
+.vc-b.live{box-shadow:0 0 16px 4px rgba(80,255,140,.8)}
+.vc-b:hover{filter:brightness(1.2)}
+#vc-bar.alone .vc-b{opacity:.6}
+#vc-who{font:bold 12px monospace;color:#9effc0;text-shadow:0 0 4px #000,0 0 2px #000;max-width:160px}`;
+  document.head.appendChild(css);
+  const bar=document.createElement('div');bar.id='vc-bar';
+  bar.innerHTML='<button class="vc-b off" id="vc-mic"><span class="vc-ic">🎤</span>VOICE CHAT</button><button class="vc-b" id="vc-hear"><span class="vc-ic">🎧</span>HEAR OTHERS</button><div id="vc-who"></div>';
+  document.body.appendChild(bar);
+  ['mousedown','pointerdown','touchstart','click'].forEach(ev=>bar.addEventListener(ev,e=>e.stopPropagation()));
+  document.getElementById('vc-mic').addEventListener('click',e=>{e.preventDefault();vcToggleMic();e.currentTarget.blur();});
+  document.getElementById('vc-hear').addEventListener('click',e=>{e.preventDefault();vcToggleHear();e.currentTarget.blur();});
+  addEventListener('keydown',e=>{if(e.code==='KeyV'&&!e.repeat&&!/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||''))vcToggleMic();});
+  addEventListener('pointerdown',()=>{if(VC.ctx&&VC.ctx.state==='suspended')VC.ctx.resume().catch(()=>{});},true); // browsers start sound only after a click
+  setInterval(vcTick,600);setInterval(vcUI,150);vcUI();
+},0);
+
 // ═══════════ CO-OP ═══════════
 // The host runs the one real night; guards send their position/actions and receive the shared state.
 let coopGuardsMap={};   // host: remote guards by peer id
