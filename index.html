@@ -6303,12 +6303,12 @@ function mirrorBuild(){
     const fl=new THREE.Mesh(new THREE.CircleGeometry(.9,32),new THREE.MeshStandardMaterial({color:0x1a1a2e,metalness:.6,roughness:.35}));fl.rotation.x=-Math.PI/2;m.scene.add(fl);
     m.cam=new THREE.PerspectiveCamera(30,200/296,.05,30);m.cam.position.set(0,1.15,-4.4);m.cam.lookAt(0,.97,0);
   }
-  const name=IS_OWNER?'KEEVE':myName(),cos=wornCostume(),pet=wornPet(),key=name+'|'+cos+'|'+pet+'|'+plushOn();
+  const name=IS_OWNER?'KEEVE':myName(),cos=wornCostume(),pet=wornPet(),key=name+'|'+cos+'|'+pet+'|'+myAcc();
   if(key===m.key)return;
   m.key=key;
   if(m.model)m.scene.remove(m.model);if(m.pet)m.scene.remove(m.pet);m.pet=null;
   m.model=buildGuardAvatar('mirror',name,cos==='default'?null:cos,0x334466,true);m.scene.add(m.model);
-  if(plushOn())addPlush(m.model); // the Little Keevy plush on your shoulder
+  addAcc(m.model,myAcc()); // the Little Keevy plush on your shoulder, the owner's VIP necklace
   if(pet&&typeof buildPetModel==='function'){
     const p=buildPetModel(pet),b=new THREE.Box3().setFromObject(p),h=b.getSize(new THREE.Vector3()).y||1;
     p.scale.multiplyScalar(.42/h);p.position.set(-.62,SHOP_PETS[pet].fly?1.15:0,-.15);p.rotation.y=Math.PI+.5;m.scene.add(p);m.pet=p;
@@ -7321,6 +7321,28 @@ function buildPlush(){
   return g;
 }
 function addPlush(av){if(av.userData.plush)return;const p=buildPlush();p.position.set(-.23,1.0,.02);av.add(p);av.userData.plush=p;}
+// 👑 the VIP necklace: only the owner gets it. A gold chain with a shiny pendant that says VIP.
+function vipOn(){if(!isOwnerName(tsGetName()||MY_NAME))return false;let on=true;try{on=localStorage.getItem('keevys_vip')!=='0';}catch(e){}return on;}
+let _vipTex=null;
+function buildVipNecklace(){
+  const g=new THREE.Group(),gold=new THREE.MeshStandardMaterial({color:0xffcc33,metalness:.9,roughness:.2,emissive:0x664400,emissiveIntensity:.35});
+  const chain=mesh(new THREE.TorusGeometry(.095,.011,6,28),gold,0,0,-.01,g);chain.rotation.x=Math.PI/2-.45; // around the neck, dipping in front
+  [-1,1].forEach(s=>{const c=mesh(G.cyl(.009,.009,.08,6),gold,s*.03,-.07,-.1,g);c.rotation.z=-s*.3;});     // chain hanging down to the pendant
+  if(!_vipTex)_vipTex=canvasTex(128,64,(x,w,h)=>{
+    const gr=x.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#fff2a8');gr.addColorStop(.5,'#ffc21a');gr.addColorStop(1,'#b37400');
+    x.fillStyle=gr;x.fillRect(0,0,w,h);x.strokeStyle='#7a4a00';x.lineWidth=5;x.strokeRect(3,3,w-6,h-6);
+    x.fillStyle='#1a0d00';x.font='bold 40px Arial Black, Arial';x.textAlign='center';x.textBaseline='middle';x.fillText('VIP',w/2,h/2+2);});
+  const face=new THREE.MeshStandardMaterial({map:_vipTex,metalness:.6,roughness:.25,emissive:0xffffff,emissiveMap:_vipTex,emissiveIntensity:.35});
+  const tag=mesh(G.box(.13,.065,.012),[gold,gold,gold,gold,gold,face],0,-.13,-.12,g); // the VIP side faces forward (-z)
+  tag.rotation.x=-.12;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:sparkTex(),color:0xffe27a,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.35}));
+  sp.scale.set(.28,.28,1);sp.position.set(0,-.13,-.14);g.add(sp);
+  return g;
+}
+function addVip(av){if(av.userData.vip)return;const n=buildVipNecklace();n.position.set(0,1.52,0);av.add(n);av.userData.vip=n;}
+function myAcc(){return [plushOn()?'plush':'',vipOn()?'vip':''].filter(Boolean).join(',');}
+function cleanAcc(a,name){return String(a||'').split(',').filter(x=>x==='plush'||(x==='vip'&&isOwnerName(name))).join(',');}
+function addAcc(av,acc){const l=String(acc||'').split(',');if(l.includes('plush'))addPlush(av);if(l.includes('vip'))addVip(av);}
 // first-person: you can see your plush sitting at the bottom-left of the screen
 let plushFP=null;
 function plushFPTick(){
@@ -8450,7 +8472,7 @@ function coopClient(){return MODE==='client'&&!!mpHostConn&&mpHostConn.open&&S.r
 function coopActive(){return MODE==='host'?Object.keys(coopGuardsMap).length>0:coopClient();}
 function myPid(){return MODE==='host'?'host':(mpPeer&&mpPeer.id)||'me';}
 function localGuard(){
-  return {pid:myPid(),local:true,name:MY_NAME||'You',x:P.x,z:P.z,yaw:P.yaw,flash:P.flash,camUp:!!S.camUp,cam:S.activeCam,downed:!!S.downed,hp:playerHP,costume:wornCostume(),pet:wornPet(),mount:S.mounted?1:0,bgun:gunOnBird()?1:0,fly:+flyH.toFixed(2),inv:S.invis?1:0,sk:skyMe(),acc:plushOn()?'plush':'',rk:+rocketH.toFixed(2)};
+  return {pid:myPid(),local:true,name:MY_NAME||'You',x:P.x,z:P.z,yaw:P.yaw,flash:P.flash,camUp:!!S.camUp,cam:S.activeCam,downed:!!S.downed,hp:playerHP,costume:wornCostume(),pet:wornPet(),mount:S.mounted?1:0,bgun:gunOnBird()?1:0,fly:+flyH.toFixed(2),inv:S.invis?1:0,sk:skyMe(),acc:myAcc(),rk:+rocketH.toFixed(2)};
 }
 function guards(){
   const list=isAnimatronicPlayer?[]:[localGuard()];
@@ -8616,7 +8638,7 @@ function coopOnPos(pid,d){
   const prev=coopGuardsMap[pid];
   const grace=prev&&prev.revivedAt&&performance.now()-prev.revivedAt<1500;
   const g={pid,local:false,name:String(d.name||'Guard').slice(0,16),x:+d.x||0,z:+d.z||0,yaw:+d.yaw||0,flash:!!d.flash,
-    camUp:!!d.camUp,cam:d.cam,downed:!!d.downed&&!grace,hp:d.hp,costume:d.costume,pet:SHOP_PETS[d.pet]?d.pet:null,mount:d.mount?1:0,bgun:d.bgun?1:0,fly:Math.max(0,Math.min(FLY_MAX,+d.fly||0)),inv:d.inv&&isOwnerName(d.name)?1:0,acc:d.acc==='plush'?'plush':'',rk:Math.max(0,Math.min(9,+d.rk||0)),sk:d.sk==null?-1:+d.sk,revivedAt:prev?prev.revivedAt:0};
+    camUp:!!d.camUp,cam:d.cam,downed:!!d.downed&&!grace,hp:d.hp,costume:d.costume,pet:SHOP_PETS[d.pet]?d.pet:null,mount:d.mount?1:0,bgun:d.bgun?1:0,fly:Math.max(0,Math.min(FLY_MAX,+d.fly||0)),inv:d.inv&&isOwnerName(d.name)?1:0,acc:cleanAcc(d.acc,d.name),rk:Math.max(0,Math.min(9,+d.rk||0)),sk:d.sk==null?-1:+d.sk,revivedAt:prev?prev.revivedAt:0};
   coopGuardsMap[pid]=g;
   if(g.downed&&!(prev&&prev.downed)){coopToastAll(`🆘 ${g.name} is down! Hold E next to them to revive!`,pid);coopCheckWipe(d.by);}
 }
@@ -8709,7 +8731,7 @@ function coopUpdate(dt){
     if(!av||av.userData.costume!==g.costume||av.userData.acc!==(g.acc||'')){
       if(av)scene.remove(av);
       av=buildGuardAvatar(g.pid,g.name,g.costume,LOBBY_AVATAR_COLS[i%LOBBY_AVATAR_COLS.length]);
-      av.userData.costume=g.costume;av.userData.acc=g.acc||'';if(g.acc==='plush')addPlush(av);if(av.userData.nTag)av.userData.nTag.visible=false;
+      av.userData.costume=g.costume;av.userData.acc=g.acc||'';addAcc(av,g.acc);if(av.userData.nTag)av.userData.nTag.visible=false;
       av.position.set(g.x,0,g.z);scene.add(av);coopAvatars[g.pid]=av;
     }
     const k=Math.min(1,dt*12);
@@ -9174,7 +9196,7 @@ function specUpdate(dt){
     if(!av||av.userData.costume!==g.costume||av.userData.acc!==(g.acc||'')){
       if(av)scene.remove(av);
       av=buildGuardAvatar(g.pid,g.name,g.costume,LOBBY_AVATAR_COLS[i%LOBBY_AVATAR_COLS.length]);
-      av.userData.costume=g.costume;av.userData.acc=g.acc||'';if(g.acc==='plush')addPlush(av);av.position.set(g.x,0,g.z);scene.add(av);spec.avatars[g.pid]=av;
+      av.userData.costume=g.costume;av.userData.acc=g.acc||'';addAcc(av,g.acc);av.position.set(g.x,0,g.z);scene.add(av);spec.avatars[g.pid]=av;
     }
     const k=Math.min(1,dt*12);av.position.x+=(g.x-av.position.x)*k;av.position.z+=(g.z-av.position.z)*k;
     const fy=floorH(av.position.x,av.position.z);
@@ -10003,6 +10025,7 @@ function shopRenderTab(){
   // ── Costumes ──
   const grid=section('🎭 COSTUMES');
   grid.appendChild(shopMakePlushCard());
+  grid.appendChild(shopMakeVipCard());
   for(const [id,item] of Object.entries(SHOP_ITEMS))if(item.ownerOnly||item.creatorOnly)grid.appendChild(shopMakeCard(id,item));
   for(const [id,item] of Object.entries(SHOP_ITEMS)){
     if(item.exclusive||item.ownerOnly||item.creatorOnly)continue; // only show exclusives if owned
@@ -10128,6 +10151,20 @@ function shopMakePlushCard(){
     <div class="shop-card-price">${won?'WON 🥈':'🥈 2nd place in a mini Keevy statue hunt'}</div>
     <button class="shop-card-btn${won?(on?' equipped-lbl':' equip-btn'):' cant-buy'}">${won?(on?'✓ ON YOUR SHOULDER · TAKE OFF':'PUT IT ON'):'🔒 WIN IT IN A STATUE HUNT'}</button>`;
   if(won)card.querySelector('button').onclick=()=>{try{localStorage.setItem('keevys_plush',on?'0':'1');}catch(e){}beep(900,.06,'triangle',.15);shopRefresh();drawMirror();};
+  return card;
+}
+// The VIP necklace: owner only. Everyone else sees it locked in the shop.
+function shopMakeVipCard(){
+  const own=isOwnerName(tsGetName()||MY_NAME),on=vipOn();
+  const card=document.createElement('div');card.className='shop-card has-rarity rar-shine'+(own?' owned':'')+(on?' equipped':'');card.style.setProperty('--rar','#ff55ff');
+  card.innerHTML=`<span class="shop-exclusive-badge" style="background:#ffcc33;color:#222">👑 OWNER ONLY</span>
+    <div class="shop-card-emoji">📿</div>
+    <div class="rarity-tag">MYTHIC</div>
+    <div class="shop-card-name">VIP Necklace</div>
+    <div class="shop-card-desc">A shiny gold chain with a pendant that says VIP. Only the owner of Keevy's gets one. Wear it with any costume!</div>
+    <div class="shop-card-price">${own?'YOURS 👑':'👑 Only the owner can wear this'}</div>
+    <button class="shop-card-btn${own?(on?' equipped-lbl':' equip-btn'):' cant-buy'}">${own?(on?'✓ WEARING IT · TAKE OFF':'PUT IT ON'):'🔒 OWNER ONLY'}</button>`;
+  if(own)card.querySelector('button').onclick=()=>{try{localStorage.setItem('keevys_vip',on?'0':'1');}catch(e){}beep(900,.06,'triangle',.15);shopRefresh();drawMirror();};
   return card;
 }
 // Costume rarity: shown as a coloured tag and card glow; ✨ means it comes with a sparkly aura
