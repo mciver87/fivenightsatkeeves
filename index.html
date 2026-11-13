@@ -5145,7 +5145,7 @@ function update(dt){
     if(!isAnimatronicPlayer)updatePlayer(dt);
     if(MODE==='host')cpuTick(dt);
     if(net){updateCombat(dt);if(!S.powerOut)updGolden(dt);}
-    else if(S.powerOut)updatePowerOut(dt);
+    else if(S.powerOut){updatePowerOut(dt);updateCombat(dt);} // guns can still be picked up in the dark
     else{for(const ch of Object.values(chars)){updateChar(ch,dt);if(!S.running)break;}if(S.running){updGolden(dt);updBattery(dt);updateCombat(dt);}}
     chaseFX(dt);
     if(S.camUp){camUiT-=dt;if(camUiT<=0){camUiT=.4;renderCamUI();}}
@@ -5508,16 +5508,22 @@ function cpuTick(dt){
     g.flash=!io&&(b.mode==='patrol'||b.mode==='look'||b.mode==='help');
   }
   // the CPU guards in the office shut a door when something comes close, and open it again once it's gone
+  // They never fight a real player over a door (a door a person touched in the last 12 seconds is theirs),
+  // only shut a door when an animatronic is really at it, and go easy on the power so it doesn't run out.
   if(S.powerOut||!bots.some(g=>!g.downed&&inOffice(g.x,g.z)))return;
+  const now=performance.now();
   for(const side of['l','r']){
     const d=DOORS[side],dx=side==='l'?19:31;
-    const near=threats.some(c=>Math.hypot(c.x-dx,c.z-33)<5.5);
+    if(S.humanDoorT&&now-(S.humanDoorT[side]||0)<12000){S.cpuClosed[side]=false;continue;}
+    // an animatronic waiting at this door to get in always counts; below 40% power that's the only thing they shut it for
+    const trying=Object.values(chars).some(c=>c.mode==='door'&&c.side===side&&!c.dead);
+    const near=trying||(S.power>=40&&threats.some(c=>Math.hypot(c.x-dx,c.z-33)<2.8));
     if(near){
       S.cpuDoorT[side]=0;
       if(!d.closed&&!doorBlocked(side)){d.closed=true;S.cpuClosed[side]=true;doorSound(true);updateButtons();}
     } else if(d.closed&&S.cpuClosed[side]){
       S.cpuDoorT[side]+=dt;
-      if(S.cpuDoorT[side]>3){d.closed=false;S.cpuClosed[side]=false;doorSound(false);updateButtons();}
+      if(S.cpuDoorT[side]>1.5){d.closed=false;S.cpuClosed[side]=false;doorSound(false);updateButtons();}
     }
   }
 }
@@ -5857,6 +5863,7 @@ function toggleDoor(side){
   const why=doorBlocked(side);
   if(why){beep(90,.3,'sawtooth',.4);toast(why,1500);return;}
   d.closed=!d.closed;doorSound(d.closed);updateButtons();
+  (S.humanDoorT=S.humanDoorT||{})[side]=performance.now(); // CPU guards leave this door alone for a while
 }
 function toggleLight(side){
   if(!S.running||S.powerOut||S.downed)return;
@@ -8463,6 +8470,7 @@ function coopOnAct(pid,d){
     const dr=DOORS[d.side];if(!dr||dr.closed===!!d.v)return;
     if(d.v){const why=doorBlocked(d.side,g);if(why){coopSend(pid,{type:'COOP_TOAST',msg:why});return;}}
     dr.closed=!!d.v;doorSound(dr.closed);updateButtons();
+    (S.humanDoorT=S.humanDoorT||{})[d.side]=performance.now();
   } else if(d.act==='light'){
     if(d.side==='l')S.lLight=!!d.v;else if(d.side==='r')S.rLight=!!d.v;
     updateButtons();
