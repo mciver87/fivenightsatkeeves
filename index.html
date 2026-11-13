@@ -214,6 +214,9 @@ body{background:#000;overflow:hidden;width:100vw;height:100vh;font-family:'Couri
 @keyframes uvIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
 #upd-video .uv-skip{position:absolute;right:16px;bottom:2.4vh;padding:6px 14px;background:rgba(255,255,255,.12);border:1px solid #fff6;color:#fff;font:bold .8rem 'Courier New',monospace;border-radius:6px;cursor:pointer}
 #upd-video .uv-skip.done{background:#1aa37a;border-color:#5dffc8;font-size:1rem;padding:10px 20px;animation:escPulse 1.2s infinite}
+#statue-hud{position:fixed;top:108px;right:16px;z-index:40;display:none;padding:5px 11px;border:2px solid #ffcc33;border-radius:8px;background:rgba(40,28,0,.75);color:#ffe08a;font:bold 15px 'Courier New',monospace;text-shadow:0 0 6px #ffaa00}
+#game.in-lobby>#statue-hud{display:none!important}
+#upd-video .uv-help{position:absolute;top:2.2vh;right:16px;color:#ffe08a;font-size:.72rem;letter-spacing:1px;text-align:right;max-width:60vw}
 #upd-screen{position:fixed;inset:0;z-index:5;pointer-events:none}
 #upd-screen.horror{animation:updPulse 3.2s ease-in-out infinite}
 #upd-screen.frost{box-shadow:inset 0 0 90px 20px rgba(235,248,255,.55)}
@@ -5069,6 +5072,7 @@ function startGame(night,keepKeys=false){
   ['go-screen','win-screen','escape-screen','js-overlay','tablet'].forEach(id=>document.getElementById(id).style.display='none');
   // going on to the next night keeps the keys you found (and the ones still hidden stay put)
   if(keepKeys&&keyItems.length)keysCarryOver();else keysReset();
+  setTimeout(statueHud,0); // show the mini Keevy counter during an update
   friendsReset(!!(keepKeys&&keyItems.length));
   S.shield=myAbility('shield')?1:0; // Shield ability: the first hit each night is blocked
   invisFX();lkReset();
@@ -6716,11 +6720,13 @@ const UPD_THEMES=[
     emojis:['💀','🩸','👁️','🕯️','⚰️','🔪'],c:['#0a0000','#3a0000','#ff2222','#ffd0d0'],p:'embers',fog:0x1a0000,lights:[0xff1111,0x660000]},
   {id:'golden',kw:['gold','golden','rich','money','cash','coin','diamond','luxury','vip','royal','premium'],
     emojis:['💰','💎','👑','🪙','✨','🏆'],c:['#1a1200','#5a4200','#ffd84a','#fff8dc'],p:'sparkle',lights:[0xffd84a,0xffffff,0xffaa00]},
+  {id:'gross',kw:['poop','poopy','poo','toilet','stink','stinky','smelly','gross','slime','slimy','mud','muddy','fart','sewer','garbage','trash','yucky','icky','booger'],
+    emojis:['💩','🧻','🚽','🪰','🤢','🦨'],c:['#1a1206','#5a3a10','#9bd13a','#f2ffd6'],p:'flies',fog:0x3a3010,lights:[0x8a5a1a,0x9bd13a,0x6a4a10]},
   {id:'keevy',kw:['keevy','keeve','owl','animatronic','fnaf','five nights','anniversary'],
     emojis:['🦉','🎩','🍕','🎤','👾','⭐'],c:['#14080a','#5a1414','#ff3333','#ffd0d0'],p:'confetti',lights:[0xff3333,0xffaa00,0xffffff]}
 ];
 // words the game knows an emoji for, used to make any made-up update look right
-const UPD_WORDS={apple:'🍎',banana:'🍌',grape:'🍇',cherry:'🍒',lemon:'🍋',orange:'🍊',peach:'🍑',strawberry:'🍓',watermelon:'🍉',pineapple:'🍍',coconut:'🥥',avocado:'🥑',
+const UPD_WORDS={apple:'🍎',banana:'🍌',grape:'🍇',cherry:'🍒',lemon:'🍋',orange:'🍊',peach:'🍑',poop:'💩',poopy:'💩',toilet:'🚽',strawberry:'🍓',watermelon:'🍉',pineapple:'🍍',coconut:'🥥',avocado:'🥑',
   bread:'🍞',egg:'🥚',bacon:'🥓',pancake:'🥞',waffle:'🧇',popcorn:'🍿',noodle:'🍜',ramen:'🍜',soup:'🍲',salad:'🥗',sandwich:'🥪',burrito:'🌯',taco:'🌮',pizza:'🍕',burger:'🍔',fries:'🍟',
   milk:'🥛',juice:'🧃',soda:'🥤',coffee:'☕',tea:'🍵',honey:'🍯',cheese:'🧀',
   car:'🚗',truck:'🚚',bus:'🚌',train:'🚂',plane:'✈️',boat:'⛵',bike:'🚲',motorcycle:'🏍️',helicopter:'🚁',rocket:'🚀',
@@ -6833,7 +6839,7 @@ function updDrawParticle(ctx,th,q){
     case 'sand':ctx.fillStyle='rgba(255,220,150,.7)';ctx.fillRect(0,0,2,2);break;
     default: // leaves, petals, hearts, bats, notes, paws, emoji: draw the theme's emojis
       ctx.font=`${q.s*1.6}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
-      ctx.fillText({leaves:'🍂',petals:'🌸',hearts:'💖',bats:'🦇',notes:'🎵',paws:'🐾'}[th.p]||q.em,0,0);
+      ctx.fillText({leaves:'🍂',petals:'🌸',hearts:'💖',bats:'🦇',notes:'🎵',paws:'🐾',flies:'🪰'}[th.p]||q.em,0,0);
   }
   ctx.restore();
 }
@@ -6867,6 +6873,7 @@ const UPD_MOOD={
   music:{tint:0xff00cc,amt:.4,light:.8,amb:.85,fog:0x10051f,fogMul:1.3,flicker:.05},
   japan:{tint:0xffb7d0,amt:.35,light:1.05,amb:1.05,fog:0x1a0610,fogMul:1},
   medieval:{tint:0xffaa55,amt:.45,light:.75,amb:.8,fog:0x140a22,fogMul:1.6},
+  gross:{tint:0x9bd13a,amt:.45,light:.85,amb:.9,fog:0x4a4010,fogMul:2.6},
   night_:{tint:0,amt:0,light:1,amb:1,fog:null,fogMul:1}
 };
 // A tiny seeded random number generator, so every player's game puts the decorations in the same places
@@ -6899,7 +6906,7 @@ function updWebTex(){
 function updDecorateWorld(th){
   if(!scene)return;
   if(updWorld){scene.remove(updWorld.group);updRestoreMood();updWorld=null;}
-  if(!th){updScreen(null);return;}
+  if(!th){updScreen(null);updStatues=[];statueHud();return;}
   const grp=new THREE.Group();grp.name='update-decor';scene.add(grp);
   const rng=updRng(th.name.toLowerCase());
   const R=(a,b)=>a+(b-a)*rng(),RI=n=>(rng()*n)|0,pickR=a=>a[RI(a.length)];
@@ -7061,7 +7068,16 @@ function updDecorateWorld(th){
     golden(){n(10,'any',(x,z)=>B.chest(x,z));n(6,'in',(x,z)=>B.trophy(x,z));n(14,'in',(x,z)=>B.hang(pickR(['💎','👑','🪙']),R(.35,.6),x,z,0xffd84a));lights(.6);},
     lucky(){n(14,'any',(x,z)=>B.standee('🍀',R(.5,.9),x,z));n(6,'in',(x,z)=>B.chest(x,z));lights(.5);},
     newyear(){n(14,'any',(x,z)=>B.balloons(x,z,[0xffd84a,0xffffff,0x111111]));n(18,'in',(x,z)=>B.hang(pickR(['⭐','✨','🎉']),R(.3,.5),x,z));lights(1);},
-    keevy(){n(10,'in',(x,z)=>B.standee(pickR(['🦉','🎩','🍕']),R(.7,1.2),x,z));n(16,'in',(x,z)=>B.hang('🦉',R(.35,.55),x,z));lights(.6);}
+    keevy(){n(10,'in',(x,z)=>B.standee(pickR(['🦉','🎩','🍕']),R(.7,1.2),x,z));n(16,'in',(x,z)=>B.hang('🦉',R(.35,.55),x,z));lights(.6);},
+    gross(){ // Poopy's update: brown sludge everywhere, toilet paper streamers, flies and stinky green fumes
+      n(40,'any',(x,z)=>B.decal(updSplatTex('rgba(92,58,18,.92)'),R(.7,1.9),x,z,{roughness:.15,metalness:.1}));
+      nWall(18,w=>B.wallDecal(updSplatTex('rgba(92,58,18,.88)'),R(.6,1.3),R(.6,1.3),w,R(.4,1.8)));
+      n(22,'in',(x,z)=>{const top=WALL_H,len=R(1.2,2.6),tp=mesh(G.box(.14,len,.01),M(0xf4f2ea,{roughness:1}),0,0,0);tp.rotation.y=R(0,6.28);add(tp,x,top-len/2,z);
+        const ph=rng()*6;anims.push(t=>{tp.rotation.z=Math.sin(t*1.1+ph)*.08;});});
+      n(14,'any',(x,z)=>B.standee(pickR(['💩','💩','🚽','🧻']),R(.6,1.2),x,z));
+      n(12,'any',(x,z)=>{const f=B.sprite('🪰',.22,x,R(.8,1.8),z);const ph=rng()*6,y0=f.position.y;
+        anims.push(t=>{f.position.set(x+Math.sin(t*3.1+ph)*.6,y0+Math.sin(t*5+ph)*.15,z+Math.cos(t*2.7+ph)*.6);});});
+      n(10,'in',(x,z)=>{const g=B.sprite('💨',R(.6,1),x,R(.3,.8),z,{opacity:.5,color:0x9bd13a});const ph=rng()*6,y0=g.position.y;anims.push(t=>{g.position.y=y0+((t*.3+ph)%1)*.8;g.material.opacity=.5*(1-((t*.3+ph)%1));});});}
   };
   // themes without their own recipe borrow the closest one
   const ALIAS={hero:'party',pets:'spring',rainbow:'party',egypt:'egypt'};
@@ -7114,19 +7130,20 @@ function updDecorateWorld(th){
   const N=th.p==='rain'?500:260,pos=new Float32Array(N*3),seeds=[];
   for(let i=0;i<N;i++)seeds.push([rng()*30-15,rng()*6,rng()*30-15,.6+rng()*.8]);
   const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(pos,3));
-  const ptex=['snow','rain','stars','sparkle','embers','bubbles','sand'].includes(th.p)?sparkTex():updEmojiTex({leaves:'🍂',petals:'🌸',hearts:'💖',bats:'🦇',notes:'🎵',paws:'🐾'}[th.p]||th.emojis[0]);
+  const ptex=['snow','rain','stars','sparkle','embers','bubbles','sand'].includes(th.p)?sparkTex():updEmojiTex({leaves:'🍂',petals:'🌸',hearts:'💖',bats:'🦇',notes:'🎵',paws:'🐾',flies:'🪰'}[th.p]||th.emojis[0]);
   const pcol=th.p==='snow'?0xffffff:th.p==='rain'?0x9fd0ff:th.p==='embers'?0xff8822:th.p==='bubbles'?0xbffcff:['stars','sparkle'].includes(th.p)?th.lights[0]:0xffffff;
   const pts2=new THREE.Points(pg,new THREE.PointsMaterial({color:pcol,size:th.p==='rain'?.06:['snow','stars','sparkle','embers','bubbles','sand'].includes(th.p)?.12:.32,map:ptex,transparent:true,depthWrite:false,
-    blending:['leaves','petals','hearts','bats','notes','paws','confetti','pixels','emoji'].includes(th.p)?THREE.NormalBlending:THREE.AdditiveBlending}));
+    blending:['leaves','petals','hearts','bats','notes','paws','flies','confetti','pixels','emoji'].includes(th.p)?THREE.NormalBlending:THREE.AdditiveBlending}));
   pts2.frustumCulled=false;grp.add(pts2);
   updWorld.particles={pts:pts2,pos,seeds,outdoorOnly:th.snow||th.p==='rain'||th.p==='sand',up:th.p==='bubbles'||th.p==='embers',fall:th.p==='rain'?9:th.p==='snow'?.8:.5};
+  updBuildStatues(th,grp); // the 25 mini Keevy statues to collect
 }
 // A tint around the edges of your screen while you play: frost for winter, a dark bloody red for horror,
 // deep blue for the ocean... [colour, strength, 'full' tints the whole screen a little too]
 const UPD_VIG={winter:['220,240,255',.55],christmas:['200,40,40',.22],fall:['170,80,20',.32],halloween:['90,20,130',.55],horror:['80,0,0',.9],
   spring:['255,220,240',.22],summer:['255,230,150',.28],valentine:['255,100,160',.32],space:['40,20,100',.45],ocean:['0,90,140',.5,'full'],
   party:['255,80,200',.18],candy:['255,150,220',.26],tech:['0,255,200',.25],fire:['255,80,0',.42],night:['10,10,60',.5],rain:['60,80,110',.38,'full'],
-  dino:['40,90,20',.32],jungle:['30,90,20',.38],egypt:['200,140,60',.3],western:['200,120,50',.3],golden:['255,200,60',.28],medieval:['120,60,20',.35],japan:['255,183,208',.25]};
+  dino:['40,90,20',.32],jungle:['30,90,20',.38],egypt:['200,140,60',.3],western:['200,120,50',.3],golden:['255,200,60',.28],gross:['120,110,20',.45,'full'],medieval:['120,60,20',.35],japan:['255,183,208',.25]};
 function updScreen(th,vid){
   let el=document.getElementById('upd-screen');
   if(!th){if(el)el.remove();return;}
@@ -7180,6 +7197,7 @@ function updWorldTick(dt){
   }
   w.pts.geometry.attributes.position.needsUpdate=true;
   for(const f of updWorld.anims)f(t); // swaying, floating, swimming and flickering props
+  statueTick(dt,t);
   // twinkle the string lights
   if(updWorld.bulbs&&Math.random()<dt*2){updWorld.bulbs.material.color.setScalar(.75+Math.random()*.25);}
 }
@@ -7204,11 +7222,17 @@ function tsMakeUpdate(v){
   if(!isOwnerName(tsGetName()))return;
   const name=(v===undefined?document.getElementById('tsUpdateInput').value:v).trim().slice(0,60);
   const err=document.getElementById('tsUpdateErr');err.textContent='';
+  const was=UPD;
   applyUpdate(name);
   try{localStorage.setItem('keevys_update',name);}catch(e){}
-  if(LAN_MODE)fetch('/lan-update?owner=KEEVE&set='+encodeURIComponent(name)+'&costume='+encodeURIComponent(wornCostume()||''),{cache:'no-store'}).then(r=>r.json()).then(j=>{updSeen=j.v||'';}).catch(()=>{err.textContent='Couldn\'t reach the LAN server. Only this computer got the update.';});
+  if(LAN_MODE)fetch('/lan-update?owner=KEEVE&set='+encodeURIComponent(name)+'&costume='+encodeURIComponent(wornCostume()||''),{cache:'no-store'}).then(r=>r.json()).then(j=>{
+    updSeen=j.v||'';updV=j.v||'';try{localStorage.setItem('keevys_update_seen',updSeen);}catch(e){}
+    // taking an update down: the goodbye video with the top 3 statue collectors
+    if(!name&&j.ended&&was)updShowVideo(updThemeFor(j.ended),wornCostume(),{farewell:true,top:j.top||[]});
+  }).catch(()=>{err.textContent='Couldn\'t reach the LAN server. Only this computer got the update.';});
+  else if(!name&&was)setTimeout(()=>updShowVideo(was,wornCostume(),{farewell:true,top:[]}),300);
   if(name)setTimeout(()=>updShowVideo(UPD,wornCostume()),400); // the owner sees the announcement too
-  toast(name?`📢 ${updTitleText(name)} is out! Everyone's game is getting decorated.`:'🧹 The update was taken down.',3500);
+  toast(name?`📢 ${updTitleText(name)} is out! Everyone's game is getting decorated.`:'🧹 The update is coming down. Time to announce the top statue collectors!',3500);
   if(name)[523,659,784,1047,1319].forEach((f,i)=>setTimeout(()=>beep(f,.12,'triangle',.25),i*90));
   tsBack();
 }
@@ -7220,20 +7244,84 @@ function applyUpdate(name){
   updDecorateTitle(th);
   updDecorateWorld(th);
 }
-// a new release (different stamp than this browser has seen) logs everyone off and plays the announcement video
-let updSeen=null;try{updSeen=localStorage.getItem('keevys_update_seen');}catch(e){}
+// a new release (different stamp than this browser has seen) logs everyone off and plays the announcement video;
+// taking an update down plays the goodbye video that announces the top 3 mini Keevy statue collectors
+let updSeen=null,updV='';try{updSeen=localStorage.getItem('keevys_update_seen');}catch(e){}
 function loadUpdate(){
   if(!LAN_MODE)return;
   fetch('/lan-update',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{
     if(!j)return;
-    applyUpdate(j.name||'');
     const v=j.v||'';
-    if(j.name&&v&&v!==updSeen&&v!=='0'){
+    if(j.name)updV=v;
+    applyUpdate(j.name||'');
+    if((j.name||j.ended)&&v&&v!==updSeen&&v!=='0'){
       const first=updSeen===null; // a brand-new browser just shows the decorations, no surprise video
       updSeen=v;try{localStorage.setItem('keevys_update_seen',v);}catch(e){}
-      if(!first&&!updVideo)updShowVideo(UPD,j.costume||'ownersuit');
+      if(!first&&!updVideo){
+        if(j.name)updShowVideo(UPD,j.costume||'ownersuit');
+        else updShowVideo(updThemeFor(j.ended),j.costume||'ownersuit',{farewell:true,top:j.top||[]});
+      }
     } else if(updSeen===null){updSeen=v;try{localStorage.setItem('keevys_update_seen',v);}catch(e){}}
   }).catch(()=>{});
+}
+
+// ═══ MINI KEEVY STATUES ═══
+// Every update hides 25 little golden Keevy statues around the property (the same spots for everyone).
+// Walk into one to collect it. The LAN server keeps score, and when the owner takes the update down,
+// the goodbye video announces the top 3 collectors.
+const STATUE_COUNT=25;
+let updStatues=[];
+function statueKey(){return 'keevys_statues_'+(updV||(UPD?UPD.name:''));}
+function statueGot(){try{return new Set(JSON.parse(localStorage.getItem(statueKey())||'[]'));}catch(e){return new Set();}}
+function buildMiniStatue(){
+  const g=new THREE.Group(),gold=new THREE.MeshStandardMaterial({color:0xffd24a,metalness:.45,roughness:.3,emissive:0x7a4a00,emissiveIntensity:.8});
+  mesh(G.cyl(.22,.26,.22,14),M(0x3a2a3a,{roughness:.4,metalness:.3}),0,.11,0,g);          // little marble pedestal
+  mesh(G.sph(.17,14),gold,0,.38,0,g).scale.set(1,1.15,.9);                                // body
+  mesh(G.sph(.14,14),gold,0,.62,0,g);                                                     // head
+  [-1,1].forEach(s=>{const t=mesh(G.cone(.04,.12,6),gold,s*.09,.75,0,g);t.rotation.z=-s*.5; // ear tufts
+    mesh(G.sph(.035,8),M(0x111111,{roughness:.2}),s*.05,.64,.11,g);});                    // eyes
+  mesh(G.cone(.025,.06,6),M(0xff8a1e),0,.59,.14,g).rotation.x=Math.PI/2;                  // beak
+  mesh(G.cyl(.06,.06,.1,10),M(0x111111),0,.79,0,g);mesh(G.cyl(.09,.09,.015,12),M(0x111111),0,.74,0,g); // tiny top hat
+  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:sparkTex(),color:0xffd84a,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.6}));
+  glow.scale.set(1.2,1.2,1);glow.position.y=.5;g.add(glow);g.userData.glow=glow;
+  return g;
+}
+function updBuildStatues(th,grp){
+  updStatues=[];
+  const rng=updRng(th.name.toLowerCase()+'|statues'),got=statueGot();
+  const cells=[];
+  for(let r=0;r<GH;r++)for(let c=0;c<GW;c++){if(grid[r][c]!==0)continue;const x=cc(c),z=cc(r);if(inOffice(x,z)||doorAt(c,r))continue;cells.push([x,z]);}
+  for(let i=0;i<STATUE_COUNT&&cells.length;i++){
+    const k=(rng()*cells.length)|0,[x,z]=cells.splice(k,1)[0],id='s'+i;
+    const m=buildMiniStatue();m.position.set(x+(rng()-.5)*.8,floorH(x,z),z+(rng()-.5)*.8);m.rotation.y=rng()*6.28;grp.add(m);
+    const st={id,m,x:m.position.x,z:m.position.z,got:got.has(id),ph:rng()*6};m.visible=!st.got;updStatues.push(st);
+  }
+  statueHud();
+}
+function statueHud(){
+  let el=document.getElementById('statue-hud');
+  if(!el){el=document.createElement('div');el.id='statue-hud';document.getElementById('game').appendChild(el);}
+  const on=!!UPD&&updStatues.length&&S.running&&!isAnimatronicPlayer;
+  el.style.display=on?'block':'none';
+  if(on)el.textContent=`🦉 ${updStatues.filter(s=>s.got).length}/${updStatues.length} MINI KEEVYS`;
+}
+function statueTick(dt,t){
+  if(!updStatues.length)return;
+  for(const s of updStatues){if(s.got)continue;s.m.rotation.y+=dt*.8;s.m.position.y=floorH(s.x,s.z)+Math.sin(t*2+s.ph)*.05;s.m.userData.glow.material.opacity=.4+Math.sin(t*3+s.ph)*.2;}
+  if(!S.running||S.dead||S.downed||isAnimatronicPlayer||S.camUp)return;
+  for(const s of updStatues){
+    if(s.got||Math.hypot(P.x-s.x,P.z-s.z)>1.1)continue;
+    s.got=true;s.m.visible=false;
+    const got=statueGot();got.add(s.id);try{localStorage.setItem(statueKey(),JSON.stringify([...got]));}catch(e){}
+    [784,988,1319,1568].forEach((f,i)=>setTimeout(()=>beep(f,.1,'triangle',.25),i*70));
+    const mine=updStatues.filter(x=>x.got).length;
+    statueHud();
+    toast(`🦉 You found a mini Keevy statue! (${mine}/${updStatues.length})`,2400);
+    if(LAN_MODE)fetch(`/lan-statues?name=${encodeURIComponent(MY_NAME||tsGetName()||'Guard')}&got=${s.id}&costume=${encodeURIComponent(wornCostume()||'')}`,{cache:'no-store'}).then(r=>r.json()).then(j=>{
+      const me=(MY_NAME||tsGetName()||'').toUpperCase(),rank=(j.top||[]).findIndex(p=>String(p.name).toUpperCase()===me)+1;
+      if(rank>0&&rank<=3)setTimeout(()=>toast(`🏆 You're #${rank} on the statue leaderboard! Keep collecting!`,2600),1200);
+    }).catch(()=>{});
+  }
 }
 // ── The update announcement video ──
 // Everyone gets logged off and watches a little show the game makes up on the spot: the owner, in their outfit,
@@ -7274,7 +7362,8 @@ const UPD_TALK={
   rain:["A big storm rolled in over the pizzeria. Hear that thunder?","Bring an umbrella to the parking lot. And maybe a flashlight."],
   horror:["This is our SCARIEST update ever. Are you brave enough?","The lights flicker. The halls creak. Good luck, guards."],
   golden:["Everything is GOLDEN! This is the fanciest update ever made.","Golden Keevy approves. And Golden Keevy never approves."],
-  keevy:["This one is ALL about Keevy, the best owl in the whole world!","Keevy's hat says hi. It always says hi."]
+  keevy:["This one is ALL about Keevy, the best owl in the whole world!","Keevy's hat says hi. It always says hi."],
+  gross:["Poopy took over the whole pizzeria! It's SO gross in here!","Watch where you step, guards. Seriously. Watch where you step.","There are flies everywhere and the whole place smells. Poopy has never been happier.","We hung toilet paper from the ceiling. You're welcome?"]
 };
 function pick(a){return a[(Math.random()*a.length)|0];}
 function updWriteScript(th){
@@ -7297,108 +7386,178 @@ function updWriteScript(th){
   if(th.pumpkins)deco.push('Count the pumpkins. Then count them again. Did one move?');
   deco.sort(()=>Math.random()-.5);
   lines.push(deco[0]);if(talk.length<2)lines.push(deco[1]);
+  lines.push(pick([`And look out! There are ${STATUE_COUNT} golden mini Keevy statues hidden all over the pizzeria. Whoever collects the most wins when the update ends!`,`Oh, and I hid ${STATUE_COUNT} mini Keevy statues around the building. Find the most and you'll be on stage when this update ends!`]));
   lines.push(pick([`Little Keevy already popped out of the hat to check it out. He gives it five stars!`,`Keevy saw it and he's SO happy. When he stands still, anyway.`,`The animatronics are excited too. Maybe a little TOO excited.`]));
   lines.push(pick([`So get back in there, survive the night, and enjoy the ${title}!`,`That's all for now. Go play the ${title}, and remember: Keevy is watching!`,`Thanks for playing Five Nights at Keevy's. See you on the night shift!`]));
   return lines;
 }
+// The goodbye script when the owner takes an update down: a look back, then the top 3 statue collectors
+function updWriteFarewell(th,top){
+  const title=updTitleText(th.name),lines=[];
+  lines.push(pick([`Hey, everybody! It's KEEVE again, the owner of Five Nights at Keevy's!`,`Attention, night guards! KEEVE here with some big news!`]));
+  lines.push(pick([`The ${title} is coming to an end tonight.`,`It's time to say goodbye to the ${title}.`,`Sadly, the ${title} is packing up and leaving the pizzeria.`]));
+  const talk=[];th.themes.forEach(id=>(UPD_TALK[id]||[]).forEach(l=>talk.push(l)));talk.sort(()=>Math.random()-.5);
+  if(talk[0])lines.push(pick(['Remember this? ','We had so much fun. ','What a time. '])+talk[0]);
+  lines.push(pick([`Thank you all SO much for playing it!`,`You guys made this update amazing. Thank you!`,`Every single one of you made this the best update ever.`]));
+  if(!top.length){
+    lines.push(`Nobody found a single mini Keevy statue this time... Next update, go find them all!`);
+  } else {
+    lines.push(pick([`And now, the moment you've all been waiting for...`,`But first, it's time for the BIG announcement!`]));
+    lines.push(`Here are our top ${top.length>=3?'three':top.length} Keevy's Pizzeria champions, who collected the most mini Keevy statues!`);
+    const place=['FIRST','SECOND','THIRD'];
+    for(let i=Math.min(3,top.length)-1;i>=0;i--){
+      const p=top[i],n=p.n===1?'1 statue':p.n+' statues';
+      lines.push({award:i,text:i===0?`And in ${place[i]} place... with ${n}... it's ${p.name}!!!`:`In ${place[i]} place, with ${n}: ${p.name}!`});
+    }
+    lines.push(pick([`Give it up for our champions! Come on up here, you three!`,`Congratulations! Everybody, cheer for our winners!`]));
+  }
+  lines.push(pick([`See you all in the next update. And remember: Keevy is watching!`,`Thanks for playing Five Nights at Keevy's. Stay tuned for what's next!`]));
+  return lines;
+}
 let updVideo=null;
-function updShowVideo(th,costume){
+// The update video. Players who aren't the owner sit in the crowd and can look around (move the mouse);
+// the owner walks around on stage (WASD + mouse) while the game says the lines for them.
+// opts.farewell: the goodbye show, which ends by bringing the top 3 statue collectors up onto podiums.
+function updShowVideo(th,costume,opts){
+  opts=opts||{};
   if(!th||updVideo||typeof THREE==='undefined')return;
+  // (the name typed on the title screen is the player's current name)
+  const isOwner=isOwnerName(tsGetName()||MY_NAME);
+  const myName=(tsGetName()||MY_NAME||'').toUpperCase();
   // log everyone off whatever they were doing
   const wasPlaying=S.running||lobbyActive||(typeof caveActive!=='undefined'&&caveActive);
   try{if(typeof caveActive!=='undefined'&&caveActive&&typeof caveLeave==='function')caveLeave();}catch(e){}
   try{if(lobbyActive)tsLeaveLobby();}catch(e){}
   try{if(S.running||document.getElementById('game').style.display!=='none')toTitle();}catch(e){}
   unlockMouse();
-  // the stage
+  const farewell=!!opts.farewell,top=(opts.top||[]).slice(0,3);
   const ov=document.createElement('div');ov.id='upd-video';
   ov.innerHTML=`<canvas></canvas><div class="uv-bar top"></div><div class="uv-bar bot"></div>
-    <div class="uv-tag">📺 UPDATE ANNOUNCEMENT${wasPlaying?' · you were logged off for the update':''}</div>
-    <div class="uv-title"><div>${th.emojis.slice(0,3).join(' ')}</div><b>${coopEsc(updTitleText(th.name))}</b><span>presented by KEEVE 👑</span></div>
+    <div class="uv-tag">📺 ${farewell?'UPDATE GOODBYE SHOW':'UPDATE ANNOUNCEMENT'}${wasPlaying?' · you were logged off for the update':''}</div>
+    <div class="uv-help">${isOwner?'👑 You\'re on stage! WASD to walk around · move the mouse to look · the game says your lines':'🎟️ You\'re in the crowd · move the mouse to look around'}</div>
+    <div class="uv-title"><div>${th.emojis.slice(0,3).join(' ')}</div><b>${coopEsc(updTitleText(th.name))}</b><span>${farewell?'the goodbye show · ':''}presented by KEEVE 👑</span></div>
     <div class="uv-sub"></div><button class="uv-skip">SKIP ▶</button>`;
   document.body.appendChild(ov);
   const cv=ov.querySelector('canvas'),r=new THREE.WebGLRenderer({canvas:cv,antialias:true});
   r.setPixelRatio(Math.min(2,devicePixelRatio||1));
-  const sc=new THREE.Scene();sc.background=new THREE.Color(th.c[0]);sc.fog=new THREE.Fog(new THREE.Color(th.c[0]),12,26);
-  sc.add(new THREE.HemisphereLight(0xffffff,0x332244,.7));
-  const spot=new THREE.SpotLight(0xffffff,2.2,20,Math.PI/6,.5,1);spot.position.set(0,6,4);spot.target.position.set(0,1,0);sc.add(spot,spot.target);
+  const sc=new THREE.Scene();sc.background=new THREE.Color(th.c[0]);sc.fog=new THREE.Fog(new THREE.Color(th.c[0]),16,34);
+  sc.add(new THREE.HemisphereLight(0xffffff,0x332244,.75));
+  const spot=new THREE.SpotLight(0xffffff,2.2,22,Math.PI/5,.5,1);spot.position.set(0,7,5);spot.target.position.set(0,1,0);sc.add(spot,spot.target);
   const acc=new THREE.Color(th.c[2]);
-  [-1,1].forEach(s=>{const sl=new THREE.SpotLight(acc,1.6,18,Math.PI/7,.6,1);sl.position.set(s*5,5,3);sl.target.position.set(s*.5,0,0);sc.add(sl,sl.target);});
-  // stage floor, curtains and banner
-  const floor=new THREE.Mesh(new THREE.CylinderGeometry(4.2,4.4,.4,40),new THREE.MeshStandardMaterial({color:0x2a1430,roughness:.7}));floor.position.y=-.2;sc.add(floor);
+  [-1,1].forEach(s=>{const sl=new THREE.SpotLight(acc,1.6,20,Math.PI/6,.6,1);sl.position.set(s*6,6,4);sl.target.position.set(s*.5,0,0);sc.add(sl,sl.target);});
+  // the stage: floor, curtains, banner, the update's emojis and lights
+  const floor=new THREE.Mesh(new THREE.CylinderGeometry(4.6,4.8,.8,40),new THREE.MeshStandardMaterial({color:0x2a1430,roughness:.7}));floor.position.y=-.4;sc.add(floor);
   const curtTex=canvasTex(256,64,(g,w,h)=>{for(let x=0;x<w;x++){const v=Math.floor(60+50*Math.sin(x*.25));g.fillStyle=`rgb(${v+40},${(v*.1)|0},${(v*.15)|0})`;g.fillRect(x,0,1,h);}},4,1);
-  const curt=new THREE.Mesh(new THREE.PlaneGeometry(14,7),new THREE.MeshStandardMaterial({map:curtTex,color:new THREE.Color(th.c[1]).lerp(new THREE.Color(0xffffff),.35),roughness:1}));curt.position.set(0,3,-3);sc.add(curt);
-  const ban=textPlane(5.4,.85,updTitleText(th.name),{bg:th.c[1],color:th.c[3],border:th.c[2],glow:true,size:60});ban.position.set(0,4.15,-2.9);sc.add(ban);
-  // the update's emojis standing on both sides of the stage, and lights overhead
+  const curt=new THREE.Mesh(new THREE.PlaneGeometry(16,8),new THREE.MeshStandardMaterial({map:curtTex,color:new THREE.Color(th.c[1]).lerp(new THREE.Color(0xffffff),.35),roughness:1}));curt.position.set(0,3.5,-3.4);sc.add(curt);
+  const ban=textPlane(5.4,.85,updTitleText(th.name),{bg:th.c[1],color:th.c[3],border:th.c[2],glow:true,size:60});ban.position.set(0,4.7,-3.3);sc.add(ban);
   th.emojis.slice(0,6).forEach((em,i)=>{const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:updEmojiTex(em),transparent:true}));const s=i%2?1:-1,k=(i>>1);
-    sp.scale.set(1.3,1.3,1);sp.position.set(s*(2.6+k*1.2),.65+k*.15,-1.2-k*.5);sc.add(sp);});
-  const bulbs=[];for(let i=0;i<22;i++){const b=new THREE.Mesh(new THREE.SphereGeometry(.08,8,6),new THREE.MeshBasicMaterial({color:th.lights[i%th.lights.length]}));b.position.set(-6.3+i*.6,5.4-Math.sin(i/21*Math.PI)*.6,-2.6);sc.add(b);bulbs.push(b);}
-  // falling particles
-  const N=160,pp=new Float32Array(N*3),seeds=[];for(let i=0;i<N;i++){seeds.push([Math.random()*14-7,Math.random()*8,Math.random()*6-4,.5+Math.random()]);}
+    sp.scale.set(1.3,1.3,1);sp.position.set(s*(3.2+k*1.1),.65+k*.15,-1.6-k*.5);sc.add(sp);});
+  const bulbs=[];for(let i=0;i<26;i++){const b=new THREE.Mesh(new THREE.SphereGeometry(.08,8,6),new THREE.MeshBasicMaterial({color:th.lights[i%th.lights.length]}));b.position.set(-7.5+i*.6,6.1-Math.sin(i/25*Math.PI)*.6,-3);sc.add(b);bulbs.push(b);}
+  // the crowd: rows of theatre seats facing the stage, full of guards in all kinds of outfits
+  const seatM=new THREE.MeshStandardMaterial({color:0x7a1020,roughness:.8}),rows=[[6,0],[7.6,.75],[9.2,1.5],[10.8,2.25]]; // stadium seating, so everyone can see the stage
+  const looks=Object.keys(SHOP_ITEMS).filter(id=>!SHOP_ITEMS[id].ownerOnly&&!SHOP_ITEMS[id].creatorOnly);
+  const crowd=[],mySeat={x:0,y:0,z:0};
+  rows.forEach(([z,y],ri)=>{
+    mesh(G.box(15,y+.01,1.6),M(0x1a1020),0,(y-.01)/2-.4,z,sc);
+    for(let i=0;i<9;i++){const x=-6+i*1.5;
+      const seat=new THREE.Group();seat.position.set(x,y-.4,z);sc.add(seat);
+      mesh(G.box(.9,.12,.8),seatM,0,.55,0,seat);mesh(G.box(.9,.9,.12),seatM,0,.95,.38,seat);
+      if(ri===1&&i===4){mySeat.x=x;mySeat.y=y-.4;mySeat.z=z;continue;} // your seat
+      if((i*7+ri*3)%5===4||(ri===0&&i===4))continue; // a few empty seats (and nobody blocks your view)
+      const a=buildGuardAvatar('crowd','Guard',pick(looks),0x334466,true);a.scale.setScalar(1.05);a.position.set(x,y-.4,z-.05); // facing the stage
+      const pp=a.userData.parts||{};
+      sc.add(a);crowd.push({a,pp,ph:Math.random()*6});
+    }
+  });
+  const N=160,pp=new Float32Array(N*3),seeds=[];for(let i=0;i<N;i++){seeds.push([Math.random()*16-8,Math.random()*9,Math.random()*14-5,.5+Math.random()]);}
   const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(pp,3));
   const em=['snow','rain','stars','sparkle','embers','bubbles','sand'].includes(th.p);
-  const parts=new THREE.Points(pg,new THREE.PointsMaterial({size:em?.14:.4,map:em?sparkTex():updEmojiTex({leaves:'🍂',petals:'🌸',hearts:'💖',bats:'🦇',notes:'🎵',paws:'🐾'}[th.p]||th.emojis[1%th.emojis.length]),transparent:true,depthWrite:false,color:th.p==='snow'?0xffffff:em?th.lights[0]:0xffffff,blending:em?THREE.AdditiveBlending:THREE.NormalBlending}));
-  sc.add(parts);
-  // the owner, in their outfit
-  const owner=buildGuardAvatar('owner','KEEVE',costume||'ownersuit',0x334466,true);owner.scale.setScalar(1.5);sc.add(owner);
+  sc.add(new THREE.Points(pg,new THREE.PointsMaterial({size:em?.14:.4,map:em?sparkTex():updEmojiTex({leaves:'🍂',petals:'🌸',hearts:'💖',bats:'🦇',notes:'🎵',paws:'🐾',flies:'🪰'}[th.p]||th.emojis[1%th.emojis.length]),transparent:true,depthWrite:false,color:th.p==='snow'?0xffffff:em?th.lights[0]:0xffffff,blending:em?THREE.AdditiveBlending:THREE.NormalBlending})));
+  // the owner (everyone else sees the owner walk out and talk; the owner plays in first person)
+  const owner=buildGuardAvatar('owner','KEEVE',costume||'ownersuit',0x334466,true);owner.scale.setScalar(1.5);sc.add(owner);owner.visible=!isOwner;
   const P0=owner.userData.parts||{};
-  const cam=new THREE.PerspectiveCamera(40,1,.1,60);
-  const lines=updWriteScript(th);
-  let li=-1,lineT=0,lineDur=0,t0=performance.now(),last=t0,raf=0,done=false;
+  // podiums and the top 3 collectors (they appear when they're announced)
+  const podiums=[];
+  if(farewell&&top.length){
+    const spots=[[0,1.1],[-1.9,.75],[1.9,.5]],medal=[0xffd84a,0xc8d0d8,0xcd7f32];
+    top.forEach((p,i)=>{
+      const [x,h]=spots[i];
+      mesh(G.box(1.4,h,1.2),M(medal[i],{metalness:.6,roughness:.3}),x,h/2,-1.4,sc);
+      const num=textPlane(.7,.5,String(i+1),{bg:'#111111',color:'#ffd84a',size:200});num.position.set(x,h/2,-.79);sc.add(num);
+      const a=buildGuardAvatar('win'+i,p.name,p.costume||'',0x334466,false);a.scale.setScalar(1.4);a.position.set(x,h,-1.4);a.rotation.y=Math.PI;a.visible=false;sc.add(a);
+      if(a.userData.nTag)a.userData.nTag.rotation.y=Math.PI; // so the crowd can read the name
+      podiums.push({a,pp:a.userData.parts||{},x,h,shown:false,me:String(p.name).toUpperCase()===myName,t:0});
+    });
+  }
+  // camera and controls
+  const cam=new THREE.PerspectiveCamera(55,1,.05,80);
+  const view={yaw:isOwner?Math.PI:0,pitch:isOwner?-.05:-.12,x:0,z:2.6,keys:{}}; // the owner starts facing the crowd
+  const onMove=e=>{if(document.pointerLockElement===cv||e.buttons){view.yaw-=e.movementX*.003;view.pitch=Math.max(-.9,Math.min(.6,view.pitch-e.movementY*.003));}};
+  const onKey=(e,dn)=>{view.keys[e.code]=dn;};
+  const kd=e=>onKey(e,true),ku=e=>onKey(e,false);
+  cv.addEventListener('click',()=>{try{cv.requestPointerLock();}catch(e){}});
+  addEventListener('mousemove',onMove);addEventListener('keydown',kd);addEventListener('keyup',ku);
+  const lines=farewell?updWriteFarewell(th,top):updWriteScript(th);
+  let li=-1,lineT=0,lineDur=0,t0=performance.now(),last=t0,raf=0,done=false,cheerT=0,onPodium=null;
   const sub=ov.querySelector('.uv-sub'),titleEl=ov.querySelector('.uv-title');
+  const cheer=()=>{cheerT=2.4;[523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.1,'triangle',.18),i*80));};
   const say=i=>{
-    li=i;lineT=0;const txt=lines[i];lineDur=Math.max(3.2,1.2+txt.split(/\s+/).length*.42);
+    li=i;lineT=0;const L=lines[i],txt=typeof L==='string'?L:L.text;
+    lineDur=Math.max(3.2,1.2+txt.split(/\s+/).length*.42)+(typeof L==='string'?0:1.2);
     sub.textContent=txt;sub.classList.remove('show');void sub.offsetWidth;sub.classList.add('show');
     try{if(window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(txt.replace(/\p{Extended_Pictographic}/gu,''));u.rate=1.05;u.pitch=1.05;speechSynthesis.speak(u);}}catch(e){}
+    if(typeof L!=='string'){const pd=podiums[L.award];if(pd){pd.shown=true;pd.a.visible=true;cheer();
+      if(pd.me){onPodium=pd;toast(`🏆 That's YOU! You're up on stage in ${['1st','2nd','3rd'][L.award]} place!`,4000);}}}
+    if(/cheer|give it up/i.test(txt))cheer();
   };
+  const cleanup=()=>{removeEventListener('mousemove',onMove);removeEventListener('keydown',kd);removeEventListener('keyup',ku);try{if(document.pointerLockElement)document.exitPointerLock();}catch(e){}};
   const finish=()=>{
-    if(done)return;done=true;cancelAnimationFrame(raf);try{speechSynthesis.cancel();}catch(e){}
-    sub.textContent=`${th.emojis[0]} The ${updTitleText(th.name)} is out NOW! ${th.emojis[0]}`;sub.classList.add('show');
-    const sk=ov.querySelector('.uv-skip');sk.textContent='▶ BACK TO THE GAME';sk.classList.add('done');
-    sk.onclick=close;
-    setTimeout(()=>{if(updVideo)renderOnce();},0);
+    if(done)return;done=true;try{speechSynthesis.cancel();}catch(e){}
+    podiums.forEach(p=>{p.shown=true;p.a.visible=true;});
+    sub.textContent=farewell?`${th.emojis[0]} Goodbye, ${updTitleText(th.name)}! ${th.emojis[0]}`:`${th.emojis[0]} The ${updTitleText(th.name)} is out NOW! ${th.emojis[0]}`;sub.classList.add('show');
+    const sk=ov.querySelector('.uv-skip');sk.textContent='▶ BACK TO THE GAME';sk.classList.add('done');sk.onclick=close;
   };
   const close=()=>{
-    try{speechSynthesis.cancel();}catch(e){}cancelAnimationFrame(raf);
+    try{speechSynthesis.cancel();}catch(e){}cancelAnimationFrame(raf);cleanup();
     try{r.dispose();r.forceContextLoss();}catch(e){}
     ov.remove();updVideo=null;
-    if(wasPlaying)toast(`📢 You were logged off for the ${updTitleText(th.name)}. Jump back in and check it out!`,5000);
+    if(wasPlaying)toast(`📢 You were logged off for the ${updTitleText(th.name)}${farewell?' goodbye show':''}. Jump back in!`,5000);
   };
   ov.querySelector('.uv-skip').onclick=()=>{if(done)close();else finish();};
-  const resize=()=>{const w=innerWidth,h=innerHeight;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();};
-  const renderOnce=()=>{resize();r.render(sc,cam);};
+  const resize=()=>{const w=innerWidth,h=innerHeight;if(cv.width!==Math.floor(w*r.getPixelRatio())){r.setSize(w,h,false);}cam.aspect=w/h;cam.updateProjectionMatrix();};
+  const wave=(pp,t,ph,big)=>{if(!pp.arms)return;pp.arms[1].rotation.z=2.5+Math.sin(t*8+ph)*.4;pp.arms[1].rotation.x=0;if(big){pp.arms[0].rotation.z=-2.5-Math.sin(t*8+ph+1)*.4;}};
   const frame=()=>{
     raf=requestAnimationFrame(frame);
     const now=performance.now(),t=(now-t0)/1000,dt=Math.min(.1,(now-last)/1000);last=now;
-    // title card for the first 2.6 seconds, then the owner walks out and starts talking
     titleEl.classList.toggle('show',t<2.6);
+    // the owner walks out from the side, then faces the crowd and talks with their hands
     const walkIn=Math.min(1,Math.max(0,(t-1.4)/2));
-    owner.position.set(-5+walkIn*5,0,0);
-    // walks in from the side, then turns to face the camera (avatars face -z)
-    if(walkIn<1)owner.rotation.y=-Math.PI/2;else owner.rotation.y=Math.PI+Math.sin(t*.6)*.15;
     const walking=walkIn>0&&walkIn<1;
+    owner.position.set(-5+walkIn*5,walking?Math.abs(Math.sin(t*9))*.05:Math.sin(t*2)*.01,.8);
+    owner.rotation.y=walkIn<1?-Math.PI/2:Math.PI+Math.sin(t*.6)*.25;
     if(P0.legs)P0.legs.forEach((l,i)=>l.rotation.x=walking?Math.sin(t*9+i*Math.PI)*.5:0);
-    if(P0.arms){
-      P0.arms[0].rotation.x=walking?Math.sin(t*9)*.4:Math.sin(t*1.7)*.12;
-      // the right arm gestures while talking
-      P0.arms[1].rotation.x=walking?-Math.sin(t*9)*.4:-.9-Math.sin(t*3.1)*.35;P0.arms[1].rotation.z=walking?.1:.5+Math.sin(t*2.3)*.15;
-    }
-    if(P0.head)P0.head.position.y=1.15+(li>=0&&!walking?Math.abs(Math.sin(t*9))*.025:0);
-    owner.position.y=walking?Math.abs(Math.sin(t*9))*.05:Math.sin(t*2)*.01;
+    if(P0.arms){P0.arms[0].rotation.x=walking?Math.sin(t*9)*.4:Math.sin(t*1.7)*.12;
+      P0.arms[1].rotation.x=walking?-Math.sin(t*9)*.4:-.9-Math.sin(t*3.1)*.35;P0.arms[1].rotation.z=walking?.1:.5+Math.sin(t*2.3)*.15;}
     (owner.userData.fx||[]).forEach(f=>f(t));
-    // camera: wide shot, then a close-up, then a low shot, switching with each line
-    const shot=walkIn<1?0:(li<0?0:li%3);
-    const tgt=shot===0?[0,2.2,9,0,1.6]:shot===1?[1.2,2.3,4.2,0,2.0]:[-1.6,.9,5.5,0,2.1];
-    cam.position.set(tgt[0]+Math.sin(t*.3)*.2,tgt[1],tgt[2]);cam.lookAt(tgt[3],tgt[4],0);
+    // the crowd bounces and waves when there's something to cheer about
+    cheerT=Math.max(0,cheerT-dt);
+    crowd.forEach(c=>{c.a.position.y=(c.a.userData.y0=c.a.userData.y0??c.a.position.y)+(cheerT>0?Math.abs(Math.sin(t*10+c.ph))*.12:0);
+      if(c.pp.arms){if(cheerT>0)wave(c.pp,t,c.ph,true);else{c.pp.arms[0].rotation.z=-.1;c.pp.arms[1].rotation.z=.1;}}});
+    // the winners wave from their podiums
+    podiums.forEach((p,i)=>{if(!p.shown)return;p.t+=dt;const s=Math.min(1,p.t*3);p.a.scale.setScalar(1.4*s);wave(p.pp,t,i,true);p.a.position.y=p.h+Math.abs(Math.sin(t*6+i))*.06;});
+    // camera: the owner walks the stage; a winner stands on their podium; everyone else sits in the crowd
+    if(isOwner&&!onPodium){
+      const k=view.keys,f=(k.KeyW?1:0)-(k.KeyS?1:0),s=(k.KeyD?1:0)-(k.KeyA?1:0);
+      if(f||s){const fx=-Math.sin(view.yaw),fz=-Math.cos(view.yaw),rx=Math.cos(view.yaw),rz=-Math.sin(view.yaw);view.x+=(fx*f+rx*s)*3*dt;view.z+=(fz*f+rz*s)*3*dt;}
+      const d=Math.hypot(view.x,view.z);if(d>4.2){view.x*=4.2/d;view.z*=4.2/d;}
+      cam.position.set(view.x,2.5,view.z);
+    } else if(onPodium){cam.position.set(onPodium.x,onPodium.h+2.3,-1.4+.3);if(!view.turned){view.yaw=Math.PI;view.pitch=-.15;view.turned=true;}}
+    else cam.position.set(mySeat.x,mySeat.y+2.05,mySeat.z);
+    cam.rotation.order='YXZ';cam.rotation.set(view.pitch,view.yaw,0);
     bulbs.forEach((b,i)=>b.material.color.setHex(th.lights[(i+Math.floor(t*2))%th.lights.length]));
-    for(let i=0;i<N;i++){const s=seeds[i];s[1]=(s[1]-(th.p==='bubbles'||th.p==='embers'?-1:1)*s[3]*.02+8)%8;pp[i*3]=s[0]+Math.sin(t+i)*.2;pp[i*3+1]=s[1];pp[i*3+2]=s[2];}
+    for(let i=0;i<N;i++){const s=seeds[i];s[1]=(s[1]-(th.p==='bubbles'||th.p==='embers'?-1:1)*s[3]*.02+9)%9;pp[i*3]=s[0]+Math.sin(t+i)*.2;pp[i*3+1]=s[1];pp[i*3+2]=s[2];}
     pg.attributes.position.needsUpdate=true;
-    // the script
-    if(walkIn>=1){
-      if(li<0)say(0);
-      lineT+=dt;
-      if(lineT>=lineDur){if(li+1<lines.length)say(li+1);else finish();}
-    }
+    if(!done&&walkIn>=1){if(li<0)say(0);lineT+=dt;if(lineT>=lineDur){if(li+1<lines.length)say(li+1);else finish();}}
     resize();r.render(sc,cam);
   };
   updVideo={close};

@@ -44,6 +44,7 @@ public static class LanServer {
   public static void Start(string root, int port) {
     Root = Path.GetFullPath(root).TrimEnd('\\');
     LoadCreators();
+    LoadStatues();
     listener = new TcpListener(IPAddress.Any, port);
     listener.Start();
     Thread t = new Thread(AcceptLoop);
@@ -118,6 +119,7 @@ public static class LanServer {
       }
       if (path == "/lan-stats") { LogStats(parts[1], ip); Respond(s, "204 No Content", "text/plain", new byte[0]); tcp.Close(); return; }
       if (path == "/lan-creators") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(CreatorsRequest(parts[1]))); tcp.Close(); return; }
+      if (path == "/lan-statues") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(StatuesRequest(parts[1]))); tcp.Close(); return; }
       if (path == "/lan-update") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(UpdateRequest(parts[1]))); tcp.Close(); return; }
       if (path == "/") path = "/index.html";
       string full = Path.GetFullPath(Path.Combine(Root, path.TrimStart('/').Replace('/', '\\')));
@@ -227,33 +229,104 @@ public static class LanServer {
 
   // The owner's "Make an update": a made-up update name (like "Winter Update") that every player's game
   // turns into decorations for the title screen and the pizzeria. Saved to update.txt next to the game.
+  // update.txt holds: line 1 "R" (released) or "E" (ended), line 2 the update name, line 3 the owner's outfit,
+  // and for an ended update line 4 the top 3 mini Keevy statue collectors (as JSON) for the goodbye video.
+  static string CleanCostume(string c0) {
+    string costume = "";
+    foreach (char ch in (c0 ?? "")) if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) costume += ch;
+    return costume.Length > 30 ? costume.Substring(0, 30) : costume;
+  }
   static string UpdateRequest(string target) {
     Dictionary<string, string> q = Query(target);
-    string owner, v;
+    string owner, v, c0;
     bool isOwner = q.TryGetValue("owner", out owner) && owner.Trim().ToUpperInvariant() == "KEEVE";
     string file = Path.Combine(Root, "update.txt");
     lock (L) {
-      if (isOwner && q.TryGetValue("set", out v)) {
+      string[] cur0 = new string[0];
+      try { if (File.Exists(file)) cur0 = File.ReadAllText(file, Encoding.UTF8).Split('\n'); } catch { }
+      bool live = cur0.Length > 1 && cur0[0].Trim() == "R";
+      bool takeDown = isOwner && (q.ContainsKey("clear") || (q.TryGetValue("set", out v) && v.Trim() == ""));
+      if (isOwner && !takeDown && q.TryGetValue("set", out v)) {
         StringBuilder sb = new StringBuilder();
         foreach (char ch in v) if (ch >= 32 && ch != '\r' && ch != '\n') sb.Append(ch);
         string name = sb.ToString().Trim(); if (name.Length > 60) name = name.Substring(0, 60);
         // the outfit the owner had on, so the announcement video shows them in it
-        string costume = "", c0;
-        if (q.TryGetValue("costume", out c0)) foreach (char ch in c0) if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) costume += ch;
-        if (costume.Length > 30) costume = costume.Substring(0, 30);
-        try { if (name == "") File.Delete(file); else File.WriteAllText(file, name + "\n" + costume, new UTF8Encoding(false)); } catch { }
-        Console.WriteLine(name == "" ? "  * The owner took the update down" : "  * The owner made an update: " + name);
+        string costume = q.TryGetValue("costume", out c0) ? CleanCostume(c0) : "";
+        try { File.WriteAllText(file, "R\n" + name + "\n" + costume, new UTF8Encoding(false)); } catch { }
+        StatueIds.Clear(); StatueCostume.Clear(); SaveStatues(); // a fresh statue hunt
+        Console.WriteLine("  * The owner made an update: " + name);
+      } else if (takeDown) {
+        if (live) {
+          // the goodbye video announces the top 3 statue collectors
+          string costume = q.TryGetValue("costume", out c0) ? CleanCostume(c0) : (cur0.Length > 2 ? cur0[2].Trim() : "");
+          try { File.WriteAllText(file, "E\n" + cur0[1].Trim() + "\n" + costume + "\n" + TopStatuesJson(3), new UTF8Encoding(false)); } catch { }
+        } else { try { File.Delete(file); } catch { } }
+        Console.WriteLine("  * The owner took the update down");
       }
-      if (isOwner && q.ContainsKey("clear")) { try { File.Delete(file); } catch { } Console.WriteLine("  * The owner took the update down"); }
-      string cur = "", cos = ""; long ver = 0;
+      string mode = "", nm = "", cos = "", top = "[]"; long ver = 0;
       try {
         if (File.Exists(file)) {
           string[] l = File.ReadAllText(file, Encoding.UTF8).Split('\n');
-          cur = l[0].Trim(); if (l.Length > 1) cos = l[1].Trim();
+          if (l[0].Trim() == "R" || l[0].Trim() == "E") { mode = l[0].Trim(); nm = l.Length > 1 ? l[1].Trim() : ""; cos = l.Length > 2 ? l[2].Trim() : ""; if (l.Length > 3 && l[3].Trim().StartsWith("[")) top = l[3].Trim(); }
+          else { mode = "R"; nm = l[0].Trim(); cos = l.Length > 1 ? l[1].Trim() : ""; } // older save
           ver = File.GetLastWriteTimeUtc(file).Ticks; // changes every release, so re-releasing announces again
         }
       } catch { }
-      return "{\"name\":\"" + Esc(cur) + "\",\"costume\":\"" + Esc(cos) + "\",\"v\":\"" + ver + "\"}";
+      return "{\"name\":\"" + Esc(mode == "R" ? nm : "") + "\",\"ended\":\"" + Esc(mode == "E" ? nm : "") + "\",\"costume\":\"" + Esc(cos) + "\",\"v\":\"" + ver + "\",\"top\":" + (mode == "E" ? top : "[]") + "}";
+    }
+  }
+
+  // Mini Keevy statues hidden around the pizzeria during an update: who found which ones (saved to statues.txt)
+  static readonly Dictionary<string, HashSet<string>> StatueIds = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+  static readonly Dictionary<string, string> StatueCostume = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+  static string StatuesFile() { return Path.Combine(Root, "statues.txt"); }
+  static void LoadStatues() {
+    StatueIds.Clear(); StatueCostume.Clear();
+    try {
+      if (File.Exists(StatuesFile())) foreach (string l in File.ReadAllLines(StatuesFile())) {
+        string[] p = l.Split('|'); if (p.Length < 3) continue;
+        string n = CleanName(p[0]); if (n == "") continue;
+        StatueCostume[n] = CleanCostume(p[1]);
+        HashSet<string> s = new HashSet<string>(); foreach (string id in p[2].Split(',')) if (id.Trim() != "") s.Add(id.Trim());
+        StatueIds[n] = s;
+      }
+    } catch { }
+  }
+  static void SaveStatues() {
+    List<string> lines = new List<string>();
+    foreach (KeyValuePair<string, HashSet<string>> kv in StatueIds) {
+      string c; StatueCostume.TryGetValue(kv.Key, out c);
+      lines.Add(kv.Key + "|" + (c ?? "") + "|" + string.Join(",", new List<string>(kv.Value).ToArray()));
+    }
+    try { File.WriteAllLines(StatuesFile(), lines.ToArray()); } catch { }
+  }
+  static string TopStatuesJson(int max) {
+    List<KeyValuePair<string, HashSet<string>>> l = new List<KeyValuePair<string, HashSet<string>>>(StatueIds);
+    l.Sort((a, b) => b.Value.Count.CompareTo(a.Value.Count));
+    StringBuilder sb = new StringBuilder("["); int i = 0;
+    foreach (KeyValuePair<string, HashSet<string>> kv in l) {
+      if (kv.Value.Count == 0) continue; if (i >= max) break;
+      if (i > 0) sb.Append(",");
+      string c; StatueCostume.TryGetValue(kv.Key, out c);
+      sb.Append("{\"name\":\"" + Esc(kv.Key) + "\",\"n\":" + kv.Value.Count + ",\"costume\":\"" + Esc(c ?? "") + "\"}");
+      i++;
+    }
+    return sb.Append("]").ToString();
+  }
+  static string StatuesRequest(string target) {
+    Dictionary<string, string> q = Query(target);
+    string n, id, c;
+    lock (L) {
+      int mine = 0;
+      if (q.TryGetValue("name", out n)) {
+        n = CleanName(n);
+        if (n != "" && q.TryGetValue("got", out id) && id.Trim().Length > 0 && id.Trim().Length < 12) {
+          HashSet<string> s; if (!StatueIds.TryGetValue(n, out s)) { s = new HashSet<string>(); StatueIds[n] = s; }
+          if (s.Add(id.Trim())) { if (q.TryGetValue("costume", out c)) StatueCostume[n] = CleanCostume(c); SaveStatues(); Console.WriteLine("  * " + n + " found a mini Keevy statue (" + s.Count + ")"); }
+        }
+        HashSet<string> ms; if (n != "" && StatueIds.TryGetValue(n, out ms)) mine = ms.Count;
+      }
+      return "{\"mine\":" + mine + ",\"top\":" + TopStatuesJson(10) + "}";
     }
   }
 
