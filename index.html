@@ -6712,7 +6712,7 @@ const UPD_THEMES=[
     emojis:['🌸','🏯','🍣','🎋','🥷','🎎','🍡'],c:['#1a0610','#6a1a2a','#ffb7d0','#fff2f6'],p:'petals',lights:[0xff4466,0xffb7d0,0xffffff]},
   {id:'rain',kw:['rain','storm','thunder','cloud','umbrella','puddle','lightning'],
     emojis:['🌧️','☔','⛈️','🌈','🐸','💧'],c:['#0a1420','#24384e','#9fd0ff','#e8f4ff'],p:'rain',fog:0x223344,lights:[0x9fd0ff,0xffd23f]},
-  {id:'horror',kw:['horror','nightmare','blood','fear','terror','evil','demon','cursed','dead','death'],
+  {id:'horror',kw:['horror','horrible','horrify','nightmare','blood','bloody','fear','terror','terrify','evil','demon','cursed','dead','death','scary','scariest','frighten','dread','eerie','sinister','gore','creepy','killer','slasher'],
     emojis:['💀','🩸','👁️','🕯️','⚰️','🔪'],c:['#0a0000','#3a0000','#ff2222','#ffd0d0'],p:'embers',fog:0x1a0000,lights:[0xff1111,0x660000]},
   {id:'golden',kw:['gold','golden','rich','money','cash','coin','diamond','luxury','vip','royal','premium'],
     emojis:['💰','💎','👑','🪙','✨','🏆'],c:['#1a1200','#5a4200','#ffd84a','#fff8dc'],p:'sparkle',lights:[0xffd84a,0xffffff,0xffaa00]},
@@ -6739,11 +6739,19 @@ const UPD_WORDS={apple:'🍎',banana:'🍌',grape:'🍇',cherry:'🍒',lemon:'�
   gift:'🎁',balloon:'🎈',candle:'🕯️',lamp:'💡',clock:'⏰',bell:'🔔',flag:'🚩',sword:'⚔️',shield:'🛡️',bow:'🏹',hammer:'🔨',tool:'🔧',
   science:'🔬',potion:'🧪',dna:'🧬',atom:'⚛️',magic:'🪄',slime:'🟢',cookie:'🍪',candy:'🍬',donut:'🍩',cake:'🎂',chocolate:'🍫',icecream:'🍦'};
 let UPD=null; // the current update: {name, theme}
+// how many letters you'd have to change to turn one word into the other
+function updEdit(a,b){const d=[];for(let i=0;i<=a.length;i++){d[i]=[i];for(let j=1;j<=b.length;j++)d[i][j]=i?Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1)):j;}return d[a.length][b.length];}
 function updThemeFor(name){
   const txt=' '+String(name||'').toLowerCase()+' ';
   // themes that match (several can mix); longer keyword matches count more
+  // (spelling mistakes are fine: "horrer", "wintr" or "halloweeen" still match, as long as the word is close)
+  const tw=txt.replace(/[^a-z ]/g,' ').split(/\s+/).filter(w=>w.length>=4);
+  const close=(w,k)=>{if(k.length<4||k.includes(' '))return false;
+    if(w.length>=5&&(w.startsWith(k)||k.startsWith(w)))return true; // "partying", "spook"
+    if(k.length<5||w.length<5)return false; // short words have to be spelled right ("gold" isn't "cold")
+    const max=k.length>=7?2:1;if(Math.abs(w.length-k.length)>max)return false;return updEdit(w,k)<=max;};
   const hits=[];
-  for(const th of UPD_THEMES){let sc=0;for(const k of th.kw)if(txt.includes(k))sc+=k.length;if(sc)hits.push({th,sc});}
+  for(const th of UPD_THEMES){let sc=0;for(const k of th.kw){if(txt.includes(k))sc+=k.length;else if(tw.some(w=>close(w,k)))sc+=k.length*.8;}if(sc)hits.push({th,sc});}
   hits.sort((a,b)=>b.sc-a.sc);
   // emojis typed in the name, then emojis for words we know
   const typed=[...String(name||'').matchAll(/\p{Extended_Pictographic}(️|‍\p{Extended_Pictographic})*/gu)].map(m=>m[0]);
