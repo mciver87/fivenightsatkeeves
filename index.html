@@ -8481,7 +8481,8 @@ function vcGroup(){
   return null;
 }
 function vcCtx(){
-  if(!VC.ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;VC.ctx=new AC();VC.out=VC.ctx.createGain();VC.out.gain.value=1.5;VC.out.connect(VC.ctx.destination);}
+  // share the game's own sound system: it's already unlocked by the clicks and key presses you make while playing
+  if(!VC.ctx){try{VC.ctx=getAC();}catch(e){return null;}VC.out=VC.ctx.createGain();VC.out.gain.value=1.6;VC.out.connect(VC.ctx.destination);}
   if(VC.ctx.state==='suspended')VC.ctx.resume().catch(()=>{});
   return VC.ctx;
 }
@@ -8514,7 +8515,8 @@ function vcIn(from,d){
   if(!d||d.vc!==1||typeof d.a!=='string')return;
   VC.talk[from]={n:String(d.n||'Someone').slice(0,16),t:performance.now()};
   if(!VC.hear)return;
-  const ctx=vcCtx();if(!ctx||ctx.state!=='running')return;
+  const ctx=vcCtx();if(!ctx)return;
+  if(ctx.state!=='running'){vcSoundBlocked();return;}
   let raw;try{raw=atob(d.a);}catch(e){return;}
   const n=raw.length;if(!n||n>8000)return;
   const ab=ctx.createBuffer(1,n,VC_RATE),ch=ab.getChannelData(0);
@@ -8524,6 +8526,9 @@ function vcIn(from,d){
   if(at<now+.02||at>now+.6)at=now+.12; // a tiny cushion so it doesn't crackle; skip ahead if it falls behind
   src.start(at);VC.heads[from]=at+ab.duration;
 }
+// someone is talking but the browser hasn't unlocked sound yet (you haven't clicked or pressed a key on this page)
+let vcBlockedT=0;
+function vcSoundBlocked(){const n=performance.now();if(n-vcBlockedT<8000)return;vcBlockedT=n;toast('🔊 Someone is talking! Click anywhere (or press any key) to hear them.',4000);}
 async function vcMicOn(){
   if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
     if(LAN_MODE&&location.protocol==='http:'){
@@ -8606,7 +8611,9 @@ setTimeout(function vcSetup(){ // after the whole script has loaded
   // V = mic, N = hear others (handy in-game, where the mouse is locked and you can't click the buttons)
   addEventListener('keydown',e=>{if(e.repeat||/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||''))return;if(e.code==='KeyV')vcToggleMic();else if(e.code==='KeyN')vcToggleHear();});
   if(location.hash==='#voice'){history.replaceState(null,'',location.pathname);setTimeout(()=>toast('🎤 You\'re on the voice chat version! Press VOICE CHAT (or V) to turn your mic on.',6000),1500);}
-  addEventListener('pointerdown',()=>{if(VC.ctx&&VC.ctx.state==='suspended')VC.ctx.resume().catch(()=>{});},true); // browsers start sound only after a click
+  // browsers only start sound after you click or press a key on the page: wake it up on any of those
+  const wake=()=>{try{const c=vcCtx();if(c&&c.state==='suspended')c.resume().catch(()=>{});}catch(e){}};
+  ['pointerdown','keydown','touchstart','mousedown'].forEach(ev=>addEventListener(ev,wake,true));
   setInterval(vcTick,600);setInterval(vcUI,150);vcUI();
 },0);
 
