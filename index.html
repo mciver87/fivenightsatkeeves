@@ -5130,7 +5130,7 @@ function update(dt){
   for(const s of['l','r']){const d=DOORS[s];d.mesh.position.y+=((d.closed?1.3:3.95)-d.mesh.position.y)*Math.min(1,dt*12);}
   if(!S.powerOut)fan.userData.blades.rotation.z+=dt*25;
   if(battery.visible){battery.rotation.y+=dt*2;battery.position.y=.45+Math.sin(t*3)*.08;}
-  extraRoomsTick();outsideTick(dt);keysTick(dt);lkTick(dt);updWorldTick(dt);bossTick(dt);if(!S.cutscene){friendsTick(dt);extrasTick(dt);}
+  extraRoomsTick();outsideTick(dt);keysTick(dt);lkTick(dt);updWorldTick(dt);plushFPTick();bossTick(dt);if(!S.cutscene){friendsTick(dt);extrasTick(dt);}
   if(S.running){
     const net=coopClient();
     if(!net){
@@ -5172,7 +5172,7 @@ function updatePlayer(dt){
   if(S.downed){camera.position.set(P.x,.45,P.z);camera.rotation.set(P.pitch,P.yaw,.35);updateFPArm(dt,false);return;}
   let f=0,s=0;if(keys.KeyW||keys.ArrowUp)f++;if(keys.KeyS||keys.ArrowDown)f--;if(keys.KeyD)s++;if(keys.KeyA)s--;
   const moving=f!==0||s!==0,run=(keys.ShiftLeft||keys.ShiftRight)&&moving&&!P.tired&&P.stam>0;
-  const sm=(P.speedMult||1)*(S.mounted?1.7:1)*(myAbility('speed')?1.35:1); // Big Blue is fast; so is a creator with Super Speed
+  const sm=(P.speedMult||1)*(S.mounted?1.7:1)*(myAbility('speed')?1.35:1)*rocketTick(dt); // Big Blue is fast; so is a creator with Super Speed (and anyone on rocket boosts)
   let spd=3.0*sm;
   if(run){spd=5.6*sm;if(!myAbility('stamina'))P.stam-=dt/4.5;if(P.stam<=0){P.stam=0;P.tired=true;}}
   else{P.stam=Math.min(1,P.stam+dt/(moving?8:5));if(P.tired&&P.stam>.35)P.tired=false;}
@@ -5186,7 +5186,7 @@ function updatePlayer(dt){
   const flyIn=S.mounted?(keys.KeyR?1:0)-(keys.KeyQ?1:0)+gpFly:0;
   flyH=S.mounted?Math.max(0,Math.min(FLY_MAX,flyH+Math.sign(flyIn)*2.4*dt)):0;
   const stand=myAbility('giant')?2.05:myAbility('tiny')?.95:1.6; // Giant and Tiny abilities change your eye height
-  P.ey+=((S.mounted?2.35+flyH:stand)+floorH(P.x,P.z)-P.ey)*Math.min(1,dt*10); // sitting up high on Big Blue
+  P.ey+=((S.mounted?2.35+flyH:stand+rocketH)+floorH(P.x,P.z)-P.ey)*Math.min(1,dt*10); // sitting up high on Big Blue (or rocketing up)
   camera.position.set(P.x,P.ey+(moving?Math.sin(P.bobT)*.05:0),P.z);
   camera.rotation.set(P.pitch,P.yaw,0);
   updateFPArm(dt,moving);
@@ -6303,11 +6303,12 @@ function mirrorBuild(){
     const fl=new THREE.Mesh(new THREE.CircleGeometry(.9,32),new THREE.MeshStandardMaterial({color:0x1a1a2e,metalness:.6,roughness:.35}));fl.rotation.x=-Math.PI/2;m.scene.add(fl);
     m.cam=new THREE.PerspectiveCamera(30,200/296,.05,30);m.cam.position.set(0,1.15,-4.4);m.cam.lookAt(0,.97,0);
   }
-  const name=IS_OWNER?'KEEVE':myName(),cos=wornCostume(),pet=wornPet(),key=name+'|'+cos+'|'+pet;
+  const name=IS_OWNER?'KEEVE':myName(),cos=wornCostume(),pet=wornPet(),key=name+'|'+cos+'|'+pet+'|'+plushOn();
   if(key===m.key)return;
   m.key=key;
   if(m.model)m.scene.remove(m.model);if(m.pet)m.scene.remove(m.pet);m.pet=null;
   m.model=buildGuardAvatar('mirror',name,cos==='default'?null:cos,0x334466,true);m.scene.add(m.model);
+  if(plushOn())addPlush(m.model); // the Little Keevy plush on your shoulder
   if(pet&&typeof buildPetModel==='function'){
     const p=buildPetModel(pet),b=new THREE.Box3().setFromObject(p),h=b.getSize(new THREE.Vector3()).y||1;
     p.scale.multiplyScalar(.42/h);p.position.set(-.62,SHOP_PETS[pet].fly?1.15:0,-.15);p.rotation.y=Math.PI+.5;m.scene.add(p);m.pet=p;
@@ -7272,6 +7273,84 @@ function loadUpdate(){
   }).catch(()=>{});
 }
 
+// ═══ STATUE HUNT PRIZES ═══
+// When the owner takes an update down, the LAN server gives the top 3 mini Keevy statue collectors a prize:
+// 🥇 rocket boosts (hold Backspace to fly), 🥈 the Little Keevy plush that sits on your shoulder (equip it in the
+// Costume Shop), 🥉 a one-day pass to the Owner's Cave.
+let MY_PRIZES={rocket:false,plush:false,caveUntil:0},prizesFor='';
+function loadPrizes(){
+  const n=tsGetName();if(!LAN_MODE||!n)return;
+  fetch('/lan-prizes?name='+encodeURIComponent(n),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{
+    if(!j||tsGetName()!==n)return;
+    const had=Object.assign({},MY_PRIZES);
+    MY_PRIZES={rocket:!!j.rocket,plush:!!j.plush,caveUntil:+j.caveUntil||0};prizesFor=n;
+    // a brand-new prize: tell them about it
+    if(had.rocket===false&&MY_PRIZES.rocket&&prizesFor===n&&had._known)toast('🚀 You won ROCKET BOOSTS! Hold BACKSPACE during a night to fly!',6000);
+    if(had.plush===false&&MY_PRIZES.plush&&had._known)toast('🦉 You won the LITTLE KEEVY PLUSH! Equip it in the Costume Shop.',6000);
+    if(!(had.caveUntil>Date.now())&&MY_PRIZES.caveUntil>Date.now()&&had._known)toast('🌈 You won a ONE-DAY PASS to the Owner\'s Cave! Look for the rainbow button.',6000);
+    MY_PRIZES._known=true;
+    prizeUI();
+  }).catch(()=>{});
+}
+setInterval(()=>{if(!document.hidden)loadPrizes();},20000);setTimeout(loadPrizes,1500);
+function hasCavePass(){return MY_PRIZES.caveUntil>Date.now();}
+function prizeUI(){
+  const n=tsGetName(),rb=document.getElementById('tsOwnerServerBtn');
+  if(rb&&!isOwnerName(n)&&!isCreatorName(n)){
+    if(hasCavePass()){const h=Math.max(1,Math.ceil((MY_PRIZES.caveUntil-Date.now())/3600000));rb.style.display='';rb.textContent=`🌈 GO TO THE OWNER'S CAVE (🎟️ ${h}h left)`;}
+    else{rb.style.display='none';rb.textContent="🌈 GO TO THE OWNER'S CAVE";}
+  }
+  // (later, so this is safe even while the game is still loading at startup)
+  setTimeout(()=>{try{
+    if(document.getElementById('shop-overlay').classList.contains('show'))shopRefresh();
+    drawMirror();
+  }catch(e){}},0);
+}
+// 🥈 the Little Keevy plush: a soft little owl in a top hat, sitting on your left shoulder
+function plushOn(){let on=false;try{on=localStorage.getItem('keevys_plush')==='1';}catch(e){}return MY_PRIZES.plush&&on;}
+function buildPlush(){
+  const g=new THREE.Group(),fuzz=new THREE.MeshStandardMaterial({color:0x8a8a92,roughness:1}),belly=new THREE.MeshStandardMaterial({color:0xd8d2c4,roughness:1});
+  mesh(G.sph(.1,14),fuzz,0,.1,0,g).scale.set(1,1.1,.9);mesh(G.sph(.07,12),belly,0,.09,.05,g).scale.set(1,1.1,.6);
+  mesh(G.sph(.085,14),fuzz,0,.24,0,g);
+  [-1,1].forEach(s=>{const t=mesh(G.cone(.03,.07,6),fuzz,s*.05,.32,0,g);t.rotation.z=-s*.5;
+    mesh(G.sph(.028,10),M(0xffffff),s*.033,.25,.07,g);mesh(G.sph(.015,8),M(0x111111),s*.035,.25,.093,g);
+    const w=mesh(G.sph(.05,10),fuzz,s*.1,.11,0,g);w.scale.set(.4,1,.8);});
+  mesh(G.cone(.015,.035,6),M(0xff9a3a),0,.22,.09,g).rotation.x=Math.PI/2;
+  mesh(G.cyl(.035,.035,.06,10),M(0x111111),0,.35,0,g);mesh(G.cyl(.055,.055,.01,12),M(0x111111),0,.32,0,g);
+  mesh(G.box(.06,.025,.02),M(0xff3366),0,.17,.085,g); // pink bow
+  return g;
+}
+function addPlush(av){if(av.userData.plush)return;const p=buildPlush();p.position.set(-.23,1.0,.02);av.add(p);av.userData.plush=p;}
+// first-person: you can see your plush sitting at the bottom-left of the screen
+let plushFP=null;
+function plushFPTick(){
+  if(!camera)return;
+  const on=plushOn()&&S.running&&!isAnimatronicPlayer&&!S.camUp&&!S.dead;
+  if(on&&!plushFP){plushFP=buildPlush();plushFP.scale.setScalar(.22);plushFP.position.set(-.5,-.4,-.8);plushFP.rotation.y=.4;camera.add(plushFP);}
+  if(plushFP)plushFP.visible=on;
+  if(on)plushFP.rotation.z=Math.sin(performance.now()/500)*.06;
+}
+// 🥇 rocket boosts: hold Backspace to blast upward and fly around; let go to drift back down
+let rocketH=0,rocketFX=null,rocketSndT=0;
+function rocketTick(dt,moving){
+  const can=MY_PRIZES.rocket&&!S.mounted&&!S.downed&&!S.dead&&!isAnimatronicPlayer&&!S.camUp;
+  const boosting=can&&!!(keys.Backspace);
+  const max=isOutside(P.x,P.z)?8:Math.max(0,WALL_H-2.05); // indoors you stay under the ceiling
+  if(boosting)rocketH=Math.min(max,rocketH+3.4*dt);else rocketH=Math.max(0,rocketH-2.4*dt);
+  if(rocketH>max)rocketH=max;
+  // flames under you (you can see them at the bottom of the screen)
+  if(!rocketFX&&camera){rocketFX=new THREE.Group();[-1,1].forEach(s=>{const f=new THREE.Sprite(new THREE.SpriteMaterial({map:sparkTex(),color:0xff8a1e,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));f.position.set(s*.3,-.5,-.8);f.scale.set(.4,.7,1);rocketFX.add(f);});camera.add(rocketFX);}
+  if(rocketFX){rocketFX.visible=boosting;if(boosting)rocketFX.children.forEach(f=>f.scale.y=.45+Math.random()*.35);}
+  if(boosting){rocketSndT-=dt;if(rocketSndT<=0){rocketSndT=.12;beep(70+Math.random()*30,.12,'sawtooth',.06);}}
+  return rocketH>.2?1.35:1; // faster while flying
+}
+// a teammate's rocket flames, under their feet
+function avatarRocket(av,h){
+  if(!(h>.05)){if(av.userData.rk)av.userData.rk.visible=false;return;}
+  if(!av.userData.rk){const g=new THREE.Group();[-1,1].forEach(s=>{const f=new THREE.Sprite(new THREE.SpriteMaterial({map:sparkTex(),color:0xff8a1e,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));f.position.set(s*.09,-.1,0);f.scale.set(.25,.5,1);g.add(f);});av.add(g);av.userData.rk=g;}
+  av.userData.rk.visible=true;av.userData.rk.children.forEach(f=>f.scale.y=.35+Math.random()*.3);
+}
+
 // ═══ MINI KEEVY STATUES ═══
 // Every update hides 25 little golden Keevy statues around the property (the same spots for everyone).
 // Walk into one to collect it. The LAN server keeps score, and when the owner takes the update down,
@@ -7411,10 +7490,11 @@ function updWriteFarewell(th,top){
   } else {
     lines.push(pick([`And now, the moment you've all been waiting for...`,`But first, it's time for the BIG announcement!`]));
     lines.push(`Here are our top ${top.length>=3?'three':top.length} Keevy's Pizzeria champions, who collected the most mini Keevy statues!`);
-    const place=['FIRST','SECOND','THIRD'];
+    lines.push(`And they all win prizes! Rocket boosts for first, a Little Keevy plush for second, and a one-day pass to my secret cave for third!`);
+    const place=['FIRST','SECOND','THIRD'],prize=['You win ROCKET BOOSTS! Hold Backspace to fly!','You win the Little Keevy plush! It sits right on your shoulder!','You win a one-day pass to the Owner\'s Cave!'];
     for(let i=Math.min(3,top.length)-1;i>=0;i--){
       const p=top[i],n=p.n===1?'1 statue':p.n+' statues';
-      lines.push({award:i,text:i===0?`And in ${place[i]} place... with ${n}... it's ${p.name}!!!`:`In ${place[i]} place, with ${n}: ${p.name}!`});
+      lines.push({award:i,text:(i===0?`And in ${place[i]} place... with ${n}... it's ${p.name}!!! `:`In ${place[i]} place, with ${n}: ${p.name}! `)+prize[i]});
     }
     lines.push(pick([`Give it up for our champions! Come on up here, you three!`,`Congratulations! Everybody, cheer for our winners!`]));
   }
@@ -7529,6 +7609,7 @@ function updShowVideo(th,costume,opts){
     try{r.dispose();r.forceContextLoss();}catch(e){}
     ov.remove();updVideo=null;
     if(wasPlaying)toast(`📢 You were logged off for the ${updTitleText(th.name)}${farewell?' goodbye show':''}. Jump back in!`,5000);
+    if(farewell)setTimeout(loadPrizes,800); // pick up a prize you just won
   };
   ov.querySelector('.uv-skip').onclick=()=>{if(done)close();else finish();};
   const resize=()=>{const w=innerWidth,h=innerHeight;if(cv.width!==Math.floor(w*r.getPixelRatio())){r.setSize(w,h,false);}cam.aspect=w/h;cam.updateProjectionMatrix();};
@@ -7582,6 +7663,8 @@ function updateRoleUI(){
   ['tsOwnerJoinBtn','tsOwnerCreatorBtn','tsOwnerUpdateBtn'].forEach(id=>document.getElementById(id).style.display=owner?'':'none');
   const rb=document.getElementById('tsOwnerServerBtn');
   rb.style.display=owner||creator?'':'none';
+  if(prizesFor!==n){MY_PRIZES={rocket:false,plush:false,caveUntil:0};prizesFor='';clearTimeout(updateRoleUI.pt);updateRoleUI.pt=setTimeout(loadPrizes,400);} // prizes belong to this name
+  prizeUI();
 }
 // The owner's private server always uses this code. The owner hosts it; content creators join it.
 const OWNER_PRIVATE_CODE='2245';
@@ -8252,6 +8335,7 @@ addEventListener('mousemove',e=>{
 document.addEventListener('pointerlockchange',()=>{locked=!!renderer&&document.pointerLockElement===renderer.domElement;});
 addEventListener('keydown',e=>{
   keys[e.code]=true;kbKeys[e.code]=true;
+  if(e.code==='Backspace'&&S.running&&document.activeElement===document.body)e.preventDefault(); // Backspace is the rocket boost, not 'go back'
   if(['Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();
   if(e.code==='F2'){e.preventDefault();if(!e.repeat)toggleFps();return;}
   if(caveActive){caveKey(e);return;}
@@ -8293,7 +8377,7 @@ function coopClient(){return MODE==='client'&&!!mpHostConn&&mpHostConn.open&&S.r
 function coopActive(){return MODE==='host'?Object.keys(coopGuardsMap).length>0:coopClient();}
 function myPid(){return MODE==='host'?'host':(mpPeer&&mpPeer.id)||'me';}
 function localGuard(){
-  return {pid:myPid(),local:true,name:MY_NAME||'You',x:P.x,z:P.z,yaw:P.yaw,flash:P.flash,camUp:!!S.camUp,cam:S.activeCam,downed:!!S.downed,hp:playerHP,costume:wornCostume(),pet:wornPet(),mount:S.mounted?1:0,bgun:gunOnBird()?1:0,fly:+flyH.toFixed(2),inv:S.invis?1:0,sk:skyMe()};
+  return {pid:myPid(),local:true,name:MY_NAME||'You',x:P.x,z:P.z,yaw:P.yaw,flash:P.flash,camUp:!!S.camUp,cam:S.activeCam,downed:!!S.downed,hp:playerHP,costume:wornCostume(),pet:wornPet(),mount:S.mounted?1:0,bgun:gunOnBird()?1:0,fly:+flyH.toFixed(2),inv:S.invis?1:0,sk:skyMe(),acc:plushOn()?'plush':'',rk:+rocketH.toFixed(2)};
 }
 function guards(){
   const list=isAnimatronicPlayer?[]:[localGuard()];
@@ -8421,7 +8505,7 @@ function coopBroadcastState(){
     bat:battery.visible?[+battery.position.x.toFixed(2),+battery.position.z.toFixed(2)]:null,ch,
     lk:LK?[LK.phase,+LK.x.toFixed(2),+LK.y.toFixed(2),+LK.z.toFixed(2),+LK.head.toFixed(2),+LK.s.toFixed(2),+LK.lid.toFixed(2),LK.moving?1:0,LK.player||'']:null,
     w:worldState(),
-    g:guards().map(g=>({pid:g.pid,name:g.name,x:+g.x.toFixed(2),z:+g.z.toFixed(2),yaw:+g.yaw.toFixed(2),downed:g.downed?1:0,hp:g.hp,costume:g.costume,pet:g.pet,mount:g.mount?1:0,bgun:g.bgun?1:0,fly:g.fly||0,inv:g.inv?1:0,cam:g.camUp?g.cam:null,sk:g.sk??-1,sl:skySlotOf(g.pid)}))});
+    g:guards().map(g=>({pid:g.pid,name:g.name,x:+g.x.toFixed(2),z:+g.z.toFixed(2),yaw:+g.yaw.toFixed(2),downed:g.downed?1:0,hp:g.hp,costume:g.costume,pet:g.pet,mount:g.mount?1:0,bgun:g.bgun?1:0,fly:g.fly||0,inv:g.inv?1:0,acc:g.acc||'',rk:g.rk||0,cam:g.camUp?g.cam:null,sk:g.sk??-1,sl:skySlotOf(g.pid)}))});
 }
 function coopApplyState(d){
   if(!S.running)return;
@@ -8459,7 +8543,7 @@ function coopOnPos(pid,d){
   const prev=coopGuardsMap[pid];
   const grace=prev&&prev.revivedAt&&performance.now()-prev.revivedAt<1500;
   const g={pid,local:false,name:String(d.name||'Guard').slice(0,16),x:+d.x||0,z:+d.z||0,yaw:+d.yaw||0,flash:!!d.flash,
-    camUp:!!d.camUp,cam:d.cam,downed:!!d.downed&&!grace,hp:d.hp,costume:d.costume,pet:SHOP_PETS[d.pet]?d.pet:null,mount:d.mount?1:0,bgun:d.bgun?1:0,fly:Math.max(0,Math.min(FLY_MAX,+d.fly||0)),inv:d.inv&&isOwnerName(d.name)?1:0,sk:d.sk==null?-1:+d.sk,revivedAt:prev?prev.revivedAt:0};
+    camUp:!!d.camUp,cam:d.cam,downed:!!d.downed&&!grace,hp:d.hp,costume:d.costume,pet:SHOP_PETS[d.pet]?d.pet:null,mount:d.mount?1:0,bgun:d.bgun?1:0,fly:Math.max(0,Math.min(FLY_MAX,+d.fly||0)),inv:d.inv&&isOwnerName(d.name)?1:0,acc:d.acc==='plush'?'plush':'',rk:Math.max(0,Math.min(9,+d.rk||0)),sk:d.sk==null?-1:+d.sk,revivedAt:prev?prev.revivedAt:0};
   coopGuardsMap[pid]=g;
   if(g.downed&&!(prev&&prev.downed)){coopToastAll(`🆘 ${g.name} is down! Hold E next to them to revive!`,pid);coopCheckWipe(d.by);}
 }
@@ -8549,17 +8633,18 @@ function coopUpdate(dt){
   team.forEach((g,i)=>{
     live[g.pid]=1;
     let av=coopAvatars[g.pid];
-    if(!av||av.userData.costume!==g.costume){
+    if(!av||av.userData.costume!==g.costume||av.userData.acc!==(g.acc||'')){
       if(av)scene.remove(av);
       av=buildGuardAvatar(g.pid,g.name,g.costume,LOBBY_AVATAR_COLS[i%LOBBY_AVATAR_COLS.length]);
-      av.userData.costume=g.costume;if(av.userData.nTag)av.userData.nTag.visible=false;
+      av.userData.costume=g.costume;av.userData.acc=g.acc||'';if(g.acc==='plush')addPlush(av);if(av.userData.nTag)av.userData.nTag.visible=false;
       av.position.set(g.x,0,g.z);scene.add(av);coopAvatars[g.pid]=av;
     }
     const k=Math.min(1,dt*12);
     av.position.x+=(g.x-av.position.x)*k;av.position.z+=(g.z-av.position.z)*k;
     const fy=floorH(av.position.x,av.position.z);
     if(g.downed){av.rotation.set(0,g.yaw,Math.PI/2);av.position.y=fy+.3;}
-    else{av.rotation.set(0,g.yaw,0);av.position.y=fy;}
+    else{av.rotation.set(0,g.yaw,0);av.position.y=fy+(g.rk||0);} // (rocket boosts lift them up)
+    avatarRocket(av,g.downed?0:g.rk);
     if(BQ.sky&&(g.sk??-1)>=0){const mt=SKYW.mounts[g.pid];av.position.y=SKY.y+(g.sk===0||!mt?.5:mt.userData.topY*.95);}
     av.visible=!g.inv; // the owner can turn invisible
     riderBird(coopBirds,g.pid,!!g.mount&&!g.downed&&!g.inv&&canRideBird(g.name),av,g.yaw,dt,scene,g.bgun,g.fly);
@@ -8825,7 +8910,7 @@ function caveFree(x,z){
 }
 function caveEnter(){
   const n=tsGetName();
-  if(!creatorPerks(n))return;
+  if(!creatorPerks(n)&&!hasCavePass())return; // owner, creators, or a statue hunt 3rd place winner with a day pass
   MY_NAME=n;
   if(!renderer)initWorld();
   if(!caveScene)buildCaveScene();
@@ -9013,10 +9098,10 @@ function specUpdate(dt){
   spec.guards.forEach((g,i)=>{
     live[g.pid]=1;
     let av=spec.avatars[g.pid];
-    if(!av||av.userData.costume!==g.costume){
+    if(!av||av.userData.costume!==g.costume||av.userData.acc!==(g.acc||'')){
       if(av)scene.remove(av);
       av=buildGuardAvatar(g.pid,g.name,g.costume,LOBBY_AVATAR_COLS[i%LOBBY_AVATAR_COLS.length]);
-      av.userData.costume=g.costume;av.position.set(g.x,0,g.z);scene.add(av);spec.avatars[g.pid]=av;
+      av.userData.costume=g.costume;av.userData.acc=g.acc||'';if(g.acc==='plush')addPlush(av);av.position.set(g.x,0,g.z);scene.add(av);spec.avatars[g.pid]=av;
     }
     const k=Math.min(1,dt*12);av.position.x+=(g.x-av.position.x)*k;av.position.z+=(g.z-av.position.z)*k;
     const fy=floorH(av.position.x,av.position.z);
@@ -9844,6 +9929,7 @@ function shopRenderTab(){
 
   // ── Costumes ──
   const grid=section('🎭 COSTUMES');
+  grid.appendChild(shopMakePlushCard());
   for(const [id,item] of Object.entries(SHOP_ITEMS))if(item.ownerOnly||item.creatorOnly)grid.appendChild(shopMakeCard(id,item));
   for(const [id,item] of Object.entries(SHOP_ITEMS)){
     if(item.exclusive||item.ownerOnly||item.creatorOnly)continue; // only show exclusives if owned
@@ -9957,6 +10043,20 @@ function shopSell(kind,id){
   document.getElementById('shop-inventory-tab').focus();
 }
 
+// The Little Keevy plush: a prize for 2nd place in a mini Keevy statue hunt. Worn on your shoulder with any costume.
+function shopMakePlushCard(){
+  const won=MY_PRIZES.plush,on=plushOn();
+  const card=document.createElement('div');card.className='shop-card has-rarity rar-shine'+(won?' owned':'')+(on?' equipped':'');card.style.setProperty('--rar','#c8d0d8');
+  card.innerHTML=`<span class="shop-exclusive-badge" style="background:#c8d0d8;color:#222">🥈 PRIZE</span>
+    <div class="shop-card-emoji">🦉</div>
+    <div class="rarity-tag">PRIZE</div>
+    <div class="shop-card-name">Little Keevy Plush</div>
+    <div class="shop-card-desc">A soft little Keevy in a top hat that sits on your shoulder. Wear it with any costume!</div>
+    <div class="shop-card-price">${won?'WON 🥈':'🥈 2nd place in a mini Keevy statue hunt'}</div>
+    <button class="shop-card-btn${won?(on?' equipped-lbl':' equip-btn'):' cant-buy'}">${won?(on?'✓ ON YOUR SHOULDER · TAKE OFF':'PUT IT ON'):'🔒 WIN IT IN A STATUE HUNT'}</button>`;
+  if(won)card.querySelector('button').onclick=()=>{try{localStorage.setItem('keevys_plush',on?'0':'1');}catch(e){}beep(900,.06,'triangle',.15);shopRefresh();drawMirror();};
+  return card;
+}
 // Costume rarity: shown as a coloured tag and card glow; ✨ means it comes with a sparkly aura
 function costumeRarity(id,item){
   if(id==='default')return['STANDARD','#8a93a0'];

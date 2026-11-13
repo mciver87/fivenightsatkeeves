@@ -119,6 +119,7 @@ public static class LanServer {
       }
       if (path == "/lan-stats") { LogStats(parts[1], ip); Respond(s, "204 No Content", "text/plain", new byte[0]); tcp.Close(); return; }
       if (path == "/lan-creators") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(CreatorsRequest(parts[1]))); tcp.Close(); return; }
+      if (path == "/lan-prizes") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(PrizesRequest(parts[1]))); tcp.Close(); return; }
       if (path == "/lan-statues") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(StatuesRequest(parts[1]))); tcp.Close(); return; }
       if (path == "/lan-update") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(UpdateRequest(parts[1]))); tcp.Close(); return; }
       if (path == "/") path = "/index.html";
@@ -260,6 +261,7 @@ public static class LanServer {
           // the goodbye video announces the top 3 statue collectors
           string costume = q.TryGetValue("costume", out c0) ? CleanCostume(c0) : (cur0.Length > 2 ? cur0[2].Trim() : "");
           try { File.WriteAllText(file, "E\n" + cur0[1].Trim() + "\n" + costume + "\n" + TopStatuesJson(3), new UTF8Encoding(false)); } catch { }
+          AwardPrizes();
         } else { try { File.Delete(file); } catch { } }
         Console.WriteLine("  * The owner took the update down");
       }
@@ -312,6 +314,41 @@ public static class LanServer {
       i++;
     }
     return sb.Append("]").ToString();
+  }
+  // Prizes for the top 3 statue collectors, saved in prizes.txt as "name|prize|until":
+  // 1st = rocket boosts, 2nd = the Little Keevy plush, 3rd = a one-day pass to the Owner's Cave (until = unix ms)
+  static string PrizesFile() { return Path.Combine(Root, "prizes.txt"); }
+  static List<string[]> LoadPrizes() {
+    List<string[]> l = new List<string[]>();
+    try { if (File.Exists(PrizesFile())) foreach (string s in File.ReadAllLines(PrizesFile())) { string[] p = s.Split('|'); if (p.Length >= 3) l.Add(p); } } catch { }
+    return l;
+  }
+  static void AwardPrizes() {
+    List<KeyValuePair<string, HashSet<string>>> top = new List<KeyValuePair<string, HashSet<string>>>(StatueIds);
+    top.RemoveAll(kv => kv.Value.Count == 0);
+    top.Sort((a, b) => b.Value.Count.CompareTo(a.Value.Count));
+    string[] prize = { "rocket", "plush", "cave" };
+    List<string[]> all = LoadPrizes();
+    long dayLater = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds + 24L * 3600 * 1000;
+    for (int i = 0; i < top.Count && i < 3; i++) {
+      all.Add(new string[] { top[i].Key, prize[i], i == 2 ? dayLater.ToString() : "0" });
+      Console.WriteLine("  * " + top[i].Key + " won " + prize[i]);
+    }
+    List<string> lines = new List<string>(); foreach (string[] p in all) lines.Add(string.Join("|", p));
+    try { File.WriteAllLines(PrizesFile(), lines.ToArray()); } catch { }
+  }
+  static string PrizesRequest(string target) {
+    Dictionary<string, string> q = Query(target);
+    string n; bool rocket = false, plush = false; long cave = 0;
+    if (q.TryGetValue("name", out n)) {
+      n = CleanName(n);
+      lock (L) foreach (string[] p in LoadPrizes()) {
+        if (!p[0].Equals(n, StringComparison.OrdinalIgnoreCase)) continue;
+        if (p[1] == "rocket") rocket = true; else if (p[1] == "plush") plush = true;
+        else if (p[1] == "cave") { long u; if (long.TryParse(p[2], out u) && u > cave) cave = u; }
+      }
+    }
+    return "{\"rocket\":" + (rocket ? "true" : "false") + ",\"plush\":" + (plush ? "true" : "false") + ",\"caveUntil\":" + cave + "}";
   }
   static string StatuesRequest(string target) {
     Dictionary<string, string> q = Query(target);
