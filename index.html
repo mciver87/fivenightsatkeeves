@@ -8528,12 +8528,18 @@ async function vcMicOn(){
   if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
     if(LAN_MODE&&location.protocol==='http:'){
       if(confirm('🎤 Voice chat needs the secure version of the game (browsers only allow the microphone there).\n\nGo there now? If you see a warning, click "Advanced" and then "Continue".'))
-        location.href='https://'+location.hostname+':8443'+location.pathname;
+        location.href='https://'+location.hostname+':8443'+location.pathname+'#voice';
     } else toast('🎤 Voice chat works when you play on the LAN server.',3500);
     return false;
   }
   try{VC.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});}
-  catch(e){toast('🎤 The microphone is blocked. Allow it in the address bar, then press VOICE CHAT again.',4500);return false;}
+  catch(e){
+    const n=e&&e.name;
+    toast(n==='NotFoundError'||n==='OverconstrainedError'?'🎤 No microphone found. Plug in a mic or headset, then press VOICE CHAT again.'
+      :n==='NotReadableError'?'🎤 Another app is using your microphone (Discord, Zoom...). Close it, then press VOICE CHAT again.'
+      :'🎤 The microphone is blocked. Click the 🔒 or 🎤 icon at the left of the address bar, set Microphone to Allow, then press VOICE CHAT again.',7000);
+    return false;
+  }
   const ctx=vcCtx();if(!ctx)return false;
   VC.src=ctx.createMediaStreamSource(VC.stream);
   VC.proc=ctx.createScriptProcessor(2048,1,1);
@@ -8572,6 +8578,8 @@ function vcUI(){
   h.title=VC.hear?'Hearing others: click to stop':'Not hearing others: click to listen';
   document.getElementById('vc-bar').classList.toggle('alone',!g);
   const who=document.getElementById('vc-who');who.textContent='';
+  if((VC.mic||VC.hear)&&!g){const d=document.createElement('div');d.className='vc-note';d.textContent=LAN_MODE?'Nobody to talk to here. Join a game with other players!':'Voice chat works on the LAN server.';who.appendChild(d);}
+  else if(VC.mic&&g&&VC.room&&!Object.keys(VC.talk).length&&now-VC.lastLoud>3000){const d=document.createElement('div');d.className='vc-note';d.textContent='🎤 Mic on: talk!';who.appendChild(d);}
   if(VC.hear)for(const k in VC.talk){const x=VC.talk[k];if(now-x.t>500)continue;const d=document.createElement('div');d.textContent='🔊 '+x.n;who.appendChild(d);}
 }
 setTimeout(function vcSetup(){ // after the whole script has loaded
@@ -8585,15 +8593,19 @@ setTimeout(function vcSetup(){ // after the whole script has loaded
 .vc-b.live{box-shadow:0 0 16px 4px rgba(80,255,140,.8)}
 .vc-b:hover{filter:brightness(1.2)}
 #vc-bar.alone .vc-b{opacity:.6}
-#vc-who{font:bold 12px monospace;color:#9effc0;text-shadow:0 0 4px #000,0 0 2px #000;max-width:160px}`;
+#vc-who{font:bold 12px monospace;color:#9effc0;text-shadow:0 0 4px #000,0 0 2px #000;max-width:160px}
+#vc-who .vc-note{font-size:10px;color:#ccc;opacity:.85}
+.vc-b .vc-key{position:absolute;top:2px;right:4px;font-size:9px;opacity:.75}`;
   document.head.appendChild(css);
   const bar=document.createElement('div');bar.id='vc-bar';
-  bar.innerHTML='<button class="vc-b off" id="vc-mic"><span class="vc-ic">🎤</span>VOICE CHAT</button><button class="vc-b" id="vc-hear"><span class="vc-ic">🎧</span>HEAR OTHERS</button><div id="vc-who"></div>';
+  bar.innerHTML='<button class="vc-b off" id="vc-mic"><span class="vc-key">V</span><span class="vc-ic">🎤</span>VOICE CHAT</button><button class="vc-b" id="vc-hear"><span class="vc-key">N</span><span class="vc-ic">🎧</span>HEAR OTHERS</button><div id="vc-who"></div>';
   document.body.appendChild(bar);
   ['mousedown','pointerdown','touchstart','click'].forEach(ev=>bar.addEventListener(ev,e=>e.stopPropagation()));
   document.getElementById('vc-mic').addEventListener('click',e=>{e.preventDefault();vcToggleMic();e.currentTarget.blur();});
   document.getElementById('vc-hear').addEventListener('click',e=>{e.preventDefault();vcToggleHear();e.currentTarget.blur();});
-  addEventListener('keydown',e=>{if(e.code==='KeyV'&&!e.repeat&&!/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||''))vcToggleMic();});
+  // V = mic, N = hear others (handy in-game, where the mouse is locked and you can't click the buttons)
+  addEventListener('keydown',e=>{if(e.repeat||/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||''))return;if(e.code==='KeyV')vcToggleMic();else if(e.code==='KeyN')vcToggleHear();});
+  if(location.hash==='#voice'){history.replaceState(null,'',location.pathname);setTimeout(()=>toast('🎤 You\'re on the voice chat version! Press VOICE CHAT (or V) to turn your mic on.',6000),1500);}
   addEventListener('pointerdown',()=>{if(VC.ctx&&VC.ctx.state==='suspended')VC.ctx.resume().catch(()=>{});},true); // browsers start sound only after a click
   setInterval(vcTick,600);setInterval(vcUI,150);vcUI();
 },0);
