@@ -8364,6 +8364,79 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{keys[e.code]=false;kbKeys[e.code]=false;});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;for(const k in kbKeys)kbKeys[k]=false;});
 
+// ═══ PHONE / TABLET TOUCH CONTROLS ═══
+// A little joystick on the left to walk, drag anywhere on the right to look around (tap it to use things),
+// and a few buttons for the important keys. Only shows up on touch screens.
+const IS_TOUCH=matchMedia('(pointer: coarse)').matches||(('ontouchstart' in window)&&!matchMedia('(hover: hover)').matches); // phones/tablets, not touchscreen laptops with a mouse
+setTimeout(function touchControls(){ // waits until the whole script has loaded (kbKeys, caveActive... are declared further down)
+  if(!IS_TOUCH)return;
+  const css=document.createElement('style');
+  css.textContent=`#tc{position:fixed;inset:0;z-index:40;pointer-events:none;display:none;touch-action:none;user-select:none;-webkit-user-select:none}
+#tc-look{position:absolute;right:0;top:0;width:55%;height:100%;pointer-events:auto}
+#tc-stick{position:absolute;left:28px;bottom:110px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.3);pointer-events:auto}
+#tc-knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(255,200,80,.55);border:2px solid rgba(255,230,160,.85);box-shadow:0 0 12px rgba(255,180,60,.5)}
+#tc-btns{position:absolute;right:14px;bottom:100px;display:grid;grid-template-columns:repeat(3,58px);gap:8px;pointer-events:none}
+.tc-b{pointer-events:auto;width:58px;height:58px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(0,0,0,.45);color:#fff;font:bold 11px monospace;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.tc-b b{font-size:20px}.tc-b.on{background:rgba(255,190,60,.55)}`;
+  document.head.appendChild(css);
+  const hint=document.getElementById('lock-hint');if(hint)hint.textContent='DRAG THE RIGHT SIDE TO LOOK AROUND';
+  const tc=document.createElement('div');tc.id='tc';
+  tc.innerHTML='<div id="tc-look"></div><div id="tc-stick"><div id="tc-knob"></div></div><div id="tc-btns"></div>';
+  document.body.appendChild(tc);
+  const setK=(k,v)=>{keys[k]=v;kbKeys[k]=v;};
+  const press=code=>{dispatchEvent(new KeyboardEvent('keydown',{code}));dispatchEvent(new KeyboardEvent('keyup',{code}));};
+  // joystick → W/A/S/D (so it works everywhere the keyboard does: the night, the lobby, the cave, as an animatronic)
+  const stick=document.getElementById('tc-stick'),knob=document.getElementById('tc-knob');let stickId=null;
+  const stickMove=t=>{
+    const r=stick.getBoundingClientRect(),R=r.width/2;
+    let dx=t.clientX-(r.left+R),dy=t.clientY-(r.top+R);const d=Math.hypot(dx,dy);if(d>R){dx*=R/d;dy*=R/d;}
+    knob.style.transform=`translate(${dx}px,${dy}px)`;
+    const x=dx/R,y=dy/R;setK('KeyW',y<-.3);setK('KeyS',y>.3);setK('KeyA',x<-.3);setK('KeyD',x>.3);
+    setK('ShiftLeft',d>R*.95&&y<-.6); // push all the way forward to run
+  };
+  const stickEnd=()=>{stickId=null;knob.style.transform='';['KeyW','KeyS','KeyA','KeyD','ShiftLeft'].forEach(k=>setK(k,false));};
+  stick.addEventListener('touchstart',e=>{e.preventDefault();const t=e.changedTouches[0];stickId=t.identifier;stickMove(t);},{passive:false});
+  stick.addEventListener('touchmove',e=>{e.preventDefault();for(const t of e.changedTouches)if(t.identifier===stickId)stickMove(t);},{passive:false});
+  stick.addEventListener('touchend',e=>{for(const t of e.changedTouches)if(t.identifier===stickId)stickEnd();});
+  stick.addEventListener('touchcancel',stickEnd);
+  // drag to look, quick tap to use / pick up / talk (same as clicking)
+  const look=document.getElementById('tc-look');let lookId=null,lx=0,ly=0,lt=0,lmoved=0;
+  look.addEventListener('touchstart',e=>{e.preventDefault();const t=e.changedTouches[0];lookId=t.identifier;lx=t.clientX;ly=t.clientY;lt=performance.now();lmoved=0;},{passive:false});
+  look.addEventListener('touchmove',e=>{e.preventDefault();for(const t of e.changedTouches){if(t.identifier!==lookId)continue;
+    const dx=t.clientX-lx,dy=t.clientY-ly;lx=t.clientX;ly=t.clientY;lmoved+=Math.abs(dx)+Math.abs(dy);
+    P.yaw-=dx*.006;P.pitch=Math.max(-1.35,Math.min(1.35,P.pitch-dy*.006));}},{passive:false});
+  look.addEventListener('touchend',e=>{for(const t of e.changedTouches){if(t.identifier!==lookId)continue;lookId=null;
+    if(lmoved<12&&performance.now()-lt<300)press('KeyE');}});
+  // action buttons: [label, emoji, key, hold?, show?]
+  const BTNS=[
+    ['USE','✋','KeyE'],['LIGHT','🔦','KeyF'],['CAMS','📷','Space',0,()=>S.running&&!isAnimatronicPlayer],
+    ['L DOOR','🚪','KeyZ',0,()=>S.running&&!isAnimatronicPlayer&&inOffice(P.x,P.z)],['PUNCH','👊','KeyO',0,()=>S.running&&!isAnimatronicPlayer],['R DOOR','🚪','KeyX',0,()=>S.running&&!isAnimatronicPlayer&&inOffice(P.x,P.z)],
+    ['FLY','🚀','Backspace',1,()=>S.running&&MY_PRIZES.rocket],['HAT','🎩','KeyQ',0,()=>S.running&&isAnimatronicPlayer],['HEAL','💊','KeyH',0,()=>S.running&&!isAnimatronicPlayer],
+  ];
+  const wrap=document.getElementById('tc-btns'),btnEls=[];
+  BTNS.forEach(([lab,em,code,hold,show])=>{
+    const b=document.createElement('div');b.className='tc-b';b.innerHTML=`<b>${em}</b>${lab}`;wrap.appendChild(b);btnEls.push([b,show]);
+    b.addEventListener('touchstart',e=>{e.preventDefault();b.classList.add('on');if(hold)setK(code,true);else press(code);},{passive:false});
+    const up=()=>{b.classList.remove('on');if(hold)setK(code,false);};
+    b.addEventListener('touchend',up);b.addEventListener('touchcancel',up);
+  });
+  // only show while you can actually walk around; while looking at cameras just keep the CAMS button to close them
+  let wasOn=null;
+  (function tcTick(){
+    requestAnimationFrame(tcTick);
+    let inGame=false,overlay=null,full=false,menu=false;
+    try{inGame=S.running&&!S.dead&&getComputedStyle(document.getElementById('game')).display!=='none';overlay=gpOverlay();full=caveActive&&!!(spec&&spec.full);menu=caveActive&&caveMenuOpen;}catch(e){}
+    const camsOnly=inGame&&S.camUp&&!overlay;
+    const on=!overlay&&!full&&!menu&&(lobbyActive||inGame||caveActive);
+    if(on!==wasOn){tc.style.display=on?'block':'none';if(!on){stickEnd();lookId=null;}wasOn=on;}
+    if(!on)return;
+    stick.style.display=look.style.display=camsOnly?'none':'';
+    if(camsOnly)stickEnd();
+    btnEls.forEach(([b,show])=>{const vis=camsOnly?b.textContent.includes('CAMS'):(!show||show());b.style.display=vis?'':'none';});
+  })();
+  toast&&setTimeout(()=>{try{toast('📱 Touch controls: joystick to walk (push all the way up to run), drag the right side to look, tap to use',5000);}catch(e){}},2500);
+},0);
+
 // ═══════════ CO-OP ═══════════
 // The host runs the one real night; guards send their position/actions and receive the shared state.
 let coopGuardsMap={};   // host: remote guards by peer id
