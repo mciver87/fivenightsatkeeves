@@ -1958,7 +1958,60 @@ function giantThrone(){
   mesh(G.sph(.12,12),M(0x22aa44,{metalness:.3,roughness:.1,emissive:0x0a3a14}),0,3.75,-.6,g); // a green jewel
   return g;
 }
-function buildAnimatronic(id){
+// ═══ ✨ EXTRA-REALISTIC ANIMATRONIC MATERIALS ═══
+// Every animatronic gets: scratched, grimy metal that reflects the room's lights; wet, glossy eyes;
+// fur suits with a soft velvety sheen; and a little shine on plastic parts.
+// The reflections come from a small dim "pizzeria at night" picture (a cube of canvases), so it works in every view.
+let _anEnv=null,_anGrunge=null;
+function anEnv(){
+  if(_anEnv)return _anEnv;
+  const face=(top,bottom)=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');
+    const gr=g.createLinearGradient(0,0,0,64);gr.addColorStop(0,top?'#3a2e22':'#1c1612');gr.addColorStop(1,bottom?'#060504':'#0d0a08');g.fillStyle=gr;g.fillRect(0,0,64,64);
+    if(top){[[16,16],[48,20],[30,46]].forEach(([x,y])=>{const r=g.createRadialGradient(x,y,0,x,y,10);r.addColorStop(0,'rgba(255,236,200,1)');r.addColorStop(1,'rgba(255,236,200,0)');g.fillStyle=r;g.fillRect(x-10,y-10,20,20);});} // ceiling lights
+    else if(!bottom){g.fillStyle='rgba(255,210,150,.35)';g.fillRect(6,10,52,5);g.fillStyle='rgba(180,40,40,.25)';g.fillRect(0,40,64,3);} // a lit strip and the red-checker trim
+    return c;};
+  _anEnv=new THREE.CubeTexture([face(),face(),face(true),face(false,true),face(),face()]);_anEnv.needsUpdate=true;
+  return _anEnv;
+}
+function anGrunge(){
+  if(_anGrunge)return _anGrunge;
+  _anGrunge=canvasTex(256,256,(g,W,H)=>{
+    g.fillStyle='#7a7a7a';g.fillRect(0,0,W,H);
+    for(let i=0;i<3000;i++){const v=90+Math.random()*90|0;g.fillStyle=`rgba(${v},${v},${v},.5)`;g.fillRect(Math.random()*W,Math.random()*H,1+Math.random()*3,1+Math.random()*3);} // grain
+    for(let i=0;i<70;i++){g.strokeStyle=`rgba(${Math.random()<.5?40:210},${Math.random()<.5?40:210},${Math.random()<.5?40:210},.55)`;g.lineWidth=.6+Math.random();g.beginPath();const x=Math.random()*W,y=Math.random()*H;g.moveTo(x,y);g.lineTo(x+(Math.random()-.5)*60,y+(Math.random()-.5)*20);g.stroke();} // scratches
+    for(let i=0;i<14;i++){const x=Math.random()*W,y=Math.random()*H,r=6+Math.random()*22,gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba(235,235,235,.7)');gr.addColorStop(1,'rgba(235,235,235,0)');g.fillStyle=gr;g.fillRect(x-r,y-r,r*2,r*2);} // dull grimy patches
+  },1,1);
+  return _anGrunge;
+}
+function realify(model){
+  const env=anEnv(),grunge=anGrunge(),swap=new Map();
+  model.traverse(o=>{
+    if(!o.isMesh||!o.material||Array.isArray(o.material))return;
+    const m=o.material;if(!m.isMeshStandardMaterial||m.userData.real)return;
+    if(swap.has(m)){o.material=swap.get(m);return;}
+    let out=m;
+    const lum=m.color?(m.color.r+m.color.g+m.color.b)/3:0,glow=m.emissive&&m.emissiveIntensity>.6&&(m.emissive.r+m.emissive.g+m.emissive.b)>.3;
+    if(glow){out.envMap=env;out.envMapIntensity=.4;}                                                     // glowing eyes and lights: leave them glowing
+    else if(m.metalness>=.5){out.envMap=env;out.envMapIntensity=1.1;out.roughnessMap=grunge;out.bumpMap=out.bumpMap||grunge;out.bumpScale=out.bumpScale>0.012?out.bumpScale:.004;} // worn metal
+    else if(lum>.8&&m.roughness<=.4&&!m.map){ // eyeballs: wet and glossy
+      out=new THREE.MeshPhysicalMaterial();THREE.MeshStandardMaterial.prototype.copy.call(out,m);
+      out.roughness=.06;out.clearcoat=1;out.clearcoatRoughness=.04;out.envMap=env;out.envMapIntensity=1.4;
+    }
+    else if(m.map&&m.roughness>=.85){ // fur suits: a soft velvety sheen
+      out=new THREE.MeshPhysicalMaterial();THREE.MeshStandardMaterial.prototype.copy.call(out,m);
+      out.sheen=new THREE.Color(0x5a5048);out.envMap=env;out.envMapIntensity=.25;
+    }
+    else{out.envMap=env;out.envMapIntensity=m.roughness<.5?.7:.35;}                                      // plastic, teeth, hats...
+    out.userData.real=true;out.needsUpdate=true;
+    if(out!==m){swap.set(m,out);o.material=out;
+      // keep the animation code pointing at the new material (eye colours, glow...)
+      for(const k in model.userData){if(model.userData[k]===m)model.userData[k]=out;else if(Array.isArray(model.userData[k]))model.userData[k]=model.userData[k].map(x=>x===m?out:x);}
+    }
+  });
+  return model;
+}
+function buildAnimatronic(id){return realify(buildAnimatronicBase(id));}
+function buildAnimatronicBase(id){
   if(id==='robot')return robotModel();
   if(id==='milmil')return milmilModel();
   if(id==='eater')return eaterModel();
