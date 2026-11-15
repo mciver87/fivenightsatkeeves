@@ -4772,6 +4772,7 @@ function lobbyUpdateHUD(){
 
 // ═══════════ ANIMATRONIC PLAYER MODE ═══════════
 function tsAnimatronic(){
+  if(GAME_MODE!=='normal'){toast(`${MODE_ICON(GAME_MODE)} You can only be the animatronic in Normal mode. Change the mode on the title screen.`,3500);return;}
   pendingMode='animatronic';lanListMode='lobby';
   document.getElementById('tsMain').style.display='none';
   // Reuse the join panel, just change its title temporarily
@@ -5096,6 +5097,7 @@ function startGame(night,keepKeys=false){
   }
   lockMouse();
   if(cpuServer&&MODE==='host')cpuNightStart();
+  modeNightStart(); // Normal, Infection or Crazy
   toast(MODE==='solo'||!Object.keys(mpClients).length?`NIGHT ${night} — Survive until 6 AM. Find 🔫 guns to fight back!`:`NIGHT ${night} — Work together! Share the doors, watch each other's backs, revive fallen guards. (1-4 = callouts)`,6000);
 }
 function lockMouse(){try{const p=renderer.domElement.requestPointerLock();if(p&&p.catch)p.catch(()=>{});}catch(e){}}
@@ -5134,9 +5136,9 @@ function update(dt){
   if(S.running){
     const net=coopClient();
     if(!net){
-      if(!BQ.sky)S.hourT+=dt; // the clock stops while you're fighting up in the clouds
+      if(!BQ.sky&&S.gm!=='hat')S.hourT+=dt; // the clock stops while you're fighting up in the clouds (and in Back in the Hat, which has its own timer)
       if(S.hourT>=HOUR_LEN){S.hourT=0;S.hour=S.hour===12?1:S.hour+1;if(S.hour===6){win();return;}updateHUD();for(const ch of Object.values(chars))ch.ai=Math.min(20,ch.ai+(Math.random()<.5?1:0));}
-      if(!S.powerOut&&!BQ.sky){
+      if(!S.powerOut&&!BQ.sky&&(!modeQuietWorld()||S.gm==='infection')){
         let drain=.12;if(guards().some(g=>g.camUp))drain+=.14;if(DOORS.l.closed)drain+=.28;if(DOORS.r.closed)drain+=.28;if(S.lLight)drain+=.14;if(S.rLight)drain+=.14;if(P.flash)drain+=.08;
         S.power=Math.max(0,S.power-drain*(1+(S.night-1)*.1)*(S.drainMult||1)*dt);
         if(S.power<=0)powerOut();
@@ -5144,7 +5146,12 @@ function update(dt){
     }
     if(!isAnimatronicPlayer)updatePlayer(dt);
     if(MODE==='host')cpuTick(dt);
-    if(net){updateCombat(dt);if(!S.powerOut)updGolden(dt);}
+    if(net){if(S.gm!=='battle'&&S.gm!=='soul')updateCombat(dt);if(!S.powerOut&&!modeQuietWorld())updGolden(dt);}
+    else if(modeQuietWorld()){ // the special modes: the normal animatronics sit these out
+      if(S.gm!=='question')for(const ch of Object.values(chars))ch.model.visible=false;
+      if(S.gm==='infection'&&!S.powerOut)updBattery(dt);
+      if(S.gm!=='battle'&&S.gm!=='soul')updateCombat(dt);
+    }
     else if(S.powerOut){updatePowerOut(dt);updateCombat(dt);} // guns can still be picked up in the dark
     else{for(const ch of Object.values(chars)){updateChar(ch,dt);if(!S.running)break;}if(S.running){updGolden(dt);updBattery(dt);updateCombat(dt);}}
     chaseFX(dt);
@@ -5164,11 +5171,20 @@ function update(dt){
   updateLights();
   updateMount(dt);
   if(jsModel)animJumpscare(dt);
+  if(INF)infTick(dt);
+  if(QM)qmTick(dt);
+  if(HAT)hatTick(dt);
+  if(SOUL)soulTick(dt);
+  if(BT)btTick(dt);
 }
 
 function updatePlayer(dt){
   if(S.cutscene)return; // the Boss's cutscene is moving the camera
   if(S.camUp||S.dead)return;
+  if(BT){btMove(dt);return;}          // 🚁 Battle mode: flying your helicopter
+  if(S.ghost){ghostMove(dt);return;}  // 👻 Infection / Soul mode: floating around as a ghost
+  if(SOUL){soulMove(dt);return;}      // ☁️ Soul mode: walking on the clouds
+  if(S.infFreeze){camera.position.set(P.x,P.ey,P.z);camera.rotation.set(P.pitch,P.yaw,0);return;} // the black screen at the start
   if(S.downed){camera.position.set(P.x,.45,P.z);camera.rotation.set(P.pitch,P.yaw,.35);updateFPArm(dt,false);return;}
   let f=0,s=0;if(keys.KeyW||keys.ArrowUp)f++;if(keys.KeyS||keys.ArrowDown)f--;if(keys.KeyD)s++;if(keys.KeyA)s--;
   const moving=f!==0||s!==0,run=(keys.ShiftLeft||keys.ShiftRight)&&moving&&!P.tired&&P.stam>0;
@@ -5346,6 +5362,752 @@ function chaseFX(dt){
   if(n&&!kidMode){S.beatT-=dt;if(S.beatT<=0){S.beatT=.45;beep(55,.12,'sine',.5);setTimeout(()=>beep(50,.1,'sine',.35),140);}}
 }
 
+// ═══════════ GAME MODES: NORMAL · INFECTION · CRAZY ═══════════
+// Picked on a screen when you first open the game (and changed any time from the title screen).
+// On a server the host's mode is the one everybody plays.
+let GAME_MODE='normal';try{GAME_MODE=localStorage.getItem('keevys_mode')||'normal';}catch(e){}
+const MODE_INFO={
+  normal:{icon:'🔦',name:'NORMAL MODE',col:'#ffcc33',desc:'The regular Five Nights at Keevy\'s. Survive until 6 AM.'},
+  infection:{icon:'🦠',name:'INFECTION MODE',col:'#66ff44',desc:'Somebody is sick... A giant mutated spider bursts out and hunts everyone. Die and you become a ghost.'},
+  question:{icon:'❓',name:'? MODE',col:'#55ddff',desc:'Just wander around. Everything is in inverted colors and the animatronics keep changing color. Solo only.'},
+  battle:{icon:'🚁',name:'BATTLE MODE',col:'#ff7733',desc:'Helicopter battle up in the sky! Hold W to fly where you look, press E (the red button) to shoot the other pilots. Up to 20 players.'},
+  hat:{icon:'🎩',name:'BACK IN THE HAT',col:'#cc88ff',desc:'Keevy can\'t live without Little Keevy! Find him in 10 minutes, or you lose.'},
+  soul:{icon:'👻',name:'SOUL MODE',col:'#bfe4ff',desc:'Up in the clouds, someone quietly turns into a ghost with an axe... and comes for you.'}
+};
+if(!MODE_INFO[GAME_MODE])GAME_MODE='normal';
+const MODE_ICON=m=>(MODE_INFO[m]||MODE_INFO.normal).icon;
+function modeScreenShow(){const el=document.getElementById('mode-screen');if(el)el.style.display='flex';}
+function modePick(m){
+  GAME_MODE=m;try{localStorage.setItem('keevys_mode',m);sessionStorage.setItem('keevys_mode_picked','1');}catch(e){}
+  document.getElementById('mode-screen').style.display='none';
+  modeTitleUI();
+  [392,523,659].forEach((f,i)=>setTimeout(()=>beep(m==='infection'||m==='soul'?f/2:f,.12,m==='battle'?'square':'triangle',.2),i*80));
+  toast(`${MODE_INFO[m].icon} ${MODE_INFO[m].name}! ${{infection:'Be careful out there...',question:'Have a nice walk...',battle:'Get to the chopper!',hat:'Keevy is counting on you.',soul:'Don\'t trust anyone.'}[m]||'Good luck, guard.'}`,2600);
+}
+// "? mode" is solo only
+function modeSoloOnly(){if(GAME_MODE!=='question')return false;toast('❓ ? MODE is solo only. Press PLAY SOLO (or change the mode).',3200);return true;}
+function modeTitleUI(){
+  const b=document.getElementById('tsModeBtn');if(!b)return;
+  const i=MODE_INFO[GAME_MODE];b.innerHTML=`${i.icon} ${i.name} <span style="opacity:.7;font-size:.7em">· CHANGE MODE</span>`;
+  b.style.borderColor=i.col;b.style.color=i.col;b.style.boxShadow=`0 0 14px ${i.col}55`;
+  document.querySelectorAll('#tsMain .ts-btn-anim').forEach(x=>x.style.display=GAME_MODE==='normal'?'':'none'); // only Normal mode has animatronic players
+  const solo=GAME_MODE==='question';
+  document.querySelectorAll('#tsMain .ts-btn-host,#tsMain .ts-btn-join,#tsMain .ts-btn-cpu').forEach(x=>x.style.display=solo?'none':'');
+}
+setTimeout(function modeSetup(){
+  const css=document.createElement('style');
+  css.textContent=`#mode-screen{position:fixed;inset:0;z-index:5000;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:16px;box-sizing:border-box;overflow:auto;
+  background:radial-gradient(ellipse at center,#1a0606 0%,#050002 70%);font-family:'Courier New',monospace}
+#mode-screen h1{margin:0;color:#ff2a2a;font-size:clamp(1.6rem,5vw,3rem);letter-spacing:6px;text-shadow:0 0 18px #ff0000;text-align:center}
+#mode-screen .ms-sub{color:#aaa;letter-spacing:3px;font-size:.8rem;text-align:center}
+#mode-screen .ms-row{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;max-width:980px}
+.ms-card{width:min(280px,100%);padding:22px 16px;border-radius:16px;border:3px solid var(--mc);background:rgba(0,0,0,.55);color:#fff;cursor:pointer;font-family:inherit;text-align:center;
+  box-shadow:0 0 18px color-mix(in srgb,var(--mc) 35%,transparent);transition:transform .15s,box-shadow .15s}
+.ms-card:hover,.ms-card:focus{transform:translateY(-4px) scale(1.03);box-shadow:0 0 30px var(--mc);outline:none}
+.ms-card .ms-ic{font-size:3.2rem;display:block;margin-bottom:6px}
+.ms-card b{display:block;color:var(--mc);font-size:1.15rem;letter-spacing:3px;margin-bottom:8px}
+.ms-card span.ms-d{font-size:.78rem;color:#ccc;line-height:1.45}
+.ms-card.cur{outline:2px dashed var(--mc);outline-offset:4px}
+.ms-card[data-m=crazy] .ms-ic{animation:msShake .25s infinite}
+.ms-card[data-m=infection] .ms-ic{animation:msTwitch 1.4s infinite}
+@keyframes msShake{0%{transform:translate(0,0) rotate(0)}25%{transform:translate(3px,-2px) rotate(8deg)}50%{transform:translate(-3px,2px) rotate(-6deg)}75%{transform:translate(2px,3px) rotate(4deg)}}
+@keyframes msTwitch{0%,80%,100%{transform:none}84%{transform:translateX(4px) rotate(10deg)}88%{transform:translateX(-4px) rotate(-12deg)}92%{transform:translateX(2px)}}
+#inf-dark{position:fixed;inset:0;z-index:900;background:#000;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;opacity:1;transition:opacity 1.2s;font-family:'Courier New',monospace;pointer-events:none}
+#inf-dark b{color:#55ff33;font-size:clamp(1.8rem,6vw,3.4rem);letter-spacing:8px;text-shadow:0 0 20px #33ff00;animation:msTwitch 1s infinite}
+#inf-dark span{color:#999;letter-spacing:3px;font-size:.9rem}
+#ghost-msg{position:fixed;inset:0;z-index:901;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;pointer-events:none;font-family:'Courier New',monospace;transition:opacity 1.5s;
+  background:radial-gradient(ellipse at center,rgba(150,200,255,.25),rgba(0,0,0,.6))}
+#ghost-msg .gm-ic{font-size:5rem;animation:ghostFloat 2s ease-in-out infinite}
+#ghost-msg b{color:#cfe8ff;font-size:clamp(1.4rem,4.5vw,2.6rem);letter-spacing:5px;text-shadow:0 0 16px #88bbff}
+#ghost-msg span{color:#ff66ff;font-size:clamp(1.2rem,4vw,2.2rem);letter-spacing:6px;text-shadow:0 0 14px #ff00ff;font-weight:bold}
+@keyframes ghostFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
+#ghost-hud{position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:902;display:none;gap:10px;align-items:center;padding:6px 12px;border-radius:10px;border:2px solid #9cc8ff;background:rgba(10,20,40,.7);
+  color:#dceeff;font:bold 12px 'Courier New',monospace;letter-spacing:2px}
+#ghost-hud button{font:inherit;padding:4px 10px;border-radius:7px;border:1px solid #9cc8ff;background:#1a2a44;color:#fff;cursor:pointer}`;
+  document.head.appendChild(css);
+  const ms=document.createElement('div');ms.id='mode-screen';
+  ms.innerHTML=`<h1>FIVE NIGHTS AT KEEVY'S</h1><div class="ms-sub">CHOOSE A MODE</div><div class="ms-row">${
+    Object.entries(MODE_INFO).map(([k,i])=>`<button class="ms-card${k===GAME_MODE?' cur':''}" data-m="${k}" style="--mc:${i.col}" onclick="modePick('${k}')"><span class="ms-ic">${i.icon}</span><b>${i.name}</b><span class="ms-d">${i.desc}</span></button>`).join('')
+  }</div><div class="ms-sub" style="font-size:.65rem">You can change modes any time from the title screen.</div>`;
+  document.body.appendChild(ms);
+  const dk=document.createElement('div');dk.id='inf-dark';dk.innerHTML='<b>🦠 INFECTION</b><span>Somebody here is sick...</span>';document.body.appendChild(dk);
+  const gm=document.createElement('div');gm.id='ghost-msg';gm.innerHTML='<div class="gm-ic">👻</div><b>YOU BECAME A GHOST</b><span>ENJOY THE CHAOS</span>';document.body.appendChild(gm);
+  const gh=document.createElement('div');gh.id='ghost-hud';gh.innerHTML='👻 GHOST · ENJOY THE CHAOS <button onclick="toTitle()">🏠 LEAVE</button>';document.body.appendChild(gh);
+  // the mode button on the title screen
+  const b=document.createElement('button');b.className='ts-btn';b.id='tsModeBtn';b.style.background='rgba(0,0,0,.6)';
+  b.onclick=()=>{document.querySelectorAll('.ms-card').forEach(c=>c.classList.toggle('cur',c.dataset.m===GAME_MODE));modeScreenShow();};
+  const main=document.getElementById('tsMain');main.insertBefore(b,main.firstChild);
+  modeTitleUI();
+  let picked=false;try{picked=sessionStorage.getItem('keevys_mode_picked')==='1';}catch(e){}
+  if(!picked)modeScreenShow(); // the first thing you see when you open the game
+},0);
+
+// what this night is being played as (the host's choice on a server)
+function modeNightStart(){
+  modeCleanup();
+  S.gm=MODE==='client'?(S.gm||'normal'):GAME_MODE;
+  if(S.gm==='question'&&MODE!=='solo')S.gm='normal'; // ? mode is solo only
+  modeNightUI();
+  modeBegin(0);
+}
+function modeBegin(t0){ // (also runs on a guard's game when the host's mode arrives)
+  if(S.gm==='infection')infStart(t0);
+  else if(S.gm==='question')qmStart();
+  else if(S.gm==='hat')hatStart();
+  else if(S.gm==='soul')soulStart();
+  else if(S.gm==='battle')btStart();
+}
+function modeCleanup(){infReset();qmEnd();hatEnd();soulEnd();btEnd();}
+function modeNightUI(){
+  const l=document.getElementById('night-lbl');if(!l||!S.night)return;
+  const i=MODE_INFO[S.gm];
+  l.textContent='NIGHT '+S.night+(i&&S.gm!=='normal'?' · '+i.icon+' '+i.name.replace(' MODE',''):'');
+}
+// the special modes have their own monsters (or none at all); the normal animatronics sit them out
+const modeQuietWorld=()=>!!S.gm&&S.gm!=='normal';
+function modeSay(who,text,pitch,rate){
+  try{if(window.speechSynthesis){const u=new SpeechSynthesisUtterance(text);u.pitch=pitch!=null?pitch:(who==='lk'?2:.3);u.rate=rate||(who==='lk'?1.25:.85);speechSynthesis.cancel();speechSynthesis.speak(u);}}catch(e){}
+  toast((who==='lk'?'🦉 Little Keevy: ':'🦉 Keevy: ')+'"'+text+'"',3500);
+}
+
+// ═══ 🦠 INFECTION MODE ═══
+// Black screen → Riley, a night guard, twitches and collapses → a giant mutated spider bursts out of him and hunts
+// everyone. The host (or the solo game) runs the spider. Anyone it catches becomes a ghost and floats around for the rest of the night.
+let INF=null;
+const INF_VX=25,INF_VZ=33.2; // where Riley stands, right in front of the office desk
+function buildMutantSpider(){
+  const g=new THREE.Group(),body=new THREE.Group();g.add(body);
+  const flesh=new THREE.MeshStandardMaterial({color:0x4a1424,roughness:.55,metalness:.05,emissive:0x220008,emissiveIntensity:.7});
+  const dark=new THREE.MeshStandardMaterial({color:0x160a0f,roughness:.35,metalness:.25});
+  const vein=new THREE.MeshStandardMaterial({color:0x8a2a40,roughness:.5,emissive:0x330010,emissiveIntensity:.5});
+  const pus=new THREE.MeshStandardMaterial({color:0x9cff3a,emissive:0x55ff11,emissiveIntensity:1.5,roughness:.3});
+  const eyeM=new THREE.MeshStandardMaterial({color:0xff2200,emissive:0xff1100,emissiveIntensity:3.2});
+  const bone=new THREE.MeshStandardMaterial({color:0xe8dcc0,roughness:.45});
+  // fat abdomen at the back (-z), covered in glowing pustules and spikes
+  const ab=mesh(G.sph(1,20),flesh,0,1.55,-1.25,body);ab.scale.set(1.05,.85,1.35);
+  for(let i=0;i<16;i++){
+    const th=Math.random()*Math.PI*2,ph=Math.random()*1.2,dx=Math.cos(th)*Math.sin(ph),dy=Math.cos(ph),dz=Math.sin(th)*Math.sin(ph);
+    mesh(G.sph(.07+Math.random()*.09,10),i%4?pus:vein,dx*1.02,1.55+dy*.86,-1.25+dz*1.36,body);
+  }
+  for(let i=0;i<6;i++){const s=mesh(G.cone(.07,.45,6),dark,(Math.random()-.5)*.9,2.3,-1.7+i*.22,body);s.rotation.x=-.3;}
+  // body and the mutated head at the front (+z)
+  mesh(G.sph(.72,18),dark,0,1.3,.3,body).scale.set(1,.75,1.1);
+  const head=new THREE.Group();head.position.set(0,1.3,1.02);body.add(head);
+  mesh(G.sph(.44,16),flesh,0,0,0,head).scale.set(1.15,.85,1);
+  [[-.15,.15,.34,.1],[.15,.15,.34,.1],[-.3,.22,.22,.065],[.3,.22,.22,.065],[-.07,.31,.3,.055],[.07,.31,.3,.055],[-.38,.06,.14,.05],[.38,.06,.14,.05],[.22,-.02,.36,.04]]
+    .forEach(([x,y,z,r])=>mesh(G.sph(r,10),eyeM,x,y,z,head));
+  mesh(G.sph(.2,12),new THREE.MeshStandardMaterial({color:0x050000,roughness:1}),0,-.13,.33,head).scale.set(1.3,.6,.5); // gaping mouth
+  [-1,1].forEach(s=>{const f=mesh(G.cone(.075,.55,8),bone,s*.16,-.3,.36,head);f.rotation.x=Math.PI*.82;f.rotation.z=s*.25;}); // fangs
+  for(let i=0;i<7;i++){const a=(i/6-.5)*1.6,t=mesh(G.cone(.025,.1,5),bone,Math.sin(a)*.2,-.05,.38+Math.cos(a)*.02,head);t.rotation.x=Math.PI;}
+  // eight jointed legs
+  const legs=[],L1=1.5,L2=2.55,legM=[dark,vein];
+  [-1,1].forEach(s=>[.8,.42,.05,-.32].forEach((z,i)=>{
+    const out=[.55,.15,-.2,-.6][i],dir=Math.atan2(s,out*1.0);  // front legs reach forward, back legs reach back
+    const hip=new THREE.Group();hip.position.set(s*.5,1.28,z);hip.rotation.y=dir;body.add(hip);
+    const thigh=new THREE.Group();thigh.rotation.x=-.9;hip.add(thigh);
+    const a=mesh(G.cyl(.09,.12,L1,8),legM[0],0,0,L1/2,thigh);a.rotation.x=Math.PI/2;
+    mesh(G.sph(.15,10),legM[1],0,0,L1,thigh);
+    const knee=new THREE.Group();knee.position.z=L1;knee.rotation.x=2.0;thigh.add(knee);
+    const b=mesh(G.cyl(.04,.1,L2,8),legM[0],0,0,L2/2,knee);b.rotation.x=Math.PI/2;
+    mesh(G.cone(.05,.3,6),bone,0,0,L2+.1,knee).rotation.x=Math.PI/2;
+    legs.push({hip,thigh,base:dir,ph:(i%2?Math.PI:0)+(s>0?Math.PI:0)});
+  }));
+  g.userData={legs,body,head};
+  g.scale.setScalar(.82);
+  return g;
+}
+function infDark(on){
+  const el=document.getElementById('inf-dark');if(!el)return;
+  if(on){el.style.transition='none';el.style.opacity='1';el.style.display='flex';void el.offsetWidth;el.style.transition='';}
+  else{el.style.opacity='0';setTimeout(()=>{if(el.style.opacity==='0')el.style.display='none';},1300);}
+}
+function ghostHud(on){
+  const h=document.getElementById('ghost-hud');if(h)h.style.display=on?'flex':'none';
+  if(!on){const m=document.getElementById('ghost-msg');if(m)m.style.display='none';}
+}
+function infReset(){
+  if(INF&&scene){if(INF.victim)scene.remove(INF.victim);if(INF.spider)scene.remove(INF.spider);}
+  INF=null;if(S){S.ghost=false;S.infFreeze=false;}
+  const d=document.getElementById('inf-dark');if(d)d.style.display='none';
+  ghostHud(false);
+}
+function infStart(t0){
+  if(INF&&scene){if(INF.victim)scene.remove(INF.victim);if(INF.spider)scene.remove(INF.spider);}
+  INF={t:t0||0,x:INF_VX,z:INF_VZ,yaw:0,goal:0,moving:false,path:[],repath:0,feedT:0,legT:0,twT:0,burst:false,hunting:false,net:null,skT:0};
+  const v=buildGuardAvatar('inf-victim','Riley',null,0x2f4a3a,true);
+  v.position.set(INF_VX,floorH(INF_VX,INF_VZ),INF_VZ);v.rotation.y=Math.PI;scene.add(v);INF.victim=v; // facing you across the office
+  const sp=buildMutantSpider();sp.visible=false;sp.position.set(INF_VX,floorH(INF_VX,INF_VZ),INF_VZ);scene.add(sp);INF.spider=sp;
+  if(worldBrain())for(const ch of Object.values(chars))ch.model.visible=false; // the spider is the only monster tonight
+  if(INF.t<3){infDark(true);S.infFreeze=true;}
+}
+function infTick(dt){
+  const I=INF,t=(I.t+=dt),v=I.victim,sp=I.spider;
+  // 1. the black screen
+  if(S.infFreeze&&t>=3){S.infFreeze=false;infDark(false);toast('😨 Riley doesn\'t look so good...',3000);}
+  if(t<3){if(Math.floor(t*1.6)!==Math.floor((t-dt)*1.6))beep(50,.15,'sine',.45);}
+  // 2. Riley twitches, collapses and lies on the floor
+  if(v){
+    const fy=floorH(INF_VX,INF_VZ);
+    if(t<3)v.rotation.set(0,Math.PI,0);
+    else if(t<7.2){
+      I.twT-=dt;
+      if(I.twT<=0){I.twT=.04+Math.random()*.13*(1-(t-3)/5);
+        v.rotation.set((Math.random()-.5)*.3,Math.PI+(Math.random()-.5)*1.1,(Math.random()-.5)*.4);
+        v.position.set(INF_VX+(Math.random()-.5)*.14,fy,INF_VZ+(Math.random()-.5)*.1);
+        if(Math.random()<.35)beep(90+Math.random()*500,.05,'sawtooth',.13);}
+    } else {
+      const k=Math.min(1,(t-7.2)/.55),e=k*k;
+      v.rotation.set(t<9?(Math.random()-.5)*.25*(k>=1?1:0):0,Math.PI,e*Math.PI/2); // falls over onto his side
+      v.position.set(INF_VX,fy+e*.2,INF_VZ);
+      if(k>=1&&!I.fell){I.fell=true;thud(.6);beep(70,.3,'sine',.5);}
+    }
+  }
+  // 3. the spider bursts out of him
+  if(t>=9&&!I.burst){
+    I.burst=true;sp.visible=true;scream();hitFlashT=.5;gpRumble(500,1,1);
+    toast('🕷️ A GIANT MUTATED SPIDER BURST OUT OF RILEY! RUN!!',4500);
+  }
+  if(!I.burst)return;
+  sp.scale.setScalar(.82*(.15+.85*Math.min(1,(t-9)/1.1)));
+  if(worldBrain()){if(S.running&&t>10.2)infSpiderAI(dt);}
+  else if(I.net){ // a guard on someone else's server: follow the host's spider
+    const k=Math.min(1,dt*10);I.x+=(I.net[1]-I.x)*k;I.z+=(I.net[2]-I.z)*k;I.goal=I.net[3];I.moving=!!I.net[4];
+    if(Math.hypot(I.net[1]-I.x,I.net[2]-I.z)>5){I.x=I.net[1];I.z=I.net[2];}
+  }
+  let dh=I.goal-I.yaw;while(dh>Math.PI)dh-=Math.PI*2;while(dh<-Math.PI)dh+=Math.PI*2;I.yaw+=dh*Math.min(1,dt*6);
+  sp.position.set(I.x,floorH(I.x,I.z),I.z);sp.rotation.y=I.yaw;
+  // creepy crawling
+  const u=sp.userData;I.legT+=dt*(I.moving?10:1.5);
+  for(const l of u.legs){const s=Math.sin(I.legT+l.ph);l.hip.rotation.y=l.base+s*(I.moving?.3:.05);l.thigh.rotation.x=-.9-Math.max(0,Math.cos(I.legT+l.ph))*(I.moving?.45:.06);}
+  u.body.position.y=Math.abs(Math.sin(I.legT))*.07;
+  u.head.rotation.y=Math.sin(t*2.7)*.2;
+  if(Math.random()<.04)u.head.rotation.z=(Math.random()-.5)*.6;else u.head.rotation.z*=.9; // mutant twitch
+  // sounds and the red danger vignette when it's close to you
+  const pd=Math.hypot(P.x-I.x,P.z-I.z);
+  if(pd<20){
+    I.skT-=dt;
+    if(I.skT<=0){I.skT=I.moving?.11:.9;const vol=.12*(1-pd/20);
+      if(I.moving)beep(1400+Math.random()*1600,.025,'square',vol*.6);else if(Math.random()<.4)beep(55+Math.random()*30,.4,'sawtooth',vol*1.5,40);}
+  }
+  if(!S.ghost&&S.running&&pd<14){
+    document.getElementById('chase-vig').style.opacity=.5+Math.sin(clock.elapsedTime*9)*.25;
+    S.beatT-=dt;if(S.beatT<=0){S.beatT=.35+pd*.03;beep(55,.12,'sine',.5);setTimeout(()=>beep(50,.1,'sine',.35),130);}
+  }
+}
+// the host (or the solo game) moves the spider: hunt the nearest living guard, wander around when nobody can be reached
+function infSpiderAI(dt){
+  const I=INF;
+  if(I.feedT>0){I.feedT-=dt;I.moving=false;return;}
+  const prey=guards().filter(g=>!g.downed&&!g.inv&&!g.gh);
+  let tg=null,bd=1e9;for(const g of prey){const d=Math.hypot(g.x-I.x,g.z-I.z);if(d<bd){bd=d;tg=g;}}
+  I.repath-=dt;
+  if(I.repath<=0){
+    I.repath=.4;
+    const p=tg?findPath(I.x,I.z,tg.x,tg.z,false):null;
+    if(p){I.path=p;I.hunting=true;}
+    else{
+      I.hunting=false;
+      if(!I.path.length){const spots=Object.values(ROOMS).filter(a=>Array.isArray(a)),s=spots[(Math.random()*spots.length)|0];if(s)I.path=findPath(I.x,I.z,s[0],s[1],false)||[];}
+    }
+  }
+  const spd=I.hunting?(kidMode?2.6:3.7+S.night*.18):2.2;
+  I.moving=false;
+  if(I.path.length){
+    const [tx,tz]=I.path[0],dx=tx-I.x,dz=tz-I.z,d=Math.hypot(dx,dz),mv=spd*dt;
+    if(!passable(cellOf(tx),cellOf(tz))&&!(cellOf(tx)===cellOf(I.x)&&cellOf(tz)===cellOf(I.z))){I.path=[];I.repath=0;} // a door shut in its face
+    else{if(d<=mv){I.x=tx;I.z=tz;I.path.shift();}else{I.x+=dx/d*mv;I.z+=dz/d*mv;}I.moving=true;if(d>.01)I.goal=Math.atan2(dx,dz);}
+  }
+  for(const g of prey)if(Math.hypot(g.x-I.x,g.z-I.z)<1.6){infCatch(g);I.feedT=2.2;I.path=[];break;}
+}
+function infCatch(g){
+  if(g.local){infDie();if(MODE==='host')coopToastAll(`👻 ${MY_NAME||'The host'} got eaten by the spider and became a ghost!`,'host');return;}
+  if(g.bot){delete coopGuardsMap[g.pid];coopToastAll(`🕷️ The spider ate ${g.name}!`);return;}
+  g.gh=1;coopSend(g.pid,{type:'INF_KILL'});
+  coopToastAll(`👻 ${g.name} got eaten by the spider and became a ghost!`,g.pid);
+}
+// you got caught: you're a ghost now. Float through the walls and enjoy the chaos until 6 AM.
+function infDie(){
+  if(S.ghost||!S.running)return;
+  if(S.gm==='soul'){soulDie();return;} // Soul mode: no loud noises
+  S.ghost=true;S.downed=false;P.flash=false;S.mounted=false;
+  if(S.camUp)closeCams(false);
+  scream();hitFlashT=.8;gpRumble(600,1,1);
+  renderer.domElement.style.filter='grayscale(.7) brightness(1.3) contrast(.85) sepia(.2) hue-rotate(170deg)';
+  const m=document.getElementById('ghost-msg');m.style.opacity='1';m.style.display='flex';
+  setTimeout(()=>{m.style.opacity='0';setTimeout(()=>{m.style.display='none';},1500);},4500);
+  setTimeout(()=>ghostHud(true),1200);
+  [659,622,587,554,523].forEach((f,i)=>setTimeout(()=>beep(f,.35,'sine',.15),600+i*260)); // spooky "woooo"
+  if(MODE==='client')coopSendPos();
+}
+function ghostMove(dt){
+  let f=0,s=0;if(keys.KeyW||keys.ArrowUp)f++;if(keys.KeyS||keys.ArrowDown)f--;if(keys.KeyD)s++;if(keys.KeyA)s--;
+  if(f||s){
+    const len=Math.hypot(f,s),spd=(keys.ShiftLeft||keys.ShiftRight?7:4.2)*dt,fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw),rx=Math.cos(P.yaw),rz=-Math.sin(P.yaw);
+    P.x+=(fx*f+rx*s)/len*spd;P.z+=(fz*f+rz*s)/len*spd;
+    if(S.gm==='soul'){const dx=P.x-SKY.x,dz=P.z-SKY.z,d=Math.hypot(dx,dz),R=SKY.r+12;if(d>R){P.x=SKY.x+dx/d*R;P.z=SKY.z+dz/d*R;}}
+    else{P.x=Math.max(1,Math.min(GW*C-1,P.x));P.z=Math.max(1,Math.min(GH*C-1,P.z));} // ghosts float right through the walls
+  }
+  P.ey+=((S.gm==='soul'?SKY.y+2.6:2.1)+Math.sin(performance.now()/600)*.15-P.ey)*Math.min(1,dt*4);
+  camera.position.set(P.x,P.ey,P.z);camera.rotation.set(P.pitch,P.yaw,0);
+}
+
+// ═══ ❓ ? MODE (solo only) ═══
+// Nothing hunts you. You just wander around while the whole screen is in inverted colors
+// and the animatronics stand still, watch you, and keep changing color.
+let QM=null;
+function qmStart(){
+  QM={mats:[],t:0};
+  for(const ch of Object.values(chars)){
+    if(ch.special){ch.model.visible=false;continue;}
+    ch.model.visible=true;ch.mode='idle';ch.path=[];
+    ch.model.traverse(o=>{
+      if(!o.isMesh||!o.material||Array.isArray(o.material))return;
+      const orig=o.material,c=orig.clone();o.material=c;
+      QM.mats.push({o,orig,c,h:Math.random()});
+    });
+  }
+  renderer.domElement.style.filter='invert(1)';
+  setTimeout(()=>toast('❓ ? MODE. Just wander around... something feels a little wrong.',4500),800);
+}
+function qmTick(dt){
+  QM.t+=dt;
+  if(Math.floor(QM.t*12)!==Math.floor((QM.t-dt)*12))
+    for(const m of QM.mats)if(m.c.color)m.c.color.setHSL((m.h+QM.t*.12)%1,.8,.5);
+  for(const ch of Object.values(chars))if(ch.model.visible)ch.goalHead=Math.atan2(P.x-ch.x,P.z-ch.z); // they all turn to watch you
+}
+function qmEnd(){
+  if(!QM)return;
+  for(const m of QM.mats){m.o.material=m.orig;m.c.dispose();}
+  QM=null;if(renderer)renderer.domElement.style.filter='';
+}
+
+// ═══ 🎩 BACK IN THE HAT ═══
+// Keevy can't live without Little Keevy. Find him somewhere in the pizzeria within 10 minutes.
+// Run out of time and Keevy just asks "Why?"... and you lose. No jumpscare.
+let HAT=null;const HAT_TIME=600;
+function hatHud(on){
+  let h=document.getElementById('hat-hud');
+  if(!h){h=document.createElement('div');h.id='hat-hud';h.style.cssText='position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:902;padding:6px 14px;border-radius:10px;border:2px solid #cc88ff;background:rgba(30,10,40,.75);color:#f0dcff;font:bold 15px "Courier New",monospace;letter-spacing:2px;display:none';document.body.appendChild(h);}
+  h.style.display=on?'block':'none';return h;
+}
+function hatStart(){
+  HAT={x:0,z:0,left:HAT_TIME,state:0,placed:false,gigT:4,heard:false,lk:null,keevy:null};
+  if(worldBrain()){ // pick a hiding spot far from the office that you can actually walk to
+    for(let i=0;i<300&&!HAT.placed;i++){
+      const c=(Math.random()*GW)|0,r=(Math.random()*GH)|0;if(grid[r][c]!==0)continue;
+      const x=cc(c),z=cc(r);if(inOffice(x,z)||Math.hypot(x-25,z-35)<28)continue;
+      if(!findPath(25,35,x,z,false))continue;
+      HAT.x=x+(Math.random()-.5)*.6;HAT.z=z+(Math.random()-.5)*.6;HAT.placed=true;
+    }
+    if(!HAT.placed){HAT.x=25;HAT.z=6;HAT.placed=true;}
+  }
+  const lk=buildAnimatronic('littlekeevy');lk.visible=HAT.placed;lk.position.set(HAT.x,floorH(HAT.x,HAT.z),HAT.z);scene.add(lk);HAT.lk=lk;
+  const k=buildAnimatronic('keevy');k.position.set(INF_VX,floorH(INF_VX,INF_VZ),INF_VZ);scene.add(k);HAT.keevy=k; // sad Keevy in the office
+  hatHud(true);
+  setTimeout(()=>{if(HAT&&HAT.state===0)modeSay('keevy','Little Keevy is gone! I can\'t live without Little Keevy! Please find him!');},1200);
+}
+function hatTick(dt){
+  const H=HAT,brain=worldBrain(),t=clock.elapsedTime;
+  if(H.state===0&&S.running&&brain){
+    H.left=Math.max(0,H.left-dt);
+    if(H.left<=0){hatLose(true);return;}
+    for(const g of guards())if(!g.downed&&Math.hypot(g.x-H.x,g.z-H.z)<1.7){hatFound(g.name,true);break;}
+  }
+  if(H.lk){
+    H.lk.visible=H.placed&&H.state!==1;
+    H.lk.position.set(H.x,floorH(H.x,H.z)+Math.abs(Math.sin(t*3))*.12,H.z); // bouncing around, giggling
+    H.lk.rotation.y=Math.atan2(P.x-H.x,P.z-H.z)+Math.sin(t*2)*.4;
+  }
+  if(H.keevy){H.keevy.rotation.y=Math.atan2(P.x-INF_VX,P.z-INF_VZ);if(H.keevy.userData.head)H.keevy.userData.head.rotation.x=.35;} // head hung low
+  // you can hear him giggling when you get close
+  const pd=Math.hypot(P.x-H.x,P.z-H.z);
+  if(H.state===0&&H.placed&&pd<12&&S.running){
+    H.gigT-=dt;
+    if(H.gigT<=0){H.gigT=2.5+Math.random()*2;const v=.18*(1-pd/12)+.04;[1568,1760,1976,1760].forEach((f,i)=>setTimeout(()=>beep(f,.07,'triangle',v),i*90));
+      if(!H.heard){H.heard=true;toast('🦉 You hear giggling nearby... "Hee hee!"',2600);}}
+  }
+  const m=Math.floor(H.left/60),s=Math.floor(H.left%60);
+  const hud=hatHud(H.state===0&&S.running);
+  hud.textContent=`🎩 FIND LITTLE KEEVY · ${m}:${String(s).padStart(2,'0')}`;
+  hud.style.color=H.left<60?'#ff6666':'#f0dcff';
+}
+function hatFound(name,share){
+  if(!HAT||HAT.state!==0)return;
+  HAT.state=1;hatHud(false);
+  if(share&&MODE==='host')mpBroadcast({type:'HAT_FOUND',name});
+  toast(`🎉 ${String(name).slice(0,16)} found Little Keevy!`,4000);
+  setTimeout(()=>modeSay('lk','Yay! Back in the hat!'),300);
+  [523,659,784,1047,1319].forEach((f,i)=>setTimeout(()=>beep(f,.12,'triangle',.25),i*90));
+  if(worldBrain())setTimeout(()=>{if(S.running)win();},2600);
+}
+function hatLose(share){
+  if(!HAT||HAT.state!==0)return;
+  HAT.state=2;hatHud(false);
+  if(share&&MODE==='host')mpBroadcast({type:'HAT_LOSE'});
+  S.running=false;if(S.camUp)closeCams(false);stopDrone();unlockMouse();
+  // Keevy comes right up to you, very sad
+  const k=HAT.keevy;
+  if(k){const fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw);k.position.set(P.x+fx*2.4,floorH(P.x,P.z),P.z+fz*2.4);k.rotation.y=Math.atan2(P.x-k.position.x,P.z-k.position.z);}
+  P.pitch=0;camera.rotation.set(0,P.yaw,0);
+  setTimeout(()=>modeSay('keevy','Why...?',.1,.6),500);
+  setTimeout(()=>{
+    document.getElementById('go-emoji').textContent='🎩';
+    document.getElementById('go-sub').textContent='Time\'s up. Keevy couldn\'t live without Little Keevy... You didn\'t find him in time.';
+    document.getElementById('go-screen').style.display='flex';
+  },3500);
+}
+function hatEnd(){
+  if(!HAT)return;
+  if(scene){if(HAT.lk)scene.remove(HAT.lk);if(HAT.keevy)scene.remove(HAT.keevy);}
+  HAT=null;hatHud(false);
+}
+
+// ═══ 👻 SOUL MODE ═══
+// Everyone is up in the clouds. A little while in, one person quietly turns into a ghost with an axe and tries to get everyone.
+// On a server that's a random player (if there are at least 2 people); otherwise it's Riley, a guard who came along.
+// No loud noises and no jumpscares: get caught and you quietly float away as a soul.
+let SOUL=null;const SOULW={pillars:null};
+const SOUL_TURN=10; // seconds before someone turns
+function soulPillars(){
+  if(SOULW.pillars)return SOULW.pillars;
+  const cloud=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xc0d0f0,emissiveIntensity:.4,roughness:1});
+  const list=[[14,6,3.2],[-12,10,3.6],[4,-15,3],[-18,-8,3.4],[22,-14,3],[-4,22,3.5],[28,12,3],[-26,16,3.2],[10,28,3],[-14,-26,3.3],[30,-2,2.8],[0,0,2.4]];
+  SOULW.pillars=list.map(([dx,dz,r])=>{
+    const g=new THREE.Group();g.position.set(SKY.x+dx,SKY.y,SKY.z+dz);
+    for(let i=0;i<4;i++){const s=mesh(G.sph(r*(1-i*.17),14),cloud,(i%2-.5)*r*.3,r*.55+i*r*.62,(i%3-1)*r*.2,g);s.scale.y=.8;}
+    scene.add(g);return {x:SKY.x+dx,z:SKY.z+dz,r:r*.95,g};
+  });
+  return SOULW.pillars;
+}
+function buildAxe(){
+  const g=new THREE.Group();
+  mesh(G.cyl(.035,.04,1.1,8),new THREE.MeshStandardMaterial({color:0x6b4423,roughness:.8}),0,.55,0,g);
+  const blade=new THREE.MeshStandardMaterial({color:0xcfd6dd,metalness:.85,roughness:.25});
+  const b=mesh(G.box(.05,.3,.36),blade,0,.98,.17,g);b.rotation.x=.1;
+  return g;
+}
+function ghostify(av){ // make an avatar pale, see-through and glowing (its own copies of the materials)
+  av.traverse(o=>{if(o.isMesh&&o.material&&!Array.isArray(o.material)){const m=o.material.clone();m.transparent=true;m.opacity=.42;m.depthWrite=false;
+    if(m.color)m.color.lerp(new THREE.Color(0xcfe6ff),.7);if(m.emissive){m.emissive.setHex(0x6688cc);m.emissiveIntensity=.6;}o.material=m;}});
+  av.userData.soulGhost=true;
+}
+function soulAxe(av){if(av.userData.axe)return;const a=buildAxe();a.position.set(.33,.95,-.05);a.rotation.x=-.4;av.add(a);av.userData.axe=a;}
+function soulStart(){
+  buildSky();skyLook(true);soulPillars().forEach(p=>p.g.visible=true);
+  SOUL={killer:null,t:0,turned:false,x:SKY.x,z:SKY.z+4,yaw:0,npc:null,fpAxe:null,cd:0,swing:0,meKiller:false,done:false,net:null};
+  // spread everyone out on the clouds
+  const a=Math.random()*Math.PI*2,r=6+Math.random()*10;
+  P.x=SKY.x+Math.cos(a)*r;P.z=SKY.z+Math.sin(a)*r;P.yaw=Math.atan2(P.x-SKY.x,P.z-SKY.z);P.pitch=0;P.ey=SKY.y+1.6;
+  if(worldBrain()){
+    const people=guards().filter(g=>!g.bot);
+    SOUL.killer=people.length>=2?people[(Math.random()*people.length)|0].pid:'npc';
+  }
+  // Riley comes along (he's the one who turns if nobody else does)
+  const npc=buildGuardAvatar('soul-npc','Riley',null,0x334455,true);npc.position.set(SKY.x,SKY.y,SKY.z+4);scene.add(npc);SOUL.npc=npc;
+  setTimeout(()=>toast('☁️ SOUL MODE. You\'re up in the clouds... Stay away from anyone who seems... different.',4500),800);
+}
+function soulMove(dt){
+  let f=0,s=0;if(keys.KeyW||keys.ArrowUp)f++;if(keys.KeyS||keys.ArrowDown)f--;if(keys.KeyD)s++;if(keys.KeyA)s--;
+  const moving=f||s,run=(keys.ShiftLeft||keys.ShiftRight)&&moving&&!P.tired&&P.stam>0;
+  let spd=(SOUL&&SOUL.meKiller?3.6:3.0);
+  if(run){spd=5.6;P.stam-=dt/4.5;if(P.stam<=0){P.stam=0;P.tired=true;}}else{P.stam=Math.min(1,P.stam+dt/(moving?8:5));if(P.tired&&P.stam>.35)P.tired=false;}
+  if(moving){
+    const len=Math.hypot(f,s),fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw),rx=Math.cos(P.yaw),rz=-Math.sin(P.yaw);
+    P.x+=(fx*f+rx*s)/len*spd*dt;P.z+=(fz*f+rz*s)/len*spd*dt;P.bobT+=dt*spd*2.3;
+  }
+  // stay on the cloud, and walk around the big cloud puffs
+  const dx=P.x-SKY.x,dz=P.z-SKY.z,d=Math.hypot(dx,dz),R=SKY.r-1;if(d>R){P.x=SKY.x+dx/d*R;P.z=SKY.z+dz/d*R;}
+  for(const p of soulPillars()){const ex=P.x-p.x,ez=P.z-p.z,e=Math.hypot(ex,ez);if(e<p.r+.4&&e>.01){P.x=p.x+ex/e*(p.r+.4);P.z=p.z+ez/e*(p.r+.4);}}
+  P.ey=SKY.y+(SOUL&&SOUL.meKiller?1.75:1.6);
+  camera.position.set(P.x,P.ey+(moving?Math.sin(P.bobT)*.05:0),P.z);camera.rotation.set(P.pitch,P.yaw,0);
+}
+function soulTick(dt){
+  const Sx=SOUL,brain=worldBrain(),t=(Sx.t+=dt);
+  if(Sx.cd>0)Sx.cd-=dt;if(Sx.swing>0)Sx.swing-=dt;
+  // someone quietly turns into a ghost
+  if(!Sx.turned&&t>=SOUL_TURN&&Sx.killer){
+    Sx.turned=true;
+    beep(330,.8,'sine',.06);setTimeout(()=>beep(247,1,'sine',.05),400); // just a soft, cold little sound
+    if(Sx.killer==='npc'){ghostify(Sx.npc);soulAxe(Sx.npc);toast('🥶 It suddenly feels cold up here... Where\'s Riley?',3500);}
+    else if(Sx.killer===myPid()){
+      Sx.meKiller=true;
+      const ax=buildAxe();ax.position.set(.45,-.55,-.7);ax.rotation.set(-.3,0,-.25);camera.add(ax);Sx.fpAxe=ax;
+      renderer.domElement.style.filter='saturate(.35) brightness(1.15) hue-rotate(160deg)';
+      toast('👻 You quietly turned into a ghost... You have an axe. Get everyone before 6 AM!',5000);
+    } else toast('🥶 It suddenly feels cold up here...',3000);
+  }
+  // Riley: a normal guard who wanders around, until he turns and hunts
+  const npcKiller=Sx.killer==='npc';
+  if(brain&&Sx.npc){
+    let tx=SKY.x+Math.cos(t*.3)*8,tz=SKY.z+Math.sin(t*.3)*8,spd=1.4;
+    if(npcKiller&&Sx.turned&&S.running){
+      const prey=guards().filter(g=>!g.gh&&!g.downed&&!g.inv&&Math.hypot(g.x-SKY.x,g.z-SKY.z)<SKY.r+15);
+      let best=null,bd=1e9;for(const g of prey){const d=Math.hypot(g.x-Sx.x,g.z-Sx.z);if(d<bd){bd=d;best=g;}}
+      if(best){tx=best.x;tz=best.z;spd=3.4+S.night*.12;}
+    }
+    const dx=tx-Sx.x,dz=tz-Sx.z,d=Math.hypot(dx,dz);
+    if(d>.3){Sx.x+=dx/d*Math.min(d,spd*dt);Sx.z+=dz/d*Math.min(d,spd*dt);Sx.yaw=Math.atan2(dx,dz);}
+    for(const p of soulPillars()){const ex=Sx.x-p.x,ez=Sx.z-p.z,e=Math.hypot(ex,ez);if(e<p.r+.4&&e>.01){Sx.x=p.x+ex/e*(p.r+.4);Sx.z=p.z+ez/e*(p.r+.4);}}
+  } else if(Sx.net){const k=Math.min(1,dt*10);Sx.x+=(Sx.net[1]-Sx.x)*k;Sx.z+=(Sx.net[2]-Sx.z)*k;Sx.yaw=Sx.net[3];}
+  if(Sx.npc){
+    const gh=npcKiller&&Sx.turned;
+    Sx.npc.position.set(Sx.x,SKY.y+(gh?.15+Math.sin(t*2)*.12:0),Sx.z);Sx.npc.rotation.y=Sx.yaw+Math.PI; // (avatars face -z)
+    if(Sx.npc.userData.axe)Sx.npc.userData.axe.rotation.x=-.4-Math.max(0,Math.sin(t*6))*(gh?.9:0);
+  }
+  // the host checks if the ghost caught anyone
+  if(brain&&Sx.turned&&S.running&&Sx.cd<=0){
+    let kx,kz;
+    if(npcKiller){kx=Sx.x;kz=Sx.z;}else{const kg=guards().find(g=>g.pid===Sx.killer);if(kg&&!kg.gh){kx=kg.x;kz=kg.z;}}
+    if(kx!=null)for(const g of guards()){
+      if(g.pid===Sx.killer||g.gh||g.downed||g.inv)continue;
+      if(Math.hypot(g.x-kx,g.z-kz)<1.4){Sx.cd=1.2;soulCatch(g);break;}
+    }
+    // everybody got caught: the ghost wins
+    const left=guards().filter(g=>g.pid!==Sx.killer&&!g.gh&&!g.bot);
+    if(!left.length&&!Sx.done&&t>SOUL_TURN+1){Sx.done=true;if(MODE==='host')mpBroadcast({type:'SOUL_DONE'});setTimeout(soulDone,1500);}
+  }
+  if(Sx.fpAxe)Sx.fpAxe.rotation.x=-.3-(Sx.swing>0?Math.sin(Sx.swing/.35*Math.PI)*1.2:0);
+}
+function soulSwing(){if(!SOUL||!SOUL.meKiller||SOUL.swing>0)return;SOUL.swing=.35;beep(200,.08,'triangle',.06);}
+function soulCatch(g){
+  if(g.local){soulDie();return;}
+  if(g.bot){delete coopGuardsMap[g.pid];return;}
+  g.gh=1;coopSend(g.pid,{type:'INF_KILL'});
+  if(SOUL.killer==='host')toast(`🪓 You got ${g.name}!`,2000);
+  else if(SOUL.killer!=='npc')coopSend(SOUL.killer,{type:'COOP_TOAST',msg:`🪓 You got ${g.name}!`});
+}
+// caught: no scream, no jumpscare. The screen fades white and you float away as a soul.
+function soulDie(){
+  if(S.ghost||!S.running)return;
+  S.ghost=true;P.flash=false;if(S.camUp)closeCams(false);
+  [392,330,262].forEach((f,i)=>setTimeout(()=>beep(f,.5,'sine',.05),i*350));
+  const m=document.getElementById('ghost-msg');
+  m.querySelector('b').textContent='THE GHOST GOT YOU';m.querySelector('span').textContent='YOU\'RE A SOUL NOW';
+  m.style.opacity='1';m.style.display='flex';setTimeout(()=>{m.style.opacity='0';setTimeout(()=>{m.style.display='none';m.querySelector('b').textContent='YOU BECAME A GHOST';m.querySelector('span').textContent='ENJOY THE CHAOS';},1500);},4000);
+  renderer.domElement.style.filter='grayscale(.6) brightness(1.35) contrast(.8)';
+  setTimeout(()=>ghostHud(true),1500);
+  if(MODE==='client')coopSendPos();
+  if(MODE==='solo')setTimeout(()=>{if(SOUL&&!SOUL.done){SOUL.done=true;soulDone();}},4500);
+}
+function soulDone(){
+  if(!S.running&&!S.ghost)return;
+  S.running=false;unlockMouse();ghostHud(false);
+  const killer=SOUL&&SOUL.meKiller;
+  document.getElementById('go-emoji').textContent=killer?'🪓':'👻';
+  document.getElementById('go-sub').textContent=killer?'You got everyone! The ghost wins.':'The ghost with the axe got everyone...';
+  document.getElementById('go-screen').style.display='flex';
+}
+function soulEnd(){
+  if(!SOUL)return;
+  if(SOUL.npc&&scene)scene.remove(SOUL.npc);
+  if(SOUL.fpAxe)camera.remove(SOUL.fpAxe);
+  if(SOULW.pillars)SOULW.pillars.forEach(p=>p.g.visible=false);
+  SOUL=null;skyLook(false);if(renderer)renderer.domElement.style.filter='';
+}
+
+// ═══ 🚁 BATTLE MODE ═══
+// Everyone flies a helicopter up in the sky: hold W to fly where you look. Shoot the other pilots (and the CPU pilot)
+// with E, the big red button. Get shot down and you respawn after a few seconds. No animatronics. Up to 20 players.
+// The host runs the CPU pilot; each player aims their own shots.
+let BT=null;
+const BT_KINDS=['keevy','cado','lily','poopy','golden','robot','leetrap'],BT_HP=100,BT_DMG=10;
+function buildHeli(col){
+  const g=new THREE.Group();
+  const body=new THREE.MeshStandardMaterial({color:col,metalness:.4,roughness:.4});
+  const dark=new THREE.MeshStandardMaterial({color:0x222226,metalness:.6,roughness:.4});
+  const glass=new THREE.MeshStandardMaterial({color:0x66bbff,metalness:.2,roughness:.1,transparent:true,opacity:.6,emissive:0x113355,emissiveIntensity:.6});
+  mesh(G.sph(1,16),body,0,0,0,g).scale.set(1,.9,1.6);                      // cabin
+  mesh(G.sph(.8,14),glass,0,.15,-.95,g).scale.set(.95,.8,.9);               // windshield (the nose points to -z)
+  const tail=mesh(G.cyl(.16,.32,3.2,10),body,0,.2,2.5,g);tail.rotation.x=Math.PI/2;
+  mesh(G.box(.08,.9,.6),body,0,.6,4,g);
+  const trotor=new THREE.Group();trotor.position.set(.13,.6,4);g.add(trotor);mesh(G.box(.03,1.2,.12),dark,0,0,0,trotor);
+  mesh(G.cyl(.08,.08,.5,8),dark,0,1.05,0,g);
+  const rotor=new THREE.Group();rotor.position.y=1.32;g.add(rotor);
+  [0,Math.PI/2].forEach(a=>{const b=mesh(G.box(7,.04,.28),dark,0,0,0,rotor);b.rotation.y=a;});
+  [-1,1].forEach(s=>{mesh(G.box(.08,.08,2.6),dark,s*.75,-1.05,0,g);mesh(G.box(.06,.4,.06),dark,s*.68,-.85,.6,g);mesh(G.box(.06,.4,.06),dark,s*.68,-.85,-.6,g);});
+  mesh(G.cyl(.07,.07,1,8),dark,0,-.55,-1.35,g).rotation.x=Math.PI/2;        // the gun
+  g.userData={rotor,trotor};
+  return g;
+}
+function btColor(name){let h=0;for(const ch of String(name||'?'))h=(h*31+ch.charCodeAt(0))>>>0;return new THREE.Color().setHSL((h%360)/360,.75,.5).getHex();}
+function btHud(on){
+  let h=document.getElementById('bt-hud');
+  if(!h){
+    h=document.createElement('div');h.id='bt-hud';
+    h.style.cssText='position:fixed;left:0;right:0;bottom:16px;z-index:903;display:none;flex-direction:column;align-items:center;gap:8px;pointer-events:none;font:bold 13px "Courier New",monospace;color:#fff;text-shadow:0 0 4px #000';
+    h.innerHTML='<div id="bt-stats">❤️ 100 · 💥 0 KILLS</div><div style="width:min(260px,60vw);height:12px;border:2px solid #fff;border-radius:6px;overflow:hidden;background:#300"><div id="bt-hp" style="height:100%;width:100%;background:linear-gradient(#5f5,#1a1)"></div></div>'+
+      '<button id="bt-fire" style="pointer-events:auto;width:96px;height:96px;border-radius:50%;border:5px solid #600;background:radial-gradient(circle at 35% 30%,#ff7a7a,#e00 45%,#900);color:#fff;font:bold 15px \'Courier New\',monospace;letter-spacing:1px;box-shadow:0 6px 0 #500,0 0 20px rgba(255,0,0,.6);cursor:pointer">FIRE</button>'+
+      '<div style="font-size:11px;opacity:.85">HOLD W = fly where you look · MOUSE = look up/down/around · E = SHOOT (the red button)</div>';
+    document.body.appendChild(h);
+    const fire=h.querySelector('#bt-fire');
+    const dn=e=>{e.preventDefault();e.stopPropagation();if(BT)BT.firing=true;fire.style.transform='translateY(4px)';fire.style.boxShadow='0 2px 0 #500,0 0 26px rgba(255,0,0,.9)';};
+    const up=e=>{if(BT)BT.firing=false;fire.style.transform='';fire.style.boxShadow='0 6px 0 #500,0 0 20px rgba(255,0,0,.6)';};
+    fire.addEventListener('mousedown',dn);fire.addEventListener('touchstart',dn,{passive:false});
+    ['mouseup','mouseleave','touchend','touchcancel'].forEach(ev=>fire.addEventListener(ev,up));
+    // E presses the red button
+    addEventListener('keydown',e=>{if(BT&&e.code==='KeyE'){BT.firing=true;fire.style.transform='translateY(4px)';fire.style.boxShadow='0 2px 0 #500,0 0 26px rgba(255,0,0,.9)';}});
+    addEventListener('keyup',e=>{if(BT&&e.code==='KeyE')up();});
+  }
+  h.style.display=on?'flex':'none';return h;
+}
+function btStart(){
+  buildSky();skyLook(true);
+  BT={hp:BT_HP,hy:SKY.y+14,dead:false,respawnT:0,kills:0,fireCD:0,firing:false,tilt:0,roll:0,spin:0,
+    enemies:{},nextId:1,spawnT:1.5,orbs:[],tracers:[],helis:{},tpl:{},cl:{},corbs:[],lastBy:null};
+  BT.me=buildHeli(btColor(MY_NAME||tsGetName()));scene.add(BT.me);
+  btRespawnPos();
+  btHud(true);btUI();
+  const cr=document.getElementById('crosshair');if(cr)cr.style.display='';
+  setTimeout(()=>toast('🚁 BATTLE MODE! Hold W to fly where you look. Press E (the big red button) to shoot the other pilots!',5000),700);
+}
+function btRespawnPos(){const a=Math.random()*Math.PI*2,r=10+Math.random()*25;P.x=SKY.x+Math.cos(a)*r;P.z=SKY.z+Math.sin(a)*r;P.yaw=Math.atan2(P.x-SKY.x,P.z-SKY.z);P.pitch=-.1;BT.hy=SKY.y+12+Math.random()*8;}
+function btUI(){
+  const s=document.getElementById('bt-stats'),h=document.getElementById('bt-hp');if(!s||!BT)return;
+  s.textContent=BT.dead?`💥 SHOT DOWN! Back in ${Math.ceil(BT.respawnT)}...`:`❤️ ${Math.ceil(BT.hp)} · 💥 ${BT.kills} KILLS`;
+  h.style.width=Math.max(0,BT.hp)+'%';
+}
+function btMove(dt){
+  const B=BT;
+  let f=0,s=0;if(keys.KeyW||keys.ArrowUp)f++;if(keys.KeyS||keys.ArrowDown)f--;if(keys.KeyD)s++;if(keys.KeyA)s--;
+  if(B.dead){
+    B.respawnT-=dt;B.spin+=dt*7;B.hy=Math.max(SKY.y+.6,B.hy-dt*7);
+    if(B.respawnT<=0){B.dead=false;B.hp=BT_HP;B.spin=0;btRespawnPos();toast('🚁 Back in the air!',1500);}
+  } else {
+    // hold W to fly wherever you're looking: look up to climb, look down to dive (S = back up, A/D = slide sideways)
+    if(f||s){
+      const len=Math.hypot(f,s),cp=Math.cos(P.pitch),fx=-Math.sin(P.yaw)*cp,fz=-Math.cos(P.yaw)*cp,fy=Math.sin(P.pitch),rx=Math.cos(P.yaw),rz=-Math.sin(P.yaw),sp=16*dt;
+      P.x+=(fx*f+rx*s)/len*sp;P.z+=(fz*f+rz*s)/len*sp;B.hy+=fy*f/len*sp;
+    }
+    B.hy=Math.max(SKY.y+3,Math.min(SKY.y+45,B.hy));
+    const dx=P.x-SKY.x,dz=P.z-SKY.z,d=Math.hypot(dx,dz),R=SKY.r+35;if(d>R){P.x=SKY.x+dx/d*R;P.z=SKY.z+dz/d*R;}
+  }
+  B.tilt+=(f*.22-B.tilt)*Math.min(1,dt*4);B.roll+=(-s*.25-B.roll)*Math.min(1,dt*4);
+  // your helicopter, and the camera just behind it
+  const m=B.me;m.position.set(P.x,B.hy,P.z);m.rotation.set(-B.tilt,P.yaw+B.spin,B.roll,'YXZ');
+  m.userData.rotor.rotation.y+=dt*30;m.userData.trotor.rotation.x+=dt*40;
+  const fx=-Math.sin(P.yaw)*Math.cos(P.pitch),fy=Math.sin(P.pitch),fz=-Math.cos(P.yaw)*Math.cos(P.pitch);
+  camera.position.set(P.x-fx*8,B.hy+2.6-fy*8,P.z-fz*8);camera.rotation.set(P.pitch-.08,P.yaw,0);
+  P.ey=B.hy;
+  // shooting
+  B.fireCD-=dt;
+  if(B.firing&&!B.dead&&B.fireCD<=0){B.fireCD=.13;btShoot();}
+  btUI();
+}
+// every helicopter you could hit: [x,y,z,radius,what]
+function btTargets(){
+  const t=[];
+  const c=BT.cpu;if(c&&!c.dead)t.push([c.x,c.y,c.z,1.9,{cpu:1}]); // the CPU pilot
+  const team=MODE==='host'?Object.values(coopGuardsMap):MODE==='client'?Object.values(coopRemote):[];
+  for(const g of team)if(g.hy>0)t.push([g.x,g.hy,g.z,1.7,{p:g.pid,name:g.name}]);
+  return t;
+}
+function btShoot(){
+  const o=camera.position,d=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+  let best=null,bt=140;
+  for(const tg of btTargets()){
+    const vx=tg[0]-o.x,vy=tg[1]-o.y,vz=tg[2]-o.z,t=vx*d.x+vy*d.y+vz*d.z;if(t<9||t>bt)continue; // (skip your own helicopter right in front)
+    const cx=o.x+d.x*t-tg[0],cy=o.y+d.y*t-tg[1],cz=o.z+d.z*t-tg[2];if(cx*cx+cy*cy+cz*cz<tg[3]*tg[3]){bt=t;best=tg;}
+  }
+  // tracer from the gun to whatever you hit
+  const from=new THREE.Vector3(0,-.55,-1.9).applyMatrix4(BT.me.matrixWorld),to=o.clone().addScaledVector(d,bt);
+  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([from,to]),new THREE.LineBasicMaterial({color:0xffee66,transparent:true}));
+  scene.add(line);BT.tracers.push({l:line,t:.08});
+  beep(140+Math.random()*40,.05,'square',.1);
+  if(!best)return;
+  hitMarker();
+  const w=best[4];
+  if(w.cpu){if(worldBrain())btHitCpu(myPid());else coopToHost({type:'BT_HIT',id:-1});}
+  else if(w.p){if(MODE==='host')coopSend(w.p,{type:'BT_DMG',d:BT_DMG,by:'host',name:MY_NAME||'Host'});else coopToHost({type:'BT_PHIT',target:w.p});}
+}
+function hitMarker(){beep(1200,.03,'square',.08);const c=document.getElementById('crosshair');if(c){c.style.color='#ff3333';clearTimeout(hitMarker.t);hitMarker.t=setTimeout(()=>c.style.color='',120);}}
+// you got hit (by a player or an animatronic's fireball)
+function btHurt(d,by,byName){
+  if(!BT||BT.dead||!S.running)return;
+  BT.hp-=d;hitFlashT=.25;BT.lastBy=by;beep(220,.08,'sawtooth',.15);
+  if(BT.hp<=0){
+    BT.hp=0;BT.dead=true;BT.respawnT=5;
+    toast(byName?`💥 ${String(byName).slice(0,16)} shot you down! Respawning...`:'💥 You got shot down! Respawning...',3000);
+    [400,300,200,120].forEach((f,i)=>setTimeout(()=>beep(f,.15,'sawtooth',.2),i*120));
+    if(by&&by!=='enemy'){if(MODE==='host'){if(by!=='host')coopSend(by,{type:'BT_KILL',name:MY_NAME||'Host'});}else coopToHost({type:'BT_DOWN',by});}
+  }
+}
+function btGotKill(name){if(!BT)return;BT.kills++;toast(`💥 You shot down ${String(name).slice(0,16)}! (${BT.kills} kills)`,2200);[784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.1,'triangle',.2),i*80));}
+// 🤖 the CPU pilot: another helicopter that hunts the players (run by the host / the solo game)
+const BT_CPU_NAME='CPU Ace';
+function btCpuSpawn(){const a=Math.random()*Math.PI*2;return {x:SKY.x+Math.cos(a)*35,y:SKY.y+18,z:SKY.z+Math.sin(a)*35,yaw:0,hp:BT_HP,dead:false,respawnT:0,fireCD:1.5,orbit:Math.random()<.5?1:-1,m:BT.cpu?BT.cpu.m:null};}
+function btHitCpu(by){
+  const c=BT.cpu;if(!c||c.dead)return;
+  c.hp-=BT_DMG;
+  if(c.hp<=0){c.dead=true;c.respawnT=6;if(by==='host'||by===myPid())btGotKill(BT_CPU_NAME);else coopSend(by,{type:'BT_KILL',name:BT_CPU_NAME});}
+}
+function btTracer(from,to){
+  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([from,to]),new THREE.LineBasicMaterial({color:0xff5533,transparent:true}));
+  scene.add(line);BT.tracers.push({l:line,t:.08});
+}
+function btTick(dt){
+  const B=BT,brain=worldBrain(),t=clock.elapsedTime;
+  for(let i=B.tracers.length-1;i>=0;i--){const tr=B.tracers[i];tr.t-=dt;tr.l.material.opacity=Math.max(0,tr.t/.08);if(tr.t<=0){scene.remove(tr.l);tr.l.geometry.dispose();B.tracers.splice(i,1);}}
+  if(!B.cpu){B.cpu=btCpuSpawn();B.cpu.m=buildHeli(0x222222);scene.add(B.cpu.m);}
+  const c=B.cpu;
+  if(brain&&S.running){
+    const helis=[];
+    if(!B.dead)helis.push({pid:myPid(),local:true,x:P.x,y:B.hy,z:P.z,name:MY_NAME||'You'});
+    if(MODE==='host')for(const g of Object.values(coopGuardsMap))if(g.hy>0)helis.push({pid:g.pid,x:g.x,y:g.hy,z:g.z});
+    if(c.dead){
+      c.respawnT-=dt;c.y=Math.max(SKY.y+.6,c.y-dt*7);c.yaw+=dt*7;
+      if(c.respawnT<=0){Object.assign(c,btCpuSpawn(),{m:c.m});}
+    } else {
+      let tg=null,bd=1e9;for(const h of helis){const d=Math.hypot(h.x-c.x,h.y-c.y,h.z-c.z);if(d<bd){bd=d;tg=h;}}
+      if(tg){
+        // circle around its target at about 16 m, matching its height, and shoot when it's lined up
+        const dx=tg.x-c.x,dz=tg.z-c.z,d=Math.hypot(dx,dz)||1,want=16;
+        const toward=(d-want)/d,side=c.orbit*.8;
+        let mx=dx*toward*.12+(-dz/d)*side*7,mz=dz*toward*.12+(dx/d)*side*7;const ml=Math.hypot(mx,mz),sp=11;
+        if(ml>sp){mx=mx/ml*sp;mz=mz/ml*sp;}
+        c.x+=mx*dt;c.z+=mz*dt;c.y+=Math.max(-6,Math.min(6,(tg.y+1-c.y)*1.5))*dt;
+        const cx=c.x-SKY.x,cz=c.z-SKY.z,cd=Math.hypot(cx,cz),R=SKY.r+35;if(cd>R){c.x=SKY.x+cx/cd*R;c.z=SKY.z+cz/cd*R;c.orbit*=-1;}
+        c.yaw=Math.atan2(-dx,-dz); // nose (-z) points at the target
+        c.fireCD-=dt;
+        if(c.fireCD<=0&&bd<55){
+          c.fireCD=.45;
+          const hit=Math.random()<Math.max(.15,.55-bd/120); // the farther away, the more it misses
+          const from=new THREE.Vector3(c.x,c.y-.4,c.z),to=new THREE.Vector3(tg.x+(hit?0:(Math.random()-.5)*6),tg.y+(hit?0:(Math.random()-.5)*4),tg.z+(hit?0:(Math.random()-.5)*6));
+          btTracer(from,to);if(Math.hypot(P.x-c.x,P.z-c.z)<60)beep(110+Math.random()*30,.05,'square',.06);
+          if(hit){if(tg.local)btHurt(8,'cpu',BT_CPU_NAME);else coopSend(tg.pid,{type:'BT_DMG',d:8,by:'cpu',name:BT_CPU_NAME});}
+        }
+      } else {c.yaw+=dt*.4;c.x+=-Math.sin(c.yaw)*6*dt;c.z+=-Math.cos(c.yaw)*6*dt;}
+    }
+  } else if(B.net&&Array.isArray(B.net.c)){ // a player on someone else's server: show the host's CPU pilot
+    const a=B.net.c,k=Math.min(1,dt*10);c.x+=(a[0]-c.x)*k;c.y+=(a[1]-c.y)*k;c.z+=(a[2]-c.z)*k;c.yaw=a[3];c.dead=!!a[4];
+    if(Array.isArray(B.net.s)&&B.net.s!==B.lastShot){B.lastShot=B.net.s;btTracer(new THREE.Vector3(c.x,c.y-.4,c.z),new THREE.Vector3(...B.net.s));}
+  }
+  c.m.position.set(c.x,c.y,c.z);c.m.rotation.set(0,c.yaw,0);
+  c.m.userData.rotor.rotation.y+=dt*(c.dead?6:30);c.m.userData.trotor.rotation.x+=dt*40;
+  // other players' helicopters
+  const team=MODE==='host'?Object.values(coopGuardsMap):MODE==='client'?Object.values(coopRemote):[];
+  const live={};
+  for(const g of team){
+    if(!(g.hy>0))continue;live[g.pid]=1;
+    let h=B.helis[g.pid];if(!h){h=B.helis[g.pid]=buildHeli(btColor(g.name));scene.add(h);h.position.set(g.x,g.hy,g.z);}
+    const k=Math.min(1,dt*10);h.position.x+=(g.x-h.position.x)*k;h.position.y+=(g.hy-h.position.y)*k;h.position.z+=(g.z-h.position.z)*k;
+    h.rotation.y=g.yaw;h.userData.rotor.rotation.y+=dt*30;h.userData.trotor.rotation.x+=dt*40;
+  }
+  for(const pid in B.helis)if(!live[pid]){scene.remove(B.helis[pid]);delete B.helis[pid];}
+}
+// shared with everyone on the server
+function btNetState(){
+  if(!BT||!BT.cpu)return null;
+  const c=BT.cpu;return {c:[+c.x.toFixed(2),+c.y.toFixed(2),+c.z.toFixed(2),+c.yaw.toFixed(2),c.dead?1:0]};
+}
+function btEnd(){
+  if(!BT)return;
+  if(scene){
+    scene.remove(BT.me);if(BT.cpu&&BT.cpu.m)scene.remove(BT.cpu.m);
+    Object.values(BT.helis).forEach(h=>scene.remove(h));BT.tracers.forEach(tr=>scene.remove(tr.l));
+  }
+  BT=null;btHud(false);skyLook(false);
+}
+
 // ═══════════ SERVERS WITH CPUS ═══════════
 // "Join a server with CPUs" makes a normal LAN server (friends can still join as guards or animatronics)
 // that also has computer-controlled guards. When the night starts, the host picks an animatronic to hunt
@@ -5355,6 +6117,7 @@ const CPU_COUNT=3,CPU_NAMES=['CPU Max','CPU Ruby','CPU Leo','CPU Zoe','CPU Sam']
 const CPU_OFFICE=[[22,33.4],[28,33.4],[23,36],[27,36],[25,34.6]];
 let cpuRole=null; // what the host chose before the lobby: 'guard' or an animatronic id
 function tsCpuServer(){
+  if(modeSoloOnly())return;
   MY_NAME=tsGetName();cpuServer=true;cpuRole=null;
   tsShowNightPanel('host','🤖 SERVER WITH CPUS · PICK A NIGHT');
   hostOpenPeer(tsGenCode());
@@ -5364,7 +6127,7 @@ function tsShowCpuRole(){
   document.getElementById('tsNightPanel').classList.remove('show');
   document.getElementById('tsMain').style.display='none';
   document.getElementById('tsCpuAnims').classList.remove('show');
-  document.getElementById('tsCpuAnimBtn').style.display='';
+  document.getElementById('tsCpuAnimBtn').style.display=GAME_MODE==='normal'?'':'none'; // only Normal mode has animatronic players
   document.getElementById('tsCpuPanel').classList.add('show');
 }
 function tsCpuShowAnims(){
@@ -5471,6 +6234,7 @@ function cpuTick(dt){
   const bots=Object.values(coopGuardsMap).filter(g=>g.bot);if(!bots.length)return;
   const threats=Object.values(chars).filter(c=>!c.dead&&c.model.visible);
   if(LK&&LK.phase==='chase')threats.push({x:LK.x,z:LK.z});
+  if(INF&&INF.burst)threats.push({x:INF.x,z:INF.z}); // CPU guards run from the spider too
   for(const g of bots){
     const b=g.b;if(g.downed){g.flash=false;continue;}
     b.t-=dt;
@@ -5845,7 +6609,7 @@ function getAim(){
   const h=raycaster.intersectObjects(buttons,false);
   return h.length&&h[0].distance<2.8?h[0].object.userData:null;
 }
-function interact(){const a=getAim();if(!a){if(S.running&&!S.camUp&&!S.downed&&!S.cutscene)arcadeTry()||exitTry()||gateTry()||milmilTry()||bossTry()||secretTry();return;}if(a.act==='door')toggleDoor(a.side);else toggleLight(a.side);}
+function interact(){if(S.ghost||S.infFreeze||BT)return;if(SOUL){soulSwing();return;}const a=getAim();if(!a){if(S.running&&!S.camUp&&!S.downed&&!S.cutscene)arcadeTry()||exitTry()||gateTry()||milmilTry()||bossTry()||secretTry();return;}if(a.act==='door')toggleDoor(a.side);else toggleLight(a.side);}
 
 function doorBlocked(side,byG){
   const d=DOORS[side];if(d.closed)return null;
@@ -5876,7 +6640,7 @@ function toggleFlash(){if(!S.running||S.powerOut||S.downed)return;P.flash=!P.fla
 
 // ═══════════ CAMERAS ═══════════
 function openCams(){
-  if(!S.running||S.powerOut||S.dead||S.downed)return;
+  if(!S.running||S.powerOut||S.dead||S.downed||BT||SOUL||S.ghost)return; // no cameras in the sky (and Space flies the helicopter up)
   S.camUp=true;unlockMouse();
   document.getElementById('tablet').style.display='flex';
   document.getElementById('hud').style.display='none';
@@ -6048,12 +6812,25 @@ function win(){
   const aEl=document.getElementById('win-token-amt');
   const extras=[bonus?`+${bonus} TEAM BONUS`:'',creatorBonus?`+${creatorBonus} 🎬 CREATOR BONUS`:'',luckyBonus?`+${luckyBonus} 🍀 LUCKY`:''].filter(Boolean).join(', ');
   if(rEl&&aEl){aEl.textContent=reward+(extras?` (incl. ${extras})`:'');rEl.classList.add('show');}
-  document.getElementById('win-screen').style.display='flex';
+  if(S.ghost||(SOUL&&SOUL.meKiller)){ // 🦠 Infection / 👻 Soul: you got caught earlier tonight (or you were the ghost and didn't get everyone)
+    rEl&&rEl.classList.remove('show');
+    document.getElementById('go-emoji').textContent=SOUL&&SOUL.meKiller?'🪓':'👻';
+    document.getElementById('go-sub').textContent=SOUL&&SOUL.meKiller?'6 AM! Some of them got away from the ghost...'
+      :SOUL?'6 AM. The ghost got you, but you floated around as a soul.':`6 AM! The spider got you on Night ${S.night}, but you got to enjoy the chaos as a ghost.`;
+    document.getElementById('go-screen').style.display='flex';ghostHud(false);
+  } else {
+    if(S.gm==='infection')toast('🕷️ You survived the mutated spider!',4000);
+    if(S.gm==='soul')toast('☁️ You made it to 6 AM without the ghost getting you!',4000);
+    if(S.gm==='battle'&&BT)toast(`🚁 Battle over! You shot down ${BT.kills} ${BT.kills===1?'enemy':'enemies'}.`,5000);
+    if(S.gm==='hat')toast('🎩 Little Keevy is back in the hat! Keevy is so happy!',4000);
+    document.getElementById('win-screen').style.display='flex';
+  }
   if(MODE==='host')mpBroadcast({type:'HOST_WIN',night:S.night,name:MY_NAME,bonus});
   else if(MODE==='client'&&mpHostConn)try{mpHostConn.send({type:'NIGHT_WIN',night:S.night,name:MY_NAME});}catch(e){}
   mpUpdateHUD();
 }
 function toTitle(){
+  infReset();if(renderer)renderer.domElement.style.filter='';
   S.running=false;stopMusicBox();stopDrone();unlockMouse();mpCleanup();MODE='solo';cpuServer=false;
   for(const k in animatronicClaims)delete animatronicClaims[k];
   ['anim-wait'].forEach(id=>document.getElementById(id).style.display='none');S.animDead=false;
@@ -7933,7 +8710,7 @@ function tsNightConfirm(){
     if(IS_OWNER)tsShowOwnerBanner(MY_NAME);
     // On the LAN, solo nights quietly host too, so the owner's golden "Join Game in Progress"
     // button can jump in and the cave arcade can watch. It stays a normal solo night until someone joins.
-    if(LAN_MODE){hostOpenPeer(tsGenCode());MODE='host';mpPeer.meta('playing');}
+    if(LAN_MODE&&GAME_MODE!=='question'){hostOpenPeer(tsGenCode());MODE='host';mpPeer.meta('playing');} // (? mode is truly solo: nobody can join)
     startGame(selectedNight);
   } else if(pendingMode==='host'){
     if(cpuServer){tsShowCpuRole();return;} // pick guard or animatronic before the lobby
@@ -8060,6 +8837,7 @@ function tsLeaveLobby(){
 }
 
 function tsShowHost(privateCode){
+  if(modeSoloOnly())return;
   MY_NAME=tsGetName();cpuServer=false;
   if(typeof privateCode!=='string')privateCode=null;
   tsShowNightPanel('host',privateCode?'🌈 OWNER PRIVATE SERVER · PICK A NIGHT':'🌙 SELECT NIGHT');
@@ -8139,6 +8917,13 @@ function hostOpenPeer(code){
       } else if(d.type==='COOP_ESCAPE'){
         // a teammate unlocked the gate with all six keys: the whole team escapes
         if(S.running){const g=coopGuardsMap[conn.peer];skyEnd();escapeWin(g?g.name:'A guard',d.how==='boss'?'boss':'escape');}
+      } else if(d.type==='BT_HIT'){ // 🚁 a player shot the CPU pilot
+        if(BT&&S.running)btHitCpu(conn.peer);
+      } else if(d.type==='BT_PHIT'){ // 🚁 a player shot another player's helicopter
+        if(BT&&S.running){const nm=(coopGuardsMap[conn.peer]||{}).name||'Someone';
+          if(d.target==='host')btHurt(BT_DMG,conn.peer,nm);else if(coopGuardsMap[d.target])coopSend(d.target,{type:'BT_DMG',d:BT_DMG,by:conn.peer,name:nm});}
+      } else if(d.type==='BT_DOWN'){ // 🚁 a player got shot down: tell whoever did it
+        if(BT){const nm=(coopGuardsMap[conn.peer]||{}).name||'someone';if(d.by==='host')btGotKill(nm);else if(coopGuardsMap[d.by])coopSend(d.by,{type:'BT_KILL',name:nm});}
       } else if(d.type==='COOP_POS'){
         if(S.running)coopOnPos(conn.peer,d);
       } else if(d.type==='COOP_ACT'){
@@ -8182,6 +8967,7 @@ function hostOpenPeer(code){
 }
 
 function tsShowJoin(){
+  if(modeSoloOnly())return;
   lanListMode='lobby';
   document.getElementById('tsJoinPanel').querySelector('h3').textContent='🔗 JOIN SERVER';
   document.getElementById('tsMain').style.display='none';
@@ -8312,6 +9098,12 @@ function tsDoJoin(){
       }
       if(d.type==='COOP_CAUGHT'&&S.running&&!isAnimatronicPlayer&&CHARS[d.by])jumpscare(d.by);
       if(d.type==='LK_HIT')lkHitLocal();
+      if(d.type==='INF_KILL'&&S.running&&!isAnimatronicPlayer)infDie();
+      if(d.type==='HAT_FOUND'&&HAT)hatFound(String(d.name||'Someone'),false);
+      if(d.type==='HAT_LOSE'&&HAT&&S.running)hatLose(false);
+      if(d.type==='SOUL_DONE'&&SOUL){SOUL.done=true;setTimeout(soulDone,1500);}
+      if(d.type==='BT_DMG'&&BT)btHurt(Math.min(50,+d.d||0),d.by,d.name);
+      if(d.type==='BT_KILL'&&BT)btGotKill(String(d.name||'someone'));
       if(d.type==='ANIM_DEAD')animDeathLocal(+d.secs||ANIM_WAIT);
       if(d.type==='ANIM_RESPAWN')animRespawnLocal(+d.x||25,+d.z||4);
       // animatronic players get their own ending
@@ -8583,7 +9375,7 @@ function vcUI(){
   h.title=VC.hear?'Hearing others: click to stop':'Not hearing others: click to listen';
   document.getElementById('vc-bar').classList.toggle('alone',!g);
   const who=document.getElementById('vc-who');who.textContent='';
-  if((VC.mic||VC.hear)&&!g){const d=document.createElement('div');d.className='vc-note';d.textContent=LAN_MODE?'Nobody to talk to here. Join a game with other players!':'Voice chat works on the LAN server.';who.appendChild(d);}
+  if(VC.mic&&!g){const d=document.createElement('div');d.className='vc-note';d.textContent=LAN_MODE?'Nobody to talk to here. Join a game with other players!':'Voice chat works on the LAN server.';who.appendChild(d);}
   else if(VC.mic&&g&&VC.room&&!Object.keys(VC.talk).length&&now-VC.lastLoud>3000){const d=document.createElement('div');d.className='vc-note';d.textContent='🎤 Mic on: talk!';who.appendChild(d);}
   if(VC.hear)for(const k in VC.talk){const x=VC.talk[k];if(now-x.t>500)continue;const d=document.createElement('div');d.textContent='🔊 '+x.n;who.appendChild(d);}
 }
@@ -8630,7 +9422,7 @@ function coopClient(){return MODE==='client'&&!!mpHostConn&&mpHostConn.open&&S.r
 function coopActive(){return MODE==='host'?Object.keys(coopGuardsMap).length>0:coopClient();}
 function myPid(){return MODE==='host'?'host':(mpPeer&&mpPeer.id)||'me';}
 function localGuard(){
-  return {pid:myPid(),local:true,name:MY_NAME||'You',x:P.x,z:P.z,yaw:P.yaw,flash:P.flash,camUp:!!S.camUp,cam:S.activeCam,downed:!!S.downed,hp:playerHP,costume:wornCostume(),pet:wornPet(),mount:S.mounted?1:0,bgun:gunOnBird()?1:0,fly:+flyH.toFixed(2),inv:S.invis?1:0,sk:skyMe(),acc:myAcc(),rk:+rocketH.toFixed(2)};
+  return {pid:myPid(),local:true,name:MY_NAME||'You',x:P.x,z:P.z,yaw:P.yaw,flash:P.flash,camUp:!!S.camUp,cam:S.activeCam,downed:!!S.downed,hp:playerHP,costume:wornCostume(),pet:wornPet(),mount:S.mounted?1:0,bgun:gunOnBird()?1:0,fly:+flyH.toFixed(2),inv:S.invis?1:0,sk:skyMe(),acc:myAcc(),rk:+rocketH.toFixed(2),gh:S.ghost?1:0,hy:BT&&!BT.dead?+BT.hy.toFixed(2):0};
 }
 function guards(){
   const list=isAnimatronicPlayer?[]:[localGuard()];
@@ -8689,11 +9481,21 @@ function worldState(){
     b:b?{s:b.stage,f:b.found,t:BQ.tapes.map(t=>[t.x,t.z,t.got?1:0])}:null,
     m:m?[m.x,m.z,m.cranks,m.popT>=0?1:0,m.done?1:0]:null,
     sky:skyNetState(),
+    gm:S.gm||'normal',inf:INF?[+INF.t.toFixed(1),+INF.x.toFixed(2),+INF.z.toFixed(2),+INF.goal.toFixed(2),INF.moving?1:0]:null,
+    hat:HAT?[+HAT.x.toFixed(2),+HAT.z.toFixed(2),Math.round(HAT.left),HAT.state]:null,
+    soul:SOUL?[SOUL.killer||'',+SOUL.x.toFixed(2),+SOUL.z.toFixed(2),+SOUL.yaw.toFixed(2),+SOUL.t.toFixed(1)]:null,
+    bt:btNetState(),
     l:l?[l.mode,+l.x.toFixed(2),+l.z.toFixed(2),+(l.head||0).toFixed(2),l.moving?1:0,+(l.wake||0).toFixed(1),l.stun>0?1:0]:null
   };
 }
 function applyWorld(w){
   if(!w||!S.running)return;
+  // play the host's mode, and follow the host's spider
+  if(w.gm&&w.gm!==S.gm&&MODE!=='host'){modeCleanup();S.gm=w.gm;modeNightUI();modeBegin(Array.isArray(w.inf)?w.inf[0]:0);}
+  if(INF&&Array.isArray(w.inf)){if(Math.abs(w.inf[0]-INF.t)>1.5)INF.t=w.inf[0];INF.net=w.inf;}
+  if(HAT&&Array.isArray(w.hat)){HAT.x=w.hat[0];HAT.z=w.hat[1];HAT.left=w.hat[2];HAT.placed=true;}
+  if(SOUL&&Array.isArray(w.soul)){SOUL.killer=w.soul[0]||null;SOUL.net=w.soul;if(Math.abs(w.soul[4]-SOUL.t)>1.5)SOUL.t=w.soul[4];}
+  if(BT&&w.bt){BT.net=w.bt;BT.netAt=performance.now();}
   (w.sec||[]).forEach(id=>openSecretWall(SECRETS.find(s=>s.id===id)));
   // keys: use the host's hiding spots, and the team's shared count
   if(Array.isArray(w.k)){
@@ -8758,7 +9560,7 @@ function coopBroadcastState(){
     bat:battery.visible?[+battery.position.x.toFixed(2),+battery.position.z.toFixed(2)]:null,ch,
     lk:LK?[LK.phase,+LK.x.toFixed(2),+LK.y.toFixed(2),+LK.z.toFixed(2),+LK.head.toFixed(2),+LK.s.toFixed(2),+LK.lid.toFixed(2),LK.moving?1:0,LK.player||'']:null,
     w:worldState(),
-    g:guards().map(g=>({pid:g.pid,name:g.name,x:+g.x.toFixed(2),z:+g.z.toFixed(2),yaw:+g.yaw.toFixed(2),downed:g.downed?1:0,hp:g.hp,costume:g.costume,pet:g.pet,mount:g.mount?1:0,bgun:g.bgun?1:0,fly:g.fly||0,inv:g.inv?1:0,acc:g.acc||'',rk:g.rk||0,cam:g.camUp?g.cam:null,sk:g.sk??-1,sl:skySlotOf(g.pid)}))});
+    g:guards().map(g=>({pid:g.pid,name:g.name,x:+g.x.toFixed(2),z:+g.z.toFixed(2),yaw:+g.yaw.toFixed(2),downed:g.downed?1:0,hp:g.hp,costume:g.costume,pet:g.pet,mount:g.mount?1:0,bgun:g.bgun?1:0,fly:g.fly||0,inv:g.inv?1:0,acc:g.acc||'',rk:g.rk||0,gh:g.gh?1:0,hy:g.hy||0,cam:g.camUp?g.cam:null,sk:g.sk??-1,sl:skySlotOf(g.pid)}))});
 }
 function coopApplyState(d){
   if(!S.running)return;
@@ -8796,7 +9598,9 @@ function coopOnPos(pid,d){
   const prev=coopGuardsMap[pid];
   const grace=prev&&prev.revivedAt&&performance.now()-prev.revivedAt<1500;
   const g={pid,local:false,name:String(d.name||'Guard').slice(0,16),x:+d.x||0,z:+d.z||0,yaw:+d.yaw||0,flash:!!d.flash,
-    camUp:!!d.camUp,cam:d.cam,downed:!!d.downed&&!grace,hp:d.hp,costume:d.costume,pet:SHOP_PETS[d.pet]?d.pet:null,mount:d.mount?1:0,bgun:d.bgun?1:0,fly:Math.max(0,Math.min(FLY_MAX,+d.fly||0)),inv:d.inv&&isOwnerName(d.name)?1:0,acc:cleanAcc(d.acc,d.name),rk:Math.max(0,Math.min(9,+d.rk||0)),sk:d.sk==null?-1:+d.sk,revivedAt:prev?prev.revivedAt:0};
+    camUp:!!d.camUp,cam:d.cam,downed:!!d.downed&&!grace,hp:d.hp,costume:d.costume,pet:SHOP_PETS[d.pet]?d.pet:null,mount:d.mount?1:0,bgun:d.bgun?1:0,fly:Math.max(0,Math.min(FLY_MAX,+d.fly||0)),inv:d.inv&&isOwnerName(d.name)?1:0,acc:cleanAcc(d.acc,d.name),rk:Math.max(0,Math.min(9,+d.rk||0)),sk:d.sk==null?-1:+d.sk,revivedAt:prev?prev.revivedAt:0,
+    gh:(d.gh||(prev&&prev.gh))&&(INF||SOUL)?1:0, // once a ghost, always a ghost (until the night ends)
+    hy:BT?Math.max(0,Math.min(SKY.y+60,+d.hy||0)):0}; // 🚁 how high their helicopter is (0 = shot down)
   coopGuardsMap[pid]=g;
   if(g.downed&&!(prev&&prev.downed)){coopToastAll(`🆘 ${g.name} is down! Hold E next to them to revive!`,pid);coopCheckWipe(d.by);}
 }
@@ -8899,13 +9703,17 @@ function coopUpdate(dt){
     else{av.rotation.set(0,g.yaw,0);av.position.y=fy+(g.rk||0);} // (rocket boosts lift them up)
     avatarRocket(av,g.downed?0:g.rk);
     if(BQ.sky&&(g.sk??-1)>=0){const mt=SKYW.mounts[g.pid];av.position.y=SKY.y+(g.sk===0||!mt?.5:mt.userData.topY*.95);}
-    av.visible=!g.inv; // the owner can turn invisible
+    av.visible=!g.inv&&!g.gh&&!BT; // the owner can turn invisible (ghosts can't be seen, and in Battle mode everyone is a helicopter)
+    if(SOUL){ // ☁️ up on the clouds; the one with the axe is a see-through ghost
+      av.position.y=SKY.y;
+      if(SOUL.turned&&g.pid===SOUL.killer){if(!av.userData.soulGhost){ghostify(av);soulAxe(av);}av.position.y=SKY.y+.15+Math.sin(performance.now()/500)*.12;}
+    }
     riderBird(coopBirds,g.pid,!!g.mount&&!g.downed&&!g.inv&&canRideBird(g.name),av,g.yaw,dt,scene,g.bgun,g.fly);
   });
   for(const pid in coopAvatars)if(!live[pid]){scene.remove(coopAvatars[pid]);delete coopAvatars[pid];}
   for(const pid in coopBirds)if(!live[pid]){scene.remove(coopBirds[pid]);delete coopBirds[pid];}
-  teamPetsUpdate(team.filter(g=>!g.inv),dt);
-  coopTags(team.filter(g=>!g.inv));
+  teamPetsUpdate(BT||SOUL?[]:team.filter(g=>!g.inv&&!g.gh),dt);
+  coopTags(BT?[]:team.filter(g=>!g.inv&&!g.gh));
   // Revive a downed teammate by holding E (or A on a controller)
   if(!S.downed&&!S.camUp&&!isAnimatronicPlayer){
     let tgt=null,bd=1.8;
