@@ -5317,6 +5317,7 @@ function updatePlayer(dt){
   if(S.camUp||S.dead)return;
   if(BT){btMove(dt);return;}          // 🚁 Battle mode: flying your helicopter
   if(CR){crMove(dt);return;}          // 🐙 Crash mode: stomping around inside your giant animatronic
+  if(INF&&INF.mine&&INF.burst){infCtrlMove(dt);return;} // 🕷️ Infection: you ARE the spider
   if(S.ghost){ghostMove(dt);return;}  // 👻 Infection / Soul mode: floating around as a ghost
   if(SOUL){soulMove(dt);return;}      // ☁️ Soul mode: walking on the clouds
   if(S.infFreeze){camera.position.set(P.x,P.ey,P.z);camera.rotation.set(P.pitch,P.yaw,0);return;} // the black screen at the start
@@ -5669,9 +5670,17 @@ function infReset(){
   const d=document.getElementById('inf-dark');if(d)d.style.display='none';
   ghostHud(false);
 }
+// Who gets sick? Sometimes Riley, sometimes a player (you!). If it's a player, they BECOME the spider and hunt everyone else (and Riley).
+const infName=pid=>pid==='riley'?'Riley':pid===myPid()?'You':((MODE==='host'?coopGuardsMap[pid]:coopRemote[pid])||{}).name||'Someone';
+function infPick(){
+  const I=INF;if(I.it)return;
+  const people=guards().filter(g=>!g.bot).map(g=>g.pid);
+  const all=['riley',...people];I.it=all[(Math.random()*all.length)|0];
+}
 function infStart(t0){
   if(INF&&scene){if(INF.victim)scene.remove(INF.victim);if(INF.spider)scene.remove(INF.spider);}
-  INF={t:t0||0,x:INF_VX,z:INF_VZ,yaw:0,goal:0,moving:false,path:[],repath:0,feedT:0,legT:0,twT:0,burst:false,hunting:false,net:null,skT:0};
+  INF={t:t0||0,x:INF_VX,z:INF_VZ,yaw:0,goal:0,moving:false,path:[],repath:0,feedT:0,legT:0,twT:0,burst:false,hunting:false,net:null,skT:0,
+    it:null,mine:false,rileyDead:false,rx:INF_VX,rz:INF_VZ,ryaw:Math.PI,stam:1};
   const v=buildGuardAvatar('inf-victim','Riley',null,0x2f4a3a,true);
   v.position.set(INF_VX,floorH(INF_VX,INF_VZ),INF_VZ);v.rotation.y=Math.PI;scene.add(v);INF.victim=v; // facing you across the office
   const sp=buildMutantSpider();sp.visible=false;sp.position.set(INF_VX,floorH(INF_VX,INF_VZ),INF_VZ);scene.add(sp);INF.spider=sp;
@@ -5679,12 +5688,35 @@ function infStart(t0){
   if(INF.t<3){infDark(true);S.infFreeze=true;}
 }
 function infTick(dt){
-  const I=INF,t=(I.t+=dt),v=I.victim,sp=I.spider;
+  const I=INF,t=(I.t+=dt),v=I.victim,sp=I.spider,brain=worldBrain();
+  // 0. the host picks who gets sick (everyone has joined by now)
+  if(brain&&!I.it&&t>=2.4)infPick();
+  const me=I.it&&I.it===myPid(),riley=I.it==='riley';
   // 1. the black screen
-  if(S.infFreeze&&t>=3){S.infFreeze=false;infDark(false);toast('😨 Riley doesn\'t look so good...',3000);}
+  if(t>=3&&!I.shownWho&&I.it){
+    I.shownWho=true;infDark(false);
+    if(!me)S.infFreeze=false;
+    toast(me?'🤢 You don\'t feel so good...':riley?'😨 Riley doesn\'t look so good...':`😨 ${infName(I.it)} doesn't look so good...`,3000);
+  }
+  if(t>=4.5&&!I.it&&S.infFreeze){S.infFreeze=false;infDark(false);} // (never heard who: just carry on)
   if(t<3){if(Math.floor(t*1.6)!==Math.floor((t-dt)*1.6))beep(50,.15,'sine',.45);}
-  // 2. Riley twitches, collapses and lies on the floor
-  if(v){
+  // 1b. YOU got sick: your view twitches and jerks, then you fall to the floor... and the spider bursts out of you
+  if(me&&!I.burst&&t>=3){
+    S.infFreeze=true;
+    if(t<7.2){
+      I.twT-=dt;if(I.twT<=0){I.twT=.05+Math.random()*.12;I.jx=(Math.random()-.5)*.25;I.jz=(Math.random()-.5)*.35;hitFlashT=.12;if(Math.random()<.4)beep(90+Math.random()*500,.05,'sawtooth',.13);}
+      camera.rotation.x+=I.jx||0;camera.rotation.z+=I.jz||0;
+    } else {
+      const k=Math.min(1,(t-7.2)/.6);camera.position.y-=k*1.2;camera.rotation.z+=k*1.25;
+      if(k>=1&&!I.fell){I.fell=true;thud(.6);beep(70,.3,'sine',.5);}
+    }
+  }
+  // 2. Riley: either he's the sick one (twitches, collapses), or a normal guard who runs from the spider
+  if(v&&!riley){
+    if(I.rileyDead){v.rotation.set(0,I.ryaw,Math.PI/2);v.position.set(I.rx,floorH(I.rx,I.rz)+.2,I.rz);}
+    else{v.rotation.set(0,I.ryaw,0);v.position.set(I.rx,floorH(I.rx,I.rz)+(I.burst?Math.abs(Math.sin(t*12))*.08:0),I.rz);}
+  }
+  if(v&&riley){
     const fy=floorH(INF_VX,INF_VZ);
     if(t<3)v.rotation.set(0,Math.PI,0);
     else if(t<7.2){
@@ -5700,14 +5732,26 @@ function infTick(dt){
       if(k>=1&&!I.fell){I.fell=true;thud(.6);beep(70,.3,'sine',.5);}
     }
   }
-  // 3. the spider bursts out of him
-  if(t>=9&&!I.burst){
+  // 3. the spider bursts out of whoever got sick
+  if(t>=9&&!I.burst&&I.it){
     I.burst=true;sp.visible=true;scream();hitFlashT=.5;gpRumble(500,1,1);
-    toast('🕷️ A GIANT MUTATED SPIDER BURST OUT OF RILEY! RUN!!',4500);
+    if(me){I.mine=true;I.x=P.x;I.z=P.z;I.goal=I.yaw=P.yaw+Math.PI;S.infFreeze=false;
+      toast('🕷️ YOU TURNED INTO THE GIANT MUTATED SPIDER! Catch everyone'+(I.rileyDead?'':' (and Riley)')+'! WASD crawl, SHIFT rush',6000);}
+    else if(riley)toast('🕷️ A GIANT MUTATED SPIDER BURST OUT OF RILEY! RUN!!',4500);
+    else{const g=(MODE==='host'?coopGuardsMap[I.it]:coopRemote[I.it]);if(g&&brain){I.x=g.x;I.z=g.z;}toast(`🕷️ A GIANT MUTATED SPIDER BURST OUT OF ${infName(I.it).toUpperCase()}! RUN!!`,4500);}
   }
   if(!I.burst)return;
   sp.scale.setScalar(.82*(.15+.85*Math.min(1,(t-9)/1.1)));
-  if(worldBrain()){if(S.running&&t>10.2)infSpiderAI(dt);}
+  if(brain&&S.running&&t>10.2){
+    if(riley)infSpiderAI(dt);                         // the computer runs the spider
+    else if(!I.mine){                                 // another player is the spider: follow them
+      const g=coopGuardsMap[I.it];
+      if(g&&Array.isArray(g.sp)){const nx=g.sp[0],nz=g.sp[1];I.moving=Math.hypot(nx-I.x,nz-I.z)>.02;I.x=nx;I.z=nz;I.goal=g.sp[2];infKills();}
+      else infSpiderAI(dt);                           // (they left: the computer takes over)
+    } else infKills();
+  }
+  if(brain&&S.running&&!riley&&I.burst)infRileyFlee(dt); // Riley starts running the moment it bursts out
+  else if(I.mine){} // (you're steering it: see infCtrlMove)
   else if(I.net){ // a guard on someone else's server: follow the host's spider
     const k=Math.min(1,dt*10);I.x+=(I.net[1]-I.x)*k;I.z+=(I.net[2]-I.z)*k;I.goal=I.net[3];I.moving=!!I.net[4];
     if(Math.hypot(I.net[1]-I.x,I.net[2]-I.z)>5){I.x=I.net[1];I.z=I.net[2];}
@@ -5727,17 +5771,81 @@ function infTick(dt){
     if(I.skT<=0){I.skT=I.moving?.11:.9;const vol=.12*(1-pd/20);
       if(I.moving)beep(1400+Math.random()*1600,.025,'square',vol*.6);else if(Math.random()<.4)beep(55+Math.random()*30,.4,'sawtooth',vol*1.5,40);}
   }
-  if(!S.ghost&&S.running&&pd<14){
+  if(!S.ghost&&S.running&&pd<14&&!I.mine){
     document.getElementById('chase-vig').style.opacity=.5+Math.sin(clock.elapsedTime*9)*.25;
     S.beatT-=dt;if(S.beatT<=0){S.beatT=.35+pd*.03;beep(55,.12,'sine',.5);setTimeout(()=>beep(50,.1,'sine',.35),130);}
   }
+}
+// everyone the spider can catch: the guards (not the spider player), and Riley if he's not the sick one
+function infPrey(){
+  const I=INF,list=guards().filter(g=>!g.downed&&!g.inv&&!g.gh&&g.pid!==I.it);
+  if(I.it&&I.it!=='riley'&&!I.rileyDead)list.push({pid:'riley',name:'Riley',x:I.rx,z:I.rz,riley:true});
+  return list;
+}
+// the host checks if a player-steered spider caught anyone
+function infKills(){
+  const I=INF;if(I.feedT>0){I.feedT-=1/60;return;}
+  for(const g of infPrey())if(Math.hypot(g.x-I.x,g.z-I.z)<1.6){infCatch(g);I.feedT=1.2;break;}
+  // the spider player caught everybody: the spider wins
+  if(I.it!=='riley'&&!I.won&&!infPrey().length){I.won=true;if(MODE==='host')mpBroadcast({type:'INF_SPIDERWIN'});setTimeout(infSpiderWin,1500);}
+}
+// Riley runs away from the spider (when he isn't the sick one)
+function infRileyFlee(dt){
+  const I=INF;if(I.rileyDead)return;
+  if(!I.rileyRan){I.rileyRan=true;setTimeout(()=>{if(INF===I&&!I.rileyDead)toast('😱 Riley: "AAAAH! RUN!!"',2500);},300);}
+  const d=Math.hypot(I.rx-I.x,I.rz-I.z);
+  if(d>24&&!(I.rPath&&I.rPath.length))return; // far away: he hides and catches his breath
+  // every couple of seconds, run for the room that's farthest from the spider (through the halls, like a real person)
+  I.rRepath=(I.rRepath||0)-dt;
+  if(I.rRepath<=0||!I.rPath||!I.rPath.length){
+    I.rRepath=2;
+    const spots=Object.values(ROOMS).filter(a=>Array.isArray(a)).concat(typeof YARD_SPOTS!=='undefined'?YARD_SPOTS:[]);
+    let best=null,bs=-1;
+    for(const s of spots){const ds=Math.hypot(s[0]-I.x,s[1]-I.z)-Math.hypot(s[0]-I.rx,s[1]-I.rz)*.5;if(ds>bs){const p=findPath(I.rx,I.rz,s[0],s[1],false);if(p){bs=ds;best=p;}}}
+    if(best)I.rPath=best;
+  }
+  const spd=(d<11?5.4:3.8)*dt; // sprints when it's close (faster than the spider walks, a bit slower than it rushes)
+  if(I.rPath&&I.rPath.length){
+    const [tx,tz]=I.rPath[0],vx=tx-I.rx,vz=tz-I.rz,l=Math.hypot(vx,vz);
+    if(l<=spd){I.rx=tx;I.rz=tz;I.rPath.shift();}else{I.rx+=vx/l*spd;I.rz+=vz/l*spd;}
+    if(l>.01)I.ryaw=Math.atan2(-vx,-vz);
+  }
+}
+// 🕷️ you're the spider: crawl around (WASD, SHIFT to rush) with the camera behind you
+function infCtrlMove(dt){
+  const I=INF;
+  let f=0,s=0;if(keys.KeyW||keys.ArrowUp)f++;if(keys.KeyS||keys.ArrowDown)f--;if(keys.KeyD)s++;if(keys.KeyA)s--;
+  const rush=(keys.ShiftLeft||keys.ShiftRight)&&I.stam>0&&(f||s);
+  if(rush)I.stam=Math.max(0,I.stam-dt/3);else I.stam=Math.min(1,I.stam+dt/6);
+  const frozen=S.frozenUntil>performance.now()||I.feedT>0||I.t<11.2; // (still bursting out and growing: everyone gets a head start)
+  I.moving=false;
+  if((f||s)&&!frozen){
+    const spd=(rush?6:4.3)*dt,len=Math.hypot(f,s),fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw),rx=Math.cos(P.yaw),rz=-Math.sin(P.yaw);
+    const vx=(fx*f+rx*s)/len*spd,vz=(fz*f+rz*s)/len*spd;
+    if(free(I.x+vx,I.z))I.x+=vx;if(free(I.x,I.z+vz))I.z+=vz;
+    I.moving=true;I.goal=Math.atan2(vx,vz);
+  }
+  P.x=I.x;P.z=I.z;
+  const cp=Math.cos(P.pitch),dx=-Math.sin(P.yaw)*cp,dy=Math.sin(P.pitch),dz=-Math.cos(P.yaw)*cp;
+  camera.position.set(I.x-dx*7,floorH(I.x,I.z)+4.6-dy*7,I.z-dz*7);camera.rotation.set(P.pitch-.3,P.yaw,0);
+  if(MODE==='client')coopSendPos();
+}
+// the spider player caught everybody
+function infSpiderWin(){
+  if(!S.running&&!S.ghost)return;
+  S.running=false;unlockMouse();ghostHud(false);
+  const mine=INF&&INF.mine;
+  document.getElementById('go-emoji').textContent='🕷️';
+  document.getElementById('go-sub').textContent=mine?'YOU GOT EVERYONE! The spider wins! 🏆':`The spider (${infName(INF.it)}) got everyone...`;
+  document.getElementById('go-screen').style.display='flex';
+  if(mine)[392,523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.15,'sawtooth',.18),i*110));
 }
 // the host (or the solo game) moves the spider: hunt the nearest living guard, wander around when nobody can be reached
 function infSpiderAI(dt){
   const I=INF;
   if(I.feedT>0){I.feedT-=dt;I.moving=false;return;}
   if(S.frozenUntil>performance.now()){I.moving=false;return;} // 🧊 frozen by the owner
-  const prey=guards().filter(g=>!g.downed&&!g.inv&&!g.gh);
+  const prey=infPrey();
   let tg=null,bd=1e9;for(const g of prey){const d=Math.hypot(g.x-I.x,g.z-I.z);if(d<bd){bd=d;tg=g;}}
   I.repath-=dt;
   if(I.repath<=0){
@@ -5759,6 +5867,7 @@ function infSpiderAI(dt){
   for(const g of prey)if(Math.hypot(g.x-I.x,g.z-I.z)<1.6){infCatch(g);I.feedT=2.2;I.path=[];break;}
 }
 function infCatch(g){
+  if(g.riley){INF.rileyDead=true;scream();if(MODE==='host')coopToastAll('🕷️ The spider got Riley!');else toast('🕷️ The spider got Riley!',3000);return;}
   if(g.local){infDie();if(MODE==='host')coopToastAll(`👻 ${MY_NAME||'The host'} got eaten by the spider and became a ghost!`,'host');return;}
   if(g.bot){delete coopGuardsMap[g.pid];coopToastAll(`🕷️ The spider ate ${g.name}!`);return;}
   g.gh=1;coopSend(g.pid,{type:'INF_KILL'});
@@ -7270,7 +7379,12 @@ function win(){
   const aEl=document.getElementById('win-token-amt');
   const extras=[bonus?`+${bonus} TEAM BONUS`:'',creatorBonus?`+${creatorBonus} 🎬 CREATOR BONUS`:'',luckyBonus?`+${luckyBonus} 🍀 LUCKY`:''].filter(Boolean).join(', ');
   if(rEl&&aEl){aEl.textContent=reward+(extras?` (incl. ${extras})`:'');rEl.classList.add('show');}
-  if(S.ghost||(SOUL&&SOUL.meKiller)){ // 🦠 Infection / 👻 Soul: you got caught earlier tonight (or you were the ghost and didn't get everyone)
+  if(INF&&INF.mine){ // 🕷️ you were the spider and someone made it to 6 AM
+    rEl&&rEl.classList.remove('show');
+    document.getElementById('go-emoji').textContent='🕷️';
+    document.getElementById('go-sub').textContent='6 AM! Somebody survived the spider... Better luck next time!';
+    document.getElementById('go-screen').style.display='flex';
+  } else if(S.ghost||(SOUL&&SOUL.meKiller)){ // 🦠 Infection / 👻 Soul: you got caught earlier tonight (or you were the ghost and didn't get everyone)
     rEl&&rEl.classList.remove('show');
     document.getElementById('go-emoji').textContent=SOUL&&SOUL.meKiller?'🪓':'👻';
     document.getElementById('go-sub').textContent=SOUL&&SOUL.meKiller?'6 AM! Some of them got away from the ghost...'
@@ -9593,6 +9707,7 @@ function tsDoJoin(){
       if(d.type==='COOP_CAUGHT'&&S.running&&!isAnimatronicPlayer&&CHARS[d.by])jumpscare(d.by);
       if(d.type==='LK_HIT')lkHitLocal();
       if(d.type==='INF_KILL'&&S.running&&!isAnimatronicPlayer)infDie();
+      if(d.type==='INF_SPIDERWIN'&&INF)setTimeout(infSpiderWin,1500);
       if(d.type==='HAT_FOUND'&&HAT)hatFound(String(d.name||'Someone'),false);
       if(d.type==='HAT_LOSE'&&HAT&&S.running)hatLose(false);
       if(d.type==='SOUL_DONE'&&SOUL){SOUL.done=true;setTimeout(soulDone,1500);}
@@ -10971,7 +11086,7 @@ function coopClient(){return MODE==='client'&&!!mpHostConn&&mpHostConn.open&&S.r
 function coopActive(){return MODE==='host'?Object.keys(coopGuardsMap).length>0:coopClient();}
 function myPid(){return MODE==='host'?'host':(mpPeer&&mpPeer.id)||'me';}
 function localGuard(){
-  return {pid:myPid(),local:true,name:MY_NAME||'You',x:P.x,z:P.z,yaw:P.yaw,flash:P.flash,camUp:!!S.camUp,cam:S.activeCam,downed:!!S.downed,hp:playerHP,costume:wornCostume(),pet:wornPet(),mount:S.mounted?1:0,bgun:gunOnBird()?1:0,fly:+flyH.toFixed(2),inv:S.invis?1:0,sk:skyMe(),acc:myAcc(),rk:+rocketH.toFixed(2),gh:S.ghost?1:0,hy:BT&&!BT.dead?+BT.hy.toFixed(2):0,cr:CR&&CR.id||'',ko:CR&&CR.ko?1:0,gb:GB.open?1:0};
+  return {pid:myPid(),local:true,name:MY_NAME||'You',x:P.x,z:P.z,yaw:P.yaw,flash:P.flash,camUp:!!S.camUp,cam:S.activeCam,downed:!!S.downed,hp:playerHP,costume:wornCostume(),pet:wornPet(),mount:S.mounted?1:0,bgun:gunOnBird()?1:0,fly:+flyH.toFixed(2),inv:S.invis?1:0,sk:skyMe(),acc:myAcc(),rk:+rocketH.toFixed(2),gh:S.ghost?1:0,hy:BT&&!BT.dead?+BT.hy.toFixed(2):0,cr:CR&&CR.id||'',ko:CR&&CR.ko?1:0,gb:GB.open?1:0,sp:INF&&INF.mine&&INF.burst?[+INF.x.toFixed(2),+INF.z.toFixed(2),+INF.goal.toFixed(2)]:0};
 }
 function guards(){
   const list=isAnimatronicPlayer?[]:[localGuard()];
@@ -11030,7 +11145,7 @@ function worldState(){
     b:b?{s:b.stage,f:b.found,t:BQ.tapes.map(t=>[t.x,t.z,t.got?1:0])}:null,
     m:m?[m.x,m.z,m.cranks,m.popT>=0?1:0,m.done?1:0]:null,
     sky:skyNetState(),
-    gm:S.gm||'normal',inf:INF?[+INF.t.toFixed(1),+INF.x.toFixed(2),+INF.z.toFixed(2),+INF.goal.toFixed(2),INF.moving?1:0]:null,
+    gm:S.gm||'normal',inf:INF?[+INF.t.toFixed(1),+INF.x.toFixed(2),+INF.z.toFixed(2),+INF.goal.toFixed(2),INF.moving?1:0,INF.it||'',INF.rileyDead?1:0,+INF.rx.toFixed(2),+INF.rz.toFixed(2),+INF.ryaw.toFixed(2)]:null,
     hat:HAT?[+HAT.x.toFixed(2),+HAT.z.toFixed(2),Math.round(HAT.left),HAT.state]:null,
     soul:SOUL?[SOUL.killer||'',+SOUL.x.toFixed(2),+SOUL.z.toFixed(2),+SOUL.yaw.toFixed(2),+SOUL.t.toFixed(1)]:null,
     bt:btNetState(),cr:crNetState(),
@@ -11041,7 +11156,11 @@ function applyWorld(w){
   if(!w||!S.running)return;
   // play the host's mode, and follow the host's spider
   if(w.gm&&w.gm!==S.gm&&MODE!=='host'){modeCleanup();S.gm=w.gm;modeNightUI();modeBegin(Array.isArray(w.inf)?w.inf[0]:0);}
-  if(INF&&Array.isArray(w.inf)){if(Math.abs(w.inf[0]-INF.t)>1.5)INF.t=w.inf[0];INF.net=w.inf;}
+  if(INF&&Array.isArray(w.inf)){
+    if(Math.abs(w.inf[0]-INF.t)>1.5)INF.t=w.inf[0];INF.net=w.inf;
+    if(w.inf[5]&&!INF.it)INF.it=String(w.inf[5]); // who got sick
+    INF.rileyDead=!!w.inf[6];if(w.inf[7]!=null){INF.rx=w.inf[7];INF.rz=w.inf[8];INF.ryaw=w.inf[9];}
+  }
   if(HAT&&Array.isArray(w.hat)){HAT.x=w.hat[0];HAT.z=w.hat[1];HAT.left=w.hat[2];HAT.placed=true;}
   if(SOUL&&Array.isArray(w.soul)){SOUL.killer=w.soul[0]||null;SOUL.net=w.soul;if(Math.abs(w.soul[4]-SOUL.t)>1.5)SOUL.t=w.soul[4];}
   if(BT&&w.bt){BT.net=w.bt;BT.netAt=performance.now();}
@@ -11152,7 +11271,8 @@ function coopOnPos(pid,d){
     gh:(d.gh||(prev&&prev.gh))&&(INF||SOUL)?1:0, // once a ghost, always a ghost (until the night ends)
     hy:BT?Math.max(0,Math.min(SKY.y+60,+d.hy||0)):0, // 🚁 how high their helicopter is (0 = shot down)
     cr:CR&&CR_IDS.includes(d.cr)?d.cr:'',ko:d.ko?1:0, // 🐙 which giant they're inside, and if it's knocked out
-    gb:d.gb&&gbAllowed(d.name)?1:0}; // 🎮 holding their Keevy Boy
+    gb:d.gb&&gbAllowed(d.name)?1:0, // 🎮 holding their Keevy Boy
+    sp:INF&&INF.it===pid&&Array.isArray(d.sp)?[+d.sp[0]||0,+d.sp[1]||0,+d.sp[2]||0]:null}; // 🕷️ where they're steering the spider
   coopGuardsMap[pid]=g;
   if(g.downed&&!(prev&&prev.downed)){coopToastAll(`🆘 ${g.name} is down! Hold E next to them to revive!`,pid);coopCheckWipe(d.by);}
 }
@@ -11257,6 +11377,12 @@ function coopUpdate(dt){
     if(BQ.sky&&(g.sk??-1)>=0){const mt=SKYW.mounts[g.pid];av.position.y=SKY.y+(g.sk===0||!mt?.5:mt.userData.topY*.95);}
     av.visible=!g.inv&&!g.gh&&!BT&&!CR; // the owner can turn invisible (ghosts can't be seen; in Battle everyone is a helicopter, in Crash a giant)
     avatarGb(av,g.gb&&!g.downed); // 🎮 playing on their Keevy Boy
+    if(INF&&INF.it===g.pid){ // 🕷️ they're the sick one: twitching, falling... then they ARE the spider
+      const t=INF.t;
+      if(INF.burst)av.visible=false;
+      else if(t>=3&&t<7.2){av.rotation.set((Math.random()-.5)*.3,g.yaw+(Math.random()-.5)*1,(Math.random()-.5)*.4);}
+      else if(t>=7.2){const k=Math.min(1,(t-7.2)/.55);av.rotation.set(0,g.yaw,k*k*Math.PI/2);}
+    }
     if(SOUL){ // ☁️ up on the clouds; the one with the axe is a see-through ghost
       av.position.y=SKY.y;
       if(SOUL.turned&&g.pid===SOUL.killer){if(!av.userData.soulGhost){ghostify(av);soulAxe(av);}av.position.y=SKY.y+.15+Math.sin(performance.now()/500)*.12;}
