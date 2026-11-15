@@ -9863,12 +9863,12 @@ function playOnPeer(from,d){
   let o=playOthers[from];
   if(!o){o=playOthers[from]={name,x:d.x,z:d.z,h:+d.h||0,yaw:+d.y||0,av:null,bob:0};toast(`👋 ${roleIcon(name)}${name} came into the Play Space!`,2500);}
   if(!o.av||o.costume!==costume){if(o.av)playScene.remove(o.av);o.av=buildGuardAvatar(from,name,costume,0x6633aa);playScene.add(o.av);}
-  o.name=name;o.costume=costume;o.tx=d.x;o.tz=d.z;o.th=+d.h||0;o.yaw=+d.y||0;o.big=!!d.b;o.seen=performance.now();
+  o.name=name;o.costume=costume;o.tx=d.x;o.tz=d.z;o.th=+d.h||0;o.yaw=+d.y||0;o.big=!!d.b;o.gb=!!d.gb&&gbAllowed(name);o.seen=performance.now();
 }
 function playRemovePeer(id,announce){const o=playOthers[id];if(!o)return;if(o.av&&playScene)playScene.remove(o.av);delete playOthers[id];if(announce)toast(`${o.name} left the Play Space`,2000);}
 function playEnter(){
   const n=tsGetName();
-  if(!gbAllowed(n)){toast('🔒 Only the owner and Jay can go to the Play Space!',2500);return;}
+  if(!playAllowed(n)){toast('🔒 Only the owner and Jay can go to the Play Space!',2500);return;}
   MY_NAME=n;
   if(!renderer)initWorld();
   if(!playScene)buildPlayScene();
@@ -9932,12 +9932,12 @@ function updatePlay(dt){
     if(fx.t<=0){playScene.remove(fx.o);playFx.splice(i,1);}}
   // the others
   playNetAcc+=dt;
-  if(playNet&&playNetAcc>=.1){playNetAcc=0;playNet.roomSend('play',{n:MY_NAME||tsGetName(),c:wornCostume(),x:+P.x.toFixed(2),z:+P.z.toFixed(2),h:+playY.toFixed(2),y:+P.yaw.toFixed(2),b:S.ownSize==='giant'?1:0});}
+  if(playNet&&playNetAcc>=.1){playNetAcc=0;playNet.roomSend('play',{n:MY_NAME||tsGetName(),c:wornCostume(),x:+P.x.toFixed(2),z:+P.z.toFixed(2),h:+playY.toFixed(2),y:+P.yaw.toFixed(2),b:S.ownSize==='giant'?1:0,gb:GB.open?1:0});}
   const now=performance.now();
   for(const [id,o] of Object.entries(playOthers)){
     if(now-o.seen>6000){playRemovePeer(id,true);continue;}
     const k=Math.min(1,dt*10),moving=Math.hypot(o.tx-o.x,o.tz-o.z)>.02;o.x+=(o.tx-o.x)*k;o.z+=(o.tz-o.z)*k;o.h+=(o.th-o.h)*k;if(moving)o.bob+=dt*10;
-    o.av.position.set(o.x,o.h+(moving?Math.abs(Math.sin(o.bob))*.06:0),o.z);o.av.rotation.y=o.yaw;o.av.scale.setScalar(o.big?2.1:1);
+    o.av.position.set(o.x,o.h+(moving?Math.abs(Math.sin(o.bob))*.06:0),o.z);o.av.rotation.y=o.yaw;o.av.scale.setScalar(o.big?2.1:1);avatarGb(o.av,o.gb);
     if(o.av.userData.nTag)o.av.userData.nTag.rotation.y=P.yaw-o.yaw;
   }
   gfxRender(playScene,camera);
@@ -9948,8 +9948,28 @@ function updatePlay(dt){
 // a menu of owner powers, a TYPE ANYTHING box that understands plain words ("freeze them", "make me giant",
 // "bring keevy here", "skip to 6 am"...), and a game of Snake.
 const GB={open:false,screen:'menu',sel:0,snake:null,typing:false,party:false};
-// who gets a Keevy Boy: the owner, and Jay (a content creator)
-const gbAllowed=n=>isOwnerName(n)||String(n||'').trim().toUpperCase()==='JAY';
+// who gets a Keevy Boy: the owner, and the content creators Jay and Caden
+const gbAllowed=n=>isOwnerName(n)||['JAY','CADEN'].includes(String(n||'').trim().toUpperCase());
+// who can go to the Play Space: the owner and Jay
+const playAllowed=n=>isOwnerName(n)||String(n||'').trim().toUpperCase()==='JAY';
+// 🎮 everyone else can see you holding your Keevy Boy while you use it
+let _gbPropGeo=null;
+function gbProp(){
+  const g=new THREE.Group();
+  mesh(G.box(.15,.22,.035),new THREE.MeshStandardMaterial({color:0xcfcac2,roughness:.45}),0,0,0,g);
+  const scr=mesh(new THREE.PlaneGeometry(.1,.08),new THREE.MeshStandardMaterial({color:0x9bbc0f,emissive:0x9bbc0f,emissiveIntensity:1.4}),0,.04,-.019,g);scr.rotation.y=Math.PI;
+  mesh(G.box(.035,.012,.01),new THREE.MeshStandardMaterial({color:0x222222}),-.035,-.055,-.019,g);mesh(G.box(.012,.035,.01),new THREE.MeshStandardMaterial({color:0x222222}),-.035,-.055,-.019,g);
+  [[.03,-.05],[.05,-.035]].forEach(([x,y])=>mesh(G.sph(.012,8),new THREE.MeshStandardMaterial({color:0x9a2257}),x,y,-.02,g));
+  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:sparkTex(),color:0xb8ff4a,transparent:true,opacity:.35,depthWrite:false,blending:THREE.AdditiveBlending}));glow.scale.set(.35,.35,1);glow.position.z=-.03;g.add(glow);
+  g.position.set(0,1.12,-.3);g.rotation.x=-.55; // held in both hands, screen tipped up toward their face
+  g.userData.noShadow=true;
+  return g;
+}
+function avatarGb(av,on){
+  if(!av)return;
+  if(on&&!av.userData.gbProp){av.userData.gbProp=gbProp();av.add(av.userData.gbProp);}
+  if(av.userData.gbProp)av.userData.gbProp.visible=!!on;
+}
 const isMeOwner=()=>gbAllowed(tsGetName())||(S.running&&gbAllowed(MY_NAME));
 const GB_MENU=[
   ['🔍 CREATURE HUNT','hunt'],['📖 CREATURE BOOK','book'],['✏️ TYPE ANYTHING','type'],['🐍 PLAY SNAKE','snake'],['⏩ SKIP TO 6 AM','win'],['⚡ FULL POWER','power'],
@@ -10073,7 +10093,7 @@ body.gb-party #view canvas{animation:gbParty 1.6s linear infinite}
 @keyframes gbParty{from{filter:hue-rotate(0deg) saturate(1.6)}to{filter:hue-rotate(360deg) saturate(1.6)}}`;
   document.head.appendChild(css);
   const g=document.createElement('div');g.id='gb';
-  g.innerHTML=`<div class="bez"><div class="tiny"><span class="led"></span>BATTERY · OWNER & JAY ONLY</div><div class="lcd" id="gb-lcd"></div></div>
+  g.innerHTML=`<div class="bez"><div class="tiny"><span class="led"></span>BATTERY · OWNER, JAY & CADEN</div><div class="lcd" id="gb-lcd"></div></div>
     <div class="logo">Keevy BOY</div>
     <div class="ctl"><div class="pad"><b class="h"></b><b class="v"></b>
       <b data-k="up" style="left:26px;top:0;width:26px;height:26px;background:transparent"></b><b data-k="down" style="left:26px;top:52px;width:26px;height:26px;background:transparent"></b>
@@ -10759,7 +10779,7 @@ setTimeout(function gbSetup(){
   // only the owner sees the 🎮 button
   setInterval(()=>{
     const b=document.getElementById('gb-btn');if(b)b.style.display=isMeOwner()?'block':'none';if(GB.open&&!isMeOwner())gbToggle(false);
-    const ps=document.getElementById('tsPlaySpaceBtn');if(ps)ps.style.display=gbAllowed(tsGetName())?'':'none'; // 🎪 only the owner and Jay see the Play Space button
+    const ps=document.getElementById('tsPlaySpaceBtn');if(ps)ps.style.display=playAllowed(tsGetName())?'':'none'; // 🎪 only the owner and Jay see the Play Space button
   },500);
   addEventListener('keydown',e=>{
     if(/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||''))return;
@@ -10950,7 +10970,7 @@ function coopClient(){return MODE==='client'&&!!mpHostConn&&mpHostConn.open&&S.r
 function coopActive(){return MODE==='host'?Object.keys(coopGuardsMap).length>0:coopClient();}
 function myPid(){return MODE==='host'?'host':(mpPeer&&mpPeer.id)||'me';}
 function localGuard(){
-  return {pid:myPid(),local:true,name:MY_NAME||'You',x:P.x,z:P.z,yaw:P.yaw,flash:P.flash,camUp:!!S.camUp,cam:S.activeCam,downed:!!S.downed,hp:playerHP,costume:wornCostume(),pet:wornPet(),mount:S.mounted?1:0,bgun:gunOnBird()?1:0,fly:+flyH.toFixed(2),inv:S.invis?1:0,sk:skyMe(),acc:myAcc(),rk:+rocketH.toFixed(2),gh:S.ghost?1:0,hy:BT&&!BT.dead?+BT.hy.toFixed(2):0,cr:CR&&CR.id||'',ko:CR&&CR.ko?1:0};
+  return {pid:myPid(),local:true,name:MY_NAME||'You',x:P.x,z:P.z,yaw:P.yaw,flash:P.flash,camUp:!!S.camUp,cam:S.activeCam,downed:!!S.downed,hp:playerHP,costume:wornCostume(),pet:wornPet(),mount:S.mounted?1:0,bgun:gunOnBird()?1:0,fly:+flyH.toFixed(2),inv:S.invis?1:0,sk:skyMe(),acc:myAcc(),rk:+rocketH.toFixed(2),gh:S.ghost?1:0,hy:BT&&!BT.dead?+BT.hy.toFixed(2):0,cr:CR&&CR.id||'',ko:CR&&CR.ko?1:0,gb:GB.open?1:0};
 }
 function guards(){
   const list=isAnimatronicPlayer?[]:[localGuard()];
@@ -11089,7 +11109,7 @@ function coopBroadcastState(){
     bat:battery.visible?[+battery.position.x.toFixed(2),+battery.position.z.toFixed(2)]:null,ch,
     lk:LK?[LK.phase,+LK.x.toFixed(2),+LK.y.toFixed(2),+LK.z.toFixed(2),+LK.head.toFixed(2),+LK.s.toFixed(2),+LK.lid.toFixed(2),LK.moving?1:0,LK.player||'']:null,
     w:worldState(),
-    g:guards().map(g=>({pid:g.pid,name:g.name,x:+g.x.toFixed(2),z:+g.z.toFixed(2),yaw:+g.yaw.toFixed(2),downed:g.downed?1:0,hp:g.hp,costume:g.costume,pet:g.pet,mount:g.mount?1:0,bgun:g.bgun?1:0,fly:g.fly||0,inv:g.inv?1:0,acc:g.acc||'',rk:g.rk||0,gh:g.gh?1:0,hy:g.hy||0,cr:g.cr||'',ko:g.ko?1:0,cam:g.camUp?g.cam:null,sk:g.sk??-1,sl:skySlotOf(g.pid)}))});
+    g:guards().map(g=>({pid:g.pid,name:g.name,x:+g.x.toFixed(2),z:+g.z.toFixed(2),yaw:+g.yaw.toFixed(2),downed:g.downed?1:0,hp:g.hp,costume:g.costume,pet:g.pet,mount:g.mount?1:0,bgun:g.bgun?1:0,fly:g.fly||0,inv:g.inv?1:0,acc:g.acc||'',rk:g.rk||0,gh:g.gh?1:0,hy:g.hy||0,cr:g.cr||'',ko:g.ko?1:0,gb:g.gb?1:0,cam:g.camUp?g.cam:null,sk:g.sk??-1,sl:skySlotOf(g.pid)}))});
 }
 function coopApplyState(d){
   if(!S.running)return;
@@ -11130,7 +11150,8 @@ function coopOnPos(pid,d){
     camUp:!!d.camUp,cam:d.cam,downed:!!d.downed&&!grace,hp:d.hp,costume:d.costume,pet:SHOP_PETS[d.pet]?d.pet:null,mount:d.mount?1:0,bgun:d.bgun?1:0,fly:Math.max(0,Math.min(FLY_MAX,+d.fly||0)),inv:d.inv&&isOwnerName(d.name)?1:0,acc:cleanAcc(d.acc,d.name),rk:Math.max(0,Math.min(9,+d.rk||0)),sk:d.sk==null?-1:+d.sk,revivedAt:prev?prev.revivedAt:0,
     gh:(d.gh||(prev&&prev.gh))&&(INF||SOUL)?1:0, // once a ghost, always a ghost (until the night ends)
     hy:BT?Math.max(0,Math.min(SKY.y+60,+d.hy||0)):0, // 🚁 how high their helicopter is (0 = shot down)
-    cr:CR&&CR_IDS.includes(d.cr)?d.cr:'',ko:d.ko?1:0}; // 🐙 which giant they're inside, and if it's knocked out
+    cr:CR&&CR_IDS.includes(d.cr)?d.cr:'',ko:d.ko?1:0, // 🐙 which giant they're inside, and if it's knocked out
+    gb:d.gb&&gbAllowed(d.name)?1:0}; // 🎮 holding their Keevy Boy
   coopGuardsMap[pid]=g;
   if(g.downed&&!(prev&&prev.downed)){coopToastAll(`🆘 ${g.name} is down! Hold E next to them to revive!`,pid);coopCheckWipe(d.by);}
 }
@@ -11234,6 +11255,7 @@ function coopUpdate(dt){
     avatarRocket(av,g.downed?0:g.rk);
     if(BQ.sky&&(g.sk??-1)>=0){const mt=SKYW.mounts[g.pid];av.position.y=SKY.y+(g.sk===0||!mt?.5:mt.userData.topY*.95);}
     av.visible=!g.inv&&!g.gh&&!BT&&!CR; // the owner can turn invisible (ghosts can't be seen; in Battle everyone is a helicopter, in Crash a giant)
+    avatarGb(av,g.gb&&!g.downed); // 🎮 playing on their Keevy Boy
     if(SOUL){ // ☁️ up on the clouds; the one with the axe is a see-through ghost
       av.position.y=SKY.y;
       if(SOUL.turned&&g.pid===SOUL.killer){if(!av.userData.soulGhost){ghostify(av);soulAxe(av);}av.position.y=SKY.y+.15+Math.sin(performance.now()/500)*.12;}
@@ -11470,7 +11492,7 @@ function caveOnPeer(from,d){
     o.av=buildGuardAvatar(from,name,costume,LOBBY_AVATAR_COLS[Object.keys(caveOthers).length%LOBBY_AVATAR_COLS.length]);
     o.av.position.set(d.x,0,d.z);caveScene.add(o.av);
   }
-  o.name=name;o.costume=costume;o.tx=d.x;o.tz=d.z;o.yaw=+d.y||0;o.watching=!!d.w;o.seen=performance.now();
+  o.name=name;o.costume=costume;o.tx=d.x;o.tz=d.z;o.yaw=+d.y||0;o.watching=!!d.w;o.gb=!!d.gb&&gbAllowed(name);o.seen=performance.now();
 }
 function caveRemovePeer(id,announce){
   const o=caveOthers[id];if(!o)return;
@@ -11482,7 +11504,7 @@ function caveNetUpdate(dt){
   caveNetAcc+=dt;
   if(caveNet&&caveNetAcc>=.1){
     caveNetAcc=0;
-    caveNet.roomSend('cave',{n:MY_NAME||tsGetName(),c:wornCostume(),x:+P.x.toFixed(2),z:+P.z.toFixed(2),y:+P.yaw.toFixed(2),w:spec&&spec.full?1:0});
+    caveNet.roomSend('cave',{n:MY_NAME||tsGetName(),c:wornCostume(),x:+P.x.toFixed(2),z:+P.z.toFixed(2),y:+P.yaw.toFixed(2),w:spec&&spec.full?1:0,gb:GB.open?1:0});
   }
   const now=performance.now();
   for(const [id,o] of Object.entries(caveOthers)){
@@ -11490,7 +11512,7 @@ function caveNetUpdate(dt){
     const k=Math.min(1,dt*10),dx=o.tx-o.x,dz=o.tz-o.z,moving=Math.hypot(dx,dz)>.02;
     o.x+=dx*k;o.z+=dz*k;if(moving)o.bob+=dt*10;
     o.av.position.set(o.x,moving?Math.abs(Math.sin(o.bob))*.06:0,o.z);
-    o.av.rotation.y=o.yaw;
+    o.av.rotation.y=o.yaw;avatarGb(o.av,o.gb);
     if(o.av.userData.nTag)o.av.userData.nTag.rotation.y=P.yaw-o.yaw;
   }
 }
