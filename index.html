@@ -3760,7 +3760,7 @@ function skyNetState(){const s=BQ.sky;return s&&(s.phase==='fight'||s.phase==='w
 function skyNetFresh(){const s=BQ.sky;return !!(s&&coopClient()&&s.net&&s.netT<1.5);}
 function buildSky(){
   if(SKYW.built)return;SKYW.built=true;
-  const cloud=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xb8c8e8,emissiveIntensity:.35,roughness:1});
+  const cloud=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xb8c8e8,emissiveIntensity:.35,roughness:1});SKYW.cloud=cloud;
   const floor=mesh(new THREE.CircleGeometry(SKY.r+22,64),cloud,SKY.x,SKY.y,SKY.z,scene);floor.rotation.x=-Math.PI/2;
   // big puffy clouds around the edge and drifting below
   const N=140,puffs=new THREE.InstancedMesh(G.sph(1,14),cloud,N),mx=new THREE.Matrix4(),q=new THREE.Quaternion();
@@ -6031,8 +6031,10 @@ function btHud(on){
   }
   h.style.display=on?'flex':'none';return h;
 }
+// in Battle mode the clouds are a softer grey-blue instead of glowing white (easier on the eyes while you aim)
+function btCloudDim(on){const c=SKYW.cloud;if(!c)return;c.color.setHex(on?0x9aa6b8:0xffffff);c.emissive.setHex(on?0x4a5568:0xb8c8e8);c.emissiveIntensity=on?.12:.35;}
 function btStart(){
-  buildSky();skyLook(true);
+  buildSky();skyLook(true);btCloudDim(true);
   BT={hp:BT_HP,hy:SKY.y+14,dead:false,respawnT:0,kills:0,fireCD:0,firing:false,tilt:0,roll:0,spin:0,
     enemies:{},nextId:1,spawnT:1.5,orbs:[],tracers:[],helis:{},tpl:{},cl:{},corbs:[],lastBy:null};
   BT.me=buildHeli(btColor(MY_NAME||tsGetName()));scene.add(BT.me);
@@ -6186,7 +6188,7 @@ function btEnd(){
     scene.remove(BT.me);if(BT.cpu&&BT.cpu.m)scene.remove(BT.cpu.m);
     Object.values(BT.helis).forEach(h=>scene.remove(h));BT.tracers.forEach(tr=>scene.remove(tr.l));
   }
-  BT=null;btHud(false);skyLook(false);
+  BT=null;btHud(false);btCloudDim(false);skyLook(false);
 }
 
 // ═══ 🐙 CRASH MODE ═══
