@@ -10199,8 +10199,21 @@ function huntMakeCreature(seed){
     else if(head<.85){mesh(G.cyl(.015,.015,.35,5),skin2,s*.12,top+.15,0,body);mesh(G.sph(.06,8),new THREE.MeshStandardMaterial({color:col2,emissive:col2,emissiveIntensity:1.2}),s*.12,top+.34,0,body);}
   });
   // wings (rarer creatures are more likely to fly)
-  const wings=r()<.12+rar*.18,wl=[];
-  if(wings)[-1,1].forEach(s=>{const w=mesh(new THREE.CircleGeometry(.45+rar*.08,12),new THREE.MeshStandardMaterial({color:col2,transparent:true,opacity:.7,side:THREE.DoubleSide,emissive:col2,emissiveIntensity:rar>=3?.5:.1}),s*.45*sc[0],.7,-.1,body);w.rotation.y=s*1.2;w.userData.s=s;wl.push(w);});
+  const wr=r(),wings=rar>=3||wr<.12+rar*.18,wl=[]; // (Legendaries and Mythics always have wings)
+  if(wings)[-1,1].forEach(s=>{
+    let w;
+    if(rar>=3){ // big feathered wings: gold for Legendary, rainbow for Mythic
+      w=new THREE.Group();w.position.set(s*.42*sc[0],.78,-.12);body.add(w);
+      for(let i=0;i<6;i++){
+        const fc=rar===4?new THREE.Color().setHSL(i/6,.9,.6):new THREE.Color(0xffd34d).lerp(new THREE.Color(0xffffff),i*.08);
+        const fm=new THREE.MeshStandardMaterial({color:fc,emissive:fc,emissiveIntensity:rar===4?.7:.35,metalness:rar===3?.6:.2,roughness:.3,side:THREE.DoubleSide});
+        const f=mesh(G.cone(.09,.7+i*.12,4),fm,s*(.18+i*.1),.12-i*.07,0,w);f.rotation.z=-s*(1.1+i*.12);f.scale.z=.3;
+      }
+    } else {
+      w=mesh(new THREE.CircleGeometry(.45+rar*.08,12),new THREE.MeshStandardMaterial({color:col2,transparent:true,opacity:.7,side:THREE.DoubleSide,emissive:col2,emissiveIntensity:.1}),s*.45*sc[0],.7,-.1,body);
+    }
+    w.rotation.y=s*1.2;w.userData.s=s;wl.push(w);
+  });
   // a tail
   if(r()<.55){const t=mesh(G.cone(.08,.6,8),skin,0,.5,-front-.15,body);t.rotation.x=-1.2;if(r()<.5)mesh(G.sph(.1,8),skin2,0,.75,-front-.4,body);}
   // legs (or it floats)
@@ -10208,15 +10221,57 @@ function huntMakeCreature(seed){
   for(let i=0;i<legs;i++){const s=i%2?1:-1,z=legs<=2?0:((i>>1)/(legs/2-1||1)-.5)*.5*sc[2];const l=mesh(G.cyl(.05,.05,.3,6),skin2,s*.28*sc[0],.12,z,body);ll.push(l);}
   // epic and up glow; mythic sparkles
   if(rar>=2){const a=new THREE.Sprite(new THREE.SpriteMaterial({map:sparkTex(),color:new THREE.Color(R.c),transparent:true,opacity:.45,depthWrite:false,blending:THREE.AdditiveBlending}));a.scale.set(2.4,2.4,1);a.position.y=.6;g.add(a);g.userData.aura=a;}
+  // ✨ Legendaries and Mythics get the really cool stuff
+  const fx=[];
+  if(rar>=3){
+    const r2=huntRng((seed^0x7f4a7c15)>>>0); // (its own dice, so the rest of the creature stays the same)
+    const gold=new THREE.MeshStandardMaterial({color:0xffcc33,metalness:.95,roughness:.18,emissive:0x5a3a00,emissiveIntensity:.5});
+    // shiny gold armour bands
+    [-.12,.12].forEach(y=>{const b=mesh(new THREE.TorusGeometry(.5*Math.max(sc[0],sc[2])*.98,.035,8,32),gold,0,.55+y*sc[1],0,body);b.rotation.x=Math.PI/2;b.scale.set(sc[0]/Math.max(sc[0],sc[2]),sc[2]/Math.max(sc[0],sc[2]),1);});
+    // glowing eyes
+    body.traverse(o=>{if(o.isMesh&&o.material===pupil){o.material=new THREE.MeshStandardMaterial({color:rar===4?0xff0066:0xffc800,emissive:rar===4?0xff0066:0xffaa00,emissiveIntensity:2.5});}});
+    if(rar===3){ // 👑 a golden crown with jewels
+      const crown=new THREE.Group();crown.position.y=top+.02;body.add(crown);
+      mesh(G.cyl(.2,.22,.1,16,1,true),gold,0,0,0,crown);
+      for(let i=0;i<6;i++){const a=i/6*Math.PI*2;mesh(G.cone(.045,.16,6),gold,Math.cos(a)*.2,.12,Math.sin(a)*.2,crown);
+        const gc=[0xff2244,0x22aaff,0x33ff88][i%3];mesh(G.sph(.035,8),new THREE.MeshStandardMaterial({color:gc,emissive:gc,emissiveIntensity:1.2,roughness:.1}),Math.cos(a)*.21,.02,Math.sin(a)*.21,crown);}
+    } else { // 😇 a floating halo, spinning energy rings and glowing crystal spikes
+      const halo=mesh(new THREE.TorusGeometry(.3,.035,10,40),new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xfff2a8,emissiveIntensity:3}),0,top+.35,0,body);halo.rotation.x=Math.PI/2;fx.push({o:halo,k:'halo',y:top+.35});
+      for(let i=0;i<2;i++){const ringC=new THREE.Color().setHSL(r2(),.9,.6);const ring=mesh(new THREE.TorusGeometry(.95+i*.25,.025,8,64),new THREE.MeshStandardMaterial({color:ringC,emissive:ringC,emissiveIntensity:2.4,transparent:true,opacity:.85}),0,.6,0,g);ring.rotation.set(r2()*3,r2()*3,0);fx.push({o:ring,k:'ring',sx:.4+r2()*.6,sy:.5+r2()*.8});}
+      for(let i=0;i<5;i++){const cc=new THREE.Color().setHSL((i/5+r2()*.1)%1,.85,.6);const sp=mesh(new THREE.OctahedronGeometry(.11+i%2*.04,0),new THREE.MeshStandardMaterial({color:cc,emissive:cc,emissiveIntensity:1.6,roughness:.05,metalness:.3}),0,.55+.45*sc[1]+.06,(i/4-.5)*.7*sc[2],body);sp.scale.y=2.2;}
+      // gems orbiting around it
+      const orb=new THREE.Group();orb.position.y=.6;g.add(orb);
+      for(let i=0;i<4;i++){const a=i/4*Math.PI*2,cc=new THREE.Color().setHSL(i/4,.9,.6);mesh(new THREE.OctahedronGeometry(.09,0),new THREE.MeshStandardMaterial({color:cc,emissive:cc,emissiveIntensity:2}),Math.cos(a)*1.15,Math.sin(a*2)*.2,Math.sin(a)*1.15,orb);}
+      fx.push({o:orb,k:'orbit',sp:1.6});
+    }
+    // a swirl of sparkles around it (gold for Legendary, rainbow for Mythic)
+    const N=rar===4?90:50,geo=new THREE.BufferGeometry(),pos=new Float32Array(N*3),colr=new Float32Array(N*3),cc=new THREE.Color();
+    for(let i=0;i<N;i++){const a=r2()*Math.PI*2,rr=.7+r2()*.7;pos[i*3]=Math.cos(a)*rr;pos[i*3+1]=r2()*1.6;pos[i*3+2]=Math.sin(a)*rr;
+      if(rar===4)cc.setHSL(r2(),1,.65);else cc.setHSL(.12+r2()*.05,1,.6+r2()*.2);colr[i*3]=cc.r;colr[i*3+1]=cc.g;colr[i*3+2]=cc.b;}
+    geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('color',new THREE.BufferAttribute(colr,3));
+    const pts=new THREE.Points(geo,new THREE.PointsMaterial({size:rar===4?.09:.07,vertexColors:true,transparent:true,opacity:.95,depthWrite:false,blending:THREE.AdditiveBlending}));g.add(pts);fx.push({o:pts,k:'orbit',sp:rar===4?.9:.6});
+    if(rar===4){const a2=new THREE.Sprite(new THREE.SpriteMaterial({map:sparkTex(),color:0x9a66ff,transparent:true,opacity:.35,depthWrite:false,blending:THREE.AdditiveBlending}));a2.scale.set(4,4,1);a2.position.y=.6;g.add(a2);fx.push({o:a2,k:'pulse'});}
+  }
   // its name and rarity floating above it
   const tex=canvasTex(512,160,(c,W,H)=>{c.fillStyle='rgba(0,0,0,.65)';c.beginPath();c.roundRect(8,8,W-16,H-16,26);c.fill();
+    if(rar>=3){const gr=c.createLinearGradient(0,0,W,0);if(rar===4)['#ff3355','#ffb300','#7dff6a','#3dd6ff','#b84dff','#ff3355'].forEach((s,i)=>gr.addColorStop(i/5,s));else{gr.addColorStop(0,'#fff2a8');gr.addColorStop(.5,'#ffb300');gr.addColorStop(1,'#fff2a8');}
+      c.strokeStyle=gr;c.lineWidth=8;c.beginPath();c.roundRect(10,10,W-20,H-20,24);c.stroke();}
     c.textAlign='center';c.textBaseline='middle';c.font='bold 52px Arial';c.fillStyle='#fff';c.fillText(name,W/2,58);
     c.font='900 40px Arial';c.fillStyle=R.c;c.fillText('★'.repeat(rar+1)+' '+R.n,W/2,116);});
   tex.wrapS=tex.wrapT=THREE.ClampToEdgeWrapping;
   const lab=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:false}));lab.scale.set(1.9,.6,1);lab.position.y=top+.9;lab.renderOrder=10;g.add(lab);
   g.scale.setScalar(size);
-  g.userData={body,wings:wl,legs:ll,floaty:wings,hop:!wings&&r()<.5,label:lab};
+  g.userData={body,wings:wl,legs:ll,floaty:wings,hop:!wings&&r()<.5,label:lab,fx};
   return {seed,name,rar,g,size};
+}
+// animate the cool Legendary / Mythic extras
+function huntFx(c,t){
+  for(const f of c.g.userData.fx||[]){
+    if(f.k==='orbit')f.o.rotation.y=t*f.sp;
+    else if(f.k==='ring'){f.o.rotation.x+=.016*f.sx;f.o.rotation.y+=.02*f.sy;}
+    else if(f.k==='halo'){f.o.position.y=f.y+Math.sin(t*2.2)*.05;f.o.rotation.z=t*.8;}
+    else if(f.k==='pulse')f.o.material.opacity=.25+Math.sin(t*2.5)*.12;
+  }
 }
 function huntBook(){try{return JSON.parse(localStorage.getItem('keevys_creatures_'+tsGetName().toLowerCase())||'[]');}catch(e){return [];}}
 function huntSave(list){try{localStorage.setItem('keevys_creatures_'+tsGetName().toLowerCase(),JSON.stringify(list.slice(-500)));}catch(e){}}
@@ -10300,6 +10355,7 @@ function huntLoop(now){
     u.wings.forEach(w=>{w.rotation.y=w.userData.s*(1.2+Math.sin(c.t*14)*.5);});
     u.legs.forEach((l,i)=>{l.rotation.x=Math.sin(c.t*8+i*Math.PI)*.5;});
     if(u.aura)u.aura.material.opacity=.35+Math.sin(c.t*3)*.15;
+    huntFx(c,t);
     if(c.rar===4)u.body.children[0].material.emissive.setHSL((t*.2)%1,.8,.5); // mythic: shimmering rainbow
   }
   // Creature Balls
@@ -10386,6 +10442,7 @@ function huntBossTick(dt,t){
   const B=HUNT.boss;if(!B)return;
   B.t+=dt;const c=B.c,size=c.size*1.6;
   B.portal.rotation.z+=dt*.5;B.swirl.rotation.z-=dt*3;
+  huntFx(c,t);c.g.userData.wings.forEach(w=>{w.rotation.y=w.userData.s*(1.2+Math.sin(t*9)*.45);});
   if(B.state==='coming'){ // the portal grows, then the creature floats out of it
     const k=Math.min(1,B.t/2.2);B.portal.scale.setScalar(Math.min(1,B.t*1.5));c.g.scale.setScalar(size*Math.max(.01,k));
     c.g.position.set(B.x,1+Math.sin(t*2)*.2,B.z);if(k>=1){B.state='angry';B.t=0;}
