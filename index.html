@@ -469,6 +469,7 @@ body.has-update #title-screen .title-stars{color:var(--upd-accent);text-shadow:0
     <button class="ts-btn ts-owner-purple" id="tsOwnerCreatorBtn" onclick="tsShowCreatorPanel()" style="display:none">🎬 MAKE SOMEONE A CONTENT CREATOR</button>
     <button class="ts-btn ts-owner-update" id="tsOwnerUpdateBtn" onclick="tsShowUpdatePanel()" style="display:none">📢 MAKE AN UPDATE</button>
     <button class="ts-btn ts-rainbow" id="tsOwnerServerBtn" onclick="caveEnter()" style="display:none">🌈 GO TO THE OWNER'S CAVE</button>
+    <button class="ts-btn" id="tsPlaySpaceBtn" onclick="playEnter()" style="display:none;background:linear-gradient(135deg,#ff3d7f,#ffb13d,#3dd6ff);border-color:#fff;color:#fff;text-shadow:0 1px 3px #000">🎪 GO TO THE PLAY SPACE</button>
     <div id="ts-net-badge" style="font-size:.6rem;letter-spacing:2px;color:#aa8833;text-align:center;margin-top:2px">🌐 ONLINE MODE (room codes). Not opened from the LAN server</div>
     <button class="ts-btn ts-btn-back" id="ts-gfx-btn" onclick="gfxCycle()" style="width:100%">⚙️ GRAPHICS: AUTO</button>
     <div id="ts-gpu" style="font-size:.55rem;color:#666;text-align:center;letter-spacing:1px;line-height:1.5"></div>
@@ -5241,6 +5242,7 @@ function loop(){
   tickAvatarFX(performance.now()/1000);
   const dt=Math.min(.05,clock.getDelta());
   if(caveActive&&caveScene){updateCave(dt);return;}
+  if(playActive&&playScene){updatePlay(dt);return;}
   if(lobbyActive&&lobbyScene){updateLobby(dt);gfxRender(lobbyScene,camera);return;}
   if(document.getElementById('game').style.display==='none')return;
   if(isAnimatronicPlayer&&S.running){
@@ -9061,7 +9063,7 @@ function checkForUpdate(){
 }
 // Only reload when nobody would lose anything: on the title screen, not in a game, hub, cave, menu or the shop
 function updateSafeNow(){
-  return !S.running&&!lobbyActive&&!caveActive&&!mpPeer&&
+  return !S.running&&!lobbyActive&&!caveActive&&!playActive&&!mpPeer&&
     document.getElementById('title-screen').style.display!=='none'&&
     !document.querySelector('.ts-panel.show')&&!document.getElementById('shop-overlay').classList.contains('show');
 }
@@ -9637,6 +9639,7 @@ addEventListener('mouseup',()=>dragging=false);
 addEventListener('contextmenu',e=>{if(BQ.sky)e.preventDefault();}); // right-click fires the golden beam in the boss fight
 addEventListener('mousemove',e=>{
   if(caveActive){if(caveMenuOpen||(spec&&spec.full))return;}
+  else if(playActive){if(GB.open)return;}
   else if(!lobbyActive&&(!S.running||S.camUp||S.dead))return;
   if(locked||dragging){P.yaw-=e.movementX*.0022;P.pitch=Math.max(-1.35,Math.min(1.35,P.pitch-e.movementY*.0022));}
 });
@@ -9647,6 +9650,7 @@ addEventListener('keydown',e=>{
   if(['Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();
   if(e.code==='F2'){e.preventDefault();if(!e.repeat)toggleFps();return;}
   if(caveActive){caveKey(e);return;}
+  if(playActive){playKey(e);return;}
   if(!S.running||e.repeat)return;
   if(BQ.sky){if(e.code==='KeyE')skyAttack('punch');else if(e.code==='KeyQ')skyAttack('beam');return;} // the boss fight in the clouds
   // Q (or 0): Keevy calls Little Keevy out, Little Keevy pops out of the hat or hops back in
@@ -9735,7 +9739,7 @@ setTimeout(function touchControls(){ // waits until the whole script has loaded 
     let inGame=false,overlay=null,full=false,menu=false;
     try{inGame=S.running&&!S.dead&&getComputedStyle(document.getElementById('game')).display!=='none';overlay=gpOverlay();full=caveActive&&!!(spec&&spec.full);menu=caveActive&&caveMenuOpen;}catch(e){}
     const camsOnly=inGame&&S.camUp&&!overlay;
-    const on=!overlay&&!full&&!menu&&(lobbyActive||inGame||caveActive);
+    const on=!overlay&&!full&&!menu&&(lobbyActive||inGame||caveActive||playActive);
     if(on!==wasOn){tc.style.display=on?'block':'none';if(!on){stickEnd();lookId=null;}wasOn=on;}
     if(!on)return;
     stick.style.display=look.style.display=camsOnly?'none':'';
@@ -9744,6 +9748,200 @@ setTimeout(function touchControls(){ // waits until the whole script has loaded 
   })();
   toast&&setTimeout(()=>{try{toast('📱 Touch controls: joystick to walk (push all the way up to run), drag the right side to look, tap to use',5000);}catch(e){}},2500);
 },0);
+
+// ═══ 🎪 THE PLAY SPACE (only the owner and Jay) ═══
+// A giant, decorated party pizzeria with no animatronics: just free space to hang out and mess around.
+// Walk (WASD), run (Shift), jump (Space), fly (F, then Space/Shift for up/down), and use the Keevy Boy (4)
+// to spawn balloons, pizza, confetti and fireworks, change the lights and more. Everyone in there sees everyone else.
+let playScene=null,playActive=false,playNet=null,playOthers={},playNetAcc=0,playFly=false,playVy=0,playY=0,playSpin=[],playBalloons=[],playFx=[],playLights=[],playLightHue=0,playClickHooked=false;
+const PLAY_W=110,PLAY_D=90,PLAY_H=14;
+function playFreeXZ(x,z){return Math.abs(x)<PLAY_W/2-1&&Math.abs(z)<PLAY_D/2-1&&!(z<-PLAY_D/2+13&&Math.abs(x)<22&&playY<1.25);} // walls, and the stage edge (jump or fly onto it)
+function buildPlayScene(){
+  const sc=playScene=new THREE.Scene();sc.background=new THREE.Color(0x120818);sc.fog=new THREE.Fog(0x120818,40,130);
+  sc.add(new THREE.HemisphereLight(0xffe7c4,0x2a1630,.75));
+  const add=(geo,mat,x,y,z)=>mesh(geo,mat,x,y,z,sc);
+  // checkered floor
+  const fl=canvasTex(256,256,(g,W,H)=>{for(let y=0;y<8;y++)for(let x=0;x<8;x++){g.fillStyle=(x+y)%2?'#151515':'#e9e2d2';g.fillRect(x*32,y*32,32,32);}},PLAY_W/8,PLAY_D/8);
+  const floor=add(new THREE.PlaneGeometry(PLAY_W,PLAY_D),new THREE.MeshStandardMaterial({map:fl,roughness:.35,metalness:.1}),0,0,0);floor.rotation.x=-Math.PI/2;
+  // walls: purple with a red-and-white checker band and a gold rail
+  const wt=canvasTex(256,256,(g,W,H)=>{g.fillStyle='#3a1650';g.fillRect(0,0,W,H);for(let i=0;i<300;i++){g.fillStyle=`rgba(255,${120+Math.random()*120|0},255,.12)`;g.beginPath();g.arc(Math.random()*W,Math.random()*H,2+Math.random()*4,0,7);g.fill();}
+    for(let x=0;x<16;x++)for(let y=0;y<2;y++){g.fillStyle=(x+y)%2?'#c8102e':'#fff';g.fillRect(x*16,170+y*16,16,16);}g.fillStyle='#d4a017';g.fillRect(0,166,W,4);g.fillRect(0,202,W,4);},PLAY_W/12,1);
+  const wm=new THREE.MeshStandardMaterial({map:wt,roughness:.8});
+  [[0,-PLAY_D/2,0],[0,PLAY_D/2,Math.PI],[-PLAY_W/2,0,Math.PI/2],[PLAY_W/2,0,-Math.PI/2]].forEach(([x,z,r])=>{const w=add(new THREE.PlaneGeometry(Math.abs(r)===Math.PI/2?PLAY_D:PLAY_W,PLAY_H),wm,x,PLAY_H/2,z);w.rotation.y=r;});
+  const ceil=add(new THREE.PlaneGeometry(PLAY_W,PLAY_D),new THREE.MeshStandardMaterial({color:0x1a0d22,roughness:1}),0,PLAY_H,0);ceil.rotation.x=Math.PI/2;
+  // big glowing sign
+  const sign=canvasTex(1024,192,(g,W,H)=>{g.fillStyle='#000';g.fillRect(0,0,W,H);g.font='900 118px Arial';g.textAlign='center';g.textBaseline='middle';g.shadowColor='#ff3dbb';g.shadowBlur=30;g.fillStyle='#ffe14d';g.fillText('🎪 THE PLAY SPACE 🎪',W/2,H/2+6);});
+  const sg=add(new THREE.PlaneGeometry(26,4.9),new THREE.MeshBasicMaterial({map:sign,transparent:true}),0,10.5,-PLAY_D/2+.15);
+  // the stage (empty: no animatronics here!) with red curtains and spotlights
+  add(G.box(44,1.3,12),new THREE.MeshStandardMaterial({color:0x5a2d14,roughness:.55}),0,.65,-PLAY_D/2+7);
+  const cur=new THREE.MeshStandardMaterial({color:0x8a0d1c,roughness:.9});
+  for(let i=0;i<22;i++){const c=add(G.cyl(.55,.55,9.5,10),cur,-21+i*2,5.5,-PLAY_D/2+1.4);c.scale.x=1.1;}
+  for(let i=0;i<9;i++){const b=add(G.sph(.22,10),new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xffeeaa,emissiveIntensity:2}),-20+i*5,1.35,-PLAY_D/2+12.8);}
+  [-14,0,14].forEach((x,i)=>{const s=new THREE.SpotLight([0xff4fa8,0xffffff,0x4fd2ff][i],2.2,40,Math.PI/7,.5,1);s.position.set(x,PLAY_H-1,-PLAY_D/2+22);s.target.position.set(x*.6,1,-PLAY_D/2+7);sc.add(s,s.target);});
+  // party tables with tablecloths, party hats and pizza
+  const cloths=[0xff4f8b,0x4fc3ff,0xffd84f,0x7dff6a,0xc77dff],cheese=new THREE.MeshStandardMaterial({color:0xffc94a,roughness:.6}),crust=new THREE.MeshStandardMaterial({color:0xc9853e,roughness:.8});
+  for(let r=0;r<3;r++)for(let c=0;c<5;c++){
+    const x=-36+c*18,z=-8+r*16,col=cloths[(r+c)%cloths.length];
+    add(G.cyl(2.6,2.6,.12,24),new THREE.MeshStandardMaterial({color:col,roughness:.85}),x,1.1,z);
+    add(G.cyl(2.65,2.4,1.05,24,1,true),new THREE.MeshStandardMaterial({color:col,roughness:.85,side:THREE.DoubleSide}),x,.55,z);
+    add(G.cyl(.85,.85,.05,20),crust,x,1.2,z);add(G.cyl(.78,.78,.03,20),cheese,x,1.24,z);
+    for(let k=0;k<6;k++){const a=k/6*Math.PI*2;const h=add(G.cone(.2,.5,10),new THREE.MeshStandardMaterial({color:cloths[(k+c)%5],roughness:.5}),x+Math.cos(a)*1.9,1.42,z+Math.sin(a)*1.9);
+      add(G.sph(.07,8),new THREE.MeshStandardMaterial({color:0xffffff}),x+Math.cos(a)*1.9,1.69,z+Math.sin(a)*1.9);
+      add(G.cyl(.32,.32,.6,12),new THREE.MeshStandardMaterial({color:0xd7d7d7,metalness:.6,roughness:.3}),x+Math.cos(a)*3.2,.3,z+Math.sin(a)*3.2);} // stools
+  }
+  // balloon bunches everywhere
+  for(let i=0;i<16;i++){const x=(Math.random()-.5)*(PLAY_W-10),z=(Math.random()-.5)*(PLAY_D-14)+4;playSpawnBalloons(x,z,true);}
+  // a big ball pit
+  const pitX=38,pitZ=26;
+  add(G.cyl(8,8,1.3,32,1,true),new THREE.MeshStandardMaterial({color:0x2266ff,roughness:.5,side:THREE.DoubleSide}),pitX,.65,pitZ);
+  const balls=new THREE.InstancedMesh(G.sph(.28,8),new THREE.MeshStandardMaterial({roughness:.4}),900),mx=new THREE.Matrix4(),q=new THREE.Quaternion(),sv=new THREE.Vector3(1,1,1),cl=new THREE.Color();
+  for(let i=0;i<900;i++){const a=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*7.6;mx.compose(new THREE.Vector3(pitX+Math.cos(a)*r,.25+Math.random()*.8,pitZ+Math.sin(a)*r),q,sv);balls.setMatrixAt(i,mx);balls.setColorAt(i,cl.setHex([0xff3b3b,0x3bff6a,0x3b8bff,0xffe13b,0xff3bd8][i%5]));}
+  sc.add(balls);
+  // arcade machines with glowing screens along the right wall
+  for(let i=0;i<8;i++){const x=PLAY_W/2-2.5,z=-24+i*5.5;
+    add(G.box(2,3.6,2),new THREE.MeshStandardMaterial({color:[0x2b2b80,0x802b2b,0x2b802b,0x80602b][i%4],roughness:.5}),x,1.8,z);
+    const scr=add(new THREE.PlaneGeometry(1.4,1.1),new THREE.MeshBasicMaterial({color:new THREE.Color().setHSL(i/8,.9,.6)}),x-1.01,2.4,z);scr.rotation.y=-Math.PI/2;playSpin.push({o:scr,k:'screen',h:i/8});}
+  // a disco ball and coloured lights that slowly change
+  const disco=add(G.sph(1.6,18),new THREE.MeshStandardMaterial({color:0xdddddd,metalness:1,roughness:.12,flatShading:true}),0,PLAY_H-3,6);playSpin.push({o:disco,k:'spin'});
+  add(G.cyl(.03,.03,2.5,4),new THREE.MeshBasicMaterial({color:0x888888}),0,PLAY_H-1.2,6);
+  for(let i=0;i<6;i++){const l=new THREE.PointLight(0xffffff,1.3,46,1.4);l.position.set(-40+i*16,PLAY_H-2.5,(i%2?-10:20));sc.add(l);playLights.push(l);}
+  // strings of little lights across the ceiling
+  const bulbs=new THREE.InstancedMesh(G.sph(.12,6),new THREE.MeshBasicMaterial({color:0xffffff}),480);let n=0;
+  for(let s=0;s<8;s++)for(let i=0;i<60;i++){const t=i/59,x=-PLAY_W/2+2+t*(PLAY_W-4),z=-30+s*9;mx.compose(new THREE.Vector3(x,PLAY_H-1.2-Math.sin(t*Math.PI)*1.6,z),q,sv);bulbs.setMatrixAt(n,mx);bulbs.setColorAt(n,cl.setHSL(((i+s)%6)/6,1,.65));n++;}
+  sc.add(bulbs);
+  // banners
+  for(let i=0;i<14;i++){const f=add(G.cone(.7,1.4,3),new THREE.MeshStandardMaterial({color:cloths[i%5],side:THREE.DoubleSide}),-PLAY_W/2+6+i*7.6,PLAY_H-2.4,-PLAY_D/2+16);f.rotation.x=Math.PI;}
+}
+// 🎈 balloons (a bunch tied to the floor, or one that floats away)
+function playSpawnBalloons(x,z,tied){
+  const g=new THREE.Group(),cols=[0xff3b6b,0x3bb8ff,0xffe13b,0x7dff6a,0xc77dff,0xff8a3b];
+  for(let i=0;i<5;i++){const b=mesh(G.sph(.45,14),new THREE.MeshStandardMaterial({color:cols[(Math.random()*6)|0],roughness:.25,metalness:.05}),(Math.random()-.5)*1.2,3.2+Math.random()*1.2,(Math.random()-.5)*1.2,g);b.scale.y=1.18;
+    const str=mesh(G.cyl(.01,.01,3.4,3),new THREE.MeshBasicMaterial({color:0xeeeeee}),b.position.x/2,1.7,b.position.z/2,g);str.rotation.z=-b.position.x*.15;str.rotation.x=b.position.z*.15;}
+  g.position.set(x,0,z);playScene.add(g);playBalloons.push({g,tied,ph:Math.random()*6,vy:tied?0:.9});
+}
+function playSpawn(kind,x,z,share){
+  const fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw);
+  if(x==null){x=P.x+fx*4;z=P.z+fz*4;}
+  if(kind==='balloons')playSpawnBalloons(x,z,false);
+  else if(kind==='pizza'){
+    const g=new THREE.Group();mesh(G.box(1.6,.12,1.6),new THREE.MeshStandardMaterial({color:0xf2e2c4,roughness:.9}),0,.06,0,g);
+    mesh(G.cyl(.7,.7,.06,20),new THREE.MeshStandardMaterial({color:0xc9853e}),0,.15,0,g);mesh(G.cyl(.64,.64,.03,20),new THREE.MeshStandardMaterial({color:0xffc94a}),0,.19,0,g);
+    for(let i=0;i<7;i++)mesh(G.cyl(.09,.09,.03,10),new THREE.MeshStandardMaterial({color:0xb3261e}),(Math.random()-.5)*.9,.21,(Math.random()-.5)*.9,g);
+    g.position.set(x,playY,z);playScene.add(g);playFx.push({o:g,t:9999});
+  }
+  else if(kind==='confetti'||kind==='fireworks'){
+    const N=kind==='confetti'?220:160,geo=new THREE.BufferGeometry(),pos=new Float32Array(N*3),col=new Float32Array(N*3),vel=[],c=new THREE.Color();
+    const y0=kind==='confetti'?2.5+playY:9;
+    for(let i=0;i<N;i++){pos[i*3]=x;pos[i*3+1]=y0;pos[i*3+2]=z;c.setHSL(Math.random(),1,.6);col[i*3]=c.r;col[i*3+1]=c.g;col[i*3+2]=c.b;
+      const a=Math.random()*Math.PI*2,u=Math.random()*2-1,s=kind==='confetti'?3+Math.random()*4:6+Math.random()*5,r=Math.sqrt(1-u*u);vel.push([Math.cos(a)*r*s,Math.abs(u)*s+(kind==='confetti'?4:0),Math.sin(a)*r*s]);}
+    geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+    const pts=new THREE.Points(geo,new THREE.PointsMaterial({size:kind==='confetti'?.18:.3,vertexColors:true,transparent:true}));playScene.add(pts);
+    playFx.push({o:pts,t:kind==='confetti'?4:2.6,vel,kind,g:kind==='confetti'?6:3});
+    if(kind==='fireworks'){[180,0].forEach((f,i)=>setTimeout(()=>beep(60+Math.random()*40,.4,'sawtooth',.25),i*150));}else[1200,1500,1800].forEach((f,i)=>setTimeout(()=>beep(f,.05,'square',.08),i*60));
+  }
+  if(share&&playNet)playNet.roomSend('play',{ev:kind,x:+x.toFixed(2),z:+z.toFixed(2)});
+}
+function playClean(share){
+  playFx.forEach(f=>playScene.remove(f.o));playFx=[];
+  playBalloons.filter(b=>!b.tied).forEach(b=>playScene.remove(b.g));playBalloons=playBalloons.filter(b=>b.tied);
+  if(share&&playNet)playNet.roomSend('play',{ev:'clean',x:0,z:0});
+}
+function playLightsNext(share){playLightHue=(playLightHue+.17)%1;playLights.forEach((l,i)=>l.color.setHSL((playLightHue+i*.08)%1,.85,.6));if(share&&playNet)playNet.roomSend('play',{ev:'lights',x:playLightHue,z:0});}
+// seeing each other in there
+function playNetStart(){
+  playNetStop();if(!LAN_MODE)return;
+  const peer=playNet=new LanPeer();peer.joinRoom('play');
+  peer.on('roommsg',(room,from,d)=>{if(room!=='play'||playNet!==peer||!d)return;
+    if(d.ev){if(d.ev==='say')toast(`📢 ${String(d.n||'Someone').slice(0,16)}: ${String(d.m||'').slice(0,80)}`,4000);else if(d.ev==='clean')playClean(false);else if(d.ev==='lights'){playLightHue=(+d.x||0)-.17;playLightsNext(false);}else if(['balloons','pizza','confetti','fireworks'].includes(d.ev))playSpawn(d.ev,+d.x,+d.z,false);return;}
+    playOnPeer(from,d);});
+  peer.on('roomleave',(room,from)=>{if(room==='play'&&playNet===peer)playRemovePeer(from,true);});
+}
+function playNetStop(){if(playNet){try{playNet.destroy();}catch(e){}playNet=null;}for(const id in playOthers)playRemovePeer(id,false);}
+function playOnPeer(from,d){
+  if(typeof d.x!=='number')return;
+  const name=String(d.n||'Guard').slice(0,16),costume=SHOP_ITEMS[d.c]?d.c:null;
+  let o=playOthers[from];
+  if(!o){o=playOthers[from]={name,x:d.x,z:d.z,h:+d.h||0,yaw:+d.y||0,av:null,bob:0};toast(`👋 ${roleIcon(name)}${name} came into the Play Space!`,2500);}
+  if(!o.av||o.costume!==costume){if(o.av)playScene.remove(o.av);o.av=buildGuardAvatar(from,name,costume,0x6633aa);playScene.add(o.av);}
+  o.name=name;o.costume=costume;o.tx=d.x;o.tz=d.z;o.th=+d.h||0;o.yaw=+d.y||0;o.big=!!d.b;o.seen=performance.now();
+}
+function playRemovePeer(id,announce){const o=playOthers[id];if(!o)return;if(o.av&&playScene)playScene.remove(o.av);delete playOthers[id];if(announce)toast(`${o.name} left the Play Space`,2000);}
+function playEnter(){
+  const n=tsGetName();
+  if(!gbAllowed(n)){toast('🔒 Only the owner and Jay can go to the Play Space!',2500);return;}
+  MY_NAME=n;
+  if(!renderer)initWorld();
+  if(!playScene)buildPlayScene();
+  applyGraphics();
+  playActive=true;playFly=false;playY=0;playVy=0;S.ownSize=null;
+  P.x=0;P.z=PLAY_D/2-8;P.yaw=0;P.pitch=0;P.bobT=0;P.flash=false;P.speedMult=1;
+  if(fpArm)fpArm.visible=false;
+  document.getElementById('title-screen').style.display='none';
+  const g=document.getElementById('game');g.style.display='block';g.classList.add('in-lobby');
+  playHud(true);playNetStart();
+  if(!playClickHooked){playClickHooked=true;renderer.domElement.addEventListener('click',()=>{if(playActive&&!GB.open)lockMouse();});}
+  [523,659,784,1047,1319].forEach((f,i)=>setTimeout(()=>beep(f,.15,'triangle',.22),i*100));
+  toast(`🎪 Welcome to the Play Space, ${n}! No animatronics, just fun. Press 4 for your Keevy Boy!`,4500);
+  lockMouse();
+}
+function playLeave(){
+  playNetStop();playActive=false;playHud(false);if(GB.open)gbToggle(false);
+  if(GB.party){GB.party=false;document.body.classList.remove('gb-party');}
+  const g=document.getElementById('game');g.classList.remove('in-lobby');g.style.display='none';
+  document.getElementById('title-screen').style.display='flex';document.getElementById('tsMain').style.display='';
+  unlockMouse();setTimeout(maybeReloadForUpdate,600);
+}
+function playHud(on){
+  let h=document.getElementById('play-hud');
+  if(!h){h=document.createElement('div');h.id='play-hud';h.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:902;display:none;gap:10px;align-items:center;padding:6px 14px;border-radius:12px;border:2px solid #ffb13d;background:rgba(40,10,40,.75);color:#ffe9c4;font:bold 12px "Courier New",monospace;letter-spacing:1px';
+    h.innerHTML='🎪 PLAY SPACE · WASD walk · SHIFT run · SPACE jump · F fly · 4 = Keevy Boy <button onclick="playLeave()" style="font:inherit;padding:3px 10px;border-radius:7px;border:1px solid #ffb13d;background:#3a1650;color:#fff;cursor:pointer">🚪 LEAVE</button>';
+    document.body.appendChild(h);}
+  h.style.display=on?'flex':'none';
+}
+function playKey(e){
+  if(e.repeat||GB.open)return;
+  if(e.code==='KeyF'){playFly=!playFly;playVy=0;toast(playFly?'🕊️ Flying! SPACE = up, SHIFT = down':'Landed',1800);}
+  else if(e.code==='Space'&&!playFly&&playVy===0){playVy=7.5;beep(500,.06,'triangle',.1);}
+  else if(e.code==='Escape'){}
+}
+function updatePlay(dt){
+  const t=performance.now()/1000;
+  if(!GB.open){
+    let f=0,s=0;if(keys.KeyW||keys.ArrowUp)f++;if(keys.KeyS||keys.ArrowDown)f--;if(keys.KeyD)s++;if(keys.KeyA)s--;
+    if(f||s){
+      const run=keys.ShiftLeft||keys.ShiftRight,spd=((playFly?9:run?7:4)*(P.speedMult||1))*(S.ownSize==='giant'?1.4:1),len=Math.hypot(f,s);
+      const fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw),rx=Math.cos(P.yaw),rz=-Math.sin(P.yaw);
+      const nx=P.x+(fx*f+rx*s)/len*spd*dt,nz=P.z+(fz*f+rz*s)/len*spd*dt;
+      if(playFreeXZ(nx,P.z))P.x=nx;if(playFreeXZ(P.x,nz))P.z=nz;P.bobT+=dt*spd*2.3;
+    }
+    if(playFly){const up=(keys.Space?1:0)-((keys.ShiftLeft||keys.ShiftRight)?1:0);playY=Math.max(0,Math.min(PLAY_H-2.4,playY+up*6*dt));}
+    else{
+      const ground=(P.z<-PLAY_D/2+13&&Math.abs(P.x)<22)?1.3:0; // you can stand on the stage
+      playVy-=18*dt;playY+=playVy*dt;if(playY<=ground){playY=ground;playVy=0;}
+    }
+  }
+  const eye=S.ownSize==='giant'?3.4:S.ownSize==='tiny'?.8:1.6;
+  camera.position.set(P.x,playY+eye+(playY<=1.31&&!playFly?Math.sin(P.bobT)*.04:0),P.z);camera.rotation.set(P.pitch,P.yaw,0);camera.updateMatrixWorld();
+  // spinning disco ball, flickering arcade screens, swaying balloons, confetti and fireworks
+  for(const o of playSpin){if(o.k==='spin')o.o.rotation.y+=dt*.6;else if(o.k==='screen')o.o.material.color.setHSL((o.h+t*.08)%1,.9,.45+Math.sin(t*6+o.h*20)*.1);}
+  for(let i=playBalloons.length-1;i>=0;i--){const b=playBalloons[i];b.g.rotation.y=Math.sin(t*.7+b.ph)*.2;
+    if(!b.tied){b.g.position.y+=b.vy*dt;if(b.g.position.y>PLAY_H-4.6)b.vy=0;}else b.g.position.y=Math.sin(t*1.3+b.ph)*.08;}
+  for(let i=playFx.length-1;i>=0;i--){const fx=playFx[i];fx.t-=dt;
+    if(fx.vel){const p=fx.o.geometry.attributes.position;for(let k=0;k<fx.vel.length;k++){const v=fx.vel[k];v[1]-=fx.g*dt;if(fx.kind==='confetti'){v[0]*=.985;v[2]*=.985;v[1]=Math.max(v[1],-1.5);}
+        p.array[k*3]+=v[0]*dt;p.array[k*3+1]=Math.max(.02,p.array[k*3+1]+v[1]*dt);p.array[k*3+2]+=v[2]*dt;}p.needsUpdate=true;fx.o.material.opacity=Math.min(1,fx.t);}
+    if(fx.t<=0){playScene.remove(fx.o);playFx.splice(i,1);}}
+  // the others
+  playNetAcc+=dt;
+  if(playNet&&playNetAcc>=.1){playNetAcc=0;playNet.roomSend('play',{n:MY_NAME||tsGetName(),c:wornCostume(),x:+P.x.toFixed(2),z:+P.z.toFixed(2),h:+playY.toFixed(2),y:+P.yaw.toFixed(2),b:S.ownSize==='giant'?1:0});}
+  const now=performance.now();
+  for(const [id,o] of Object.entries(playOthers)){
+    if(now-o.seen>6000){playRemovePeer(id,true);continue;}
+    const k=Math.min(1,dt*10),moving=Math.hypot(o.tx-o.x,o.tz-o.z)>.02;o.x+=(o.tx-o.x)*k;o.z+=(o.tz-o.z)*k;o.h+=(o.th-o.h)*k;if(moving)o.bob+=dt*10;
+    o.av.position.set(o.x,o.h+(moving?Math.abs(Math.sin(o.bob))*.06:0),o.z);o.av.rotation.y=o.yaw;o.av.scale.setScalar(o.big?2.1:1);
+    if(o.av.userData.nTag)o.av.userData.nTag.rotation.y=P.yaw-o.yaw;
+  }
+  gfxRender(playScene,camera);
+}
 
 // ═══ 🎮 THE KEEVY BOY (owner only) ═══
 // A little handheld game console only the owner gets (press 4, or the 🎮 button). On it the owner can do anything:
@@ -9759,6 +9957,13 @@ const GB_MENU=[
   ['🚀 SUPER SPEED','speed'],['👻 GO INVISIBLE','invis'],['🦖 GIANT / NORMAL','giant'],['🌈 PARTY MODE','party'],
   ['💰 +1000 FAZ-TOKENS','tokens'],['📢 MESSAGE EVERYONE','say'],['🏠 GO TO THE OFFICE','office']
 ];
+// in the Play Space the Keevy Boy shows party powers instead
+const GB_PLAY_MENU=[
+  ['🎈 SPAWN BALLOONS','balloons'],['🍕 SPAWN A PIZZA','pizza'],['🎉 CONFETTI!','confetti'],['🎆 FIREWORKS!','fireworks'],
+  ['💡 CHANGE THE LIGHTS','lights'],['🕊️ FLY ON / OFF','pfly'],['🦖 GIANT / NORMAL','giant'],['🚀 SUPER SPEED','speed'],
+  ['🌈 PARTY MODE','party'],['✏️ TYPE ANYTHING','type'],['🐍 PLAY SNAKE','snake'],['📢 MESSAGE EVERYONE','say'],['🧹 CLEAN UP','clean'],['💰 +1000 FAZ-TOKENS','tokens']
+];
+const gbMenu=()=>playActive?GB_PLAY_MENU:GB_MENU;
 // actions that change the shared night are done by the host (the owner might be a guard on someone else's server)
 const GB_WORLD=['win','power','freeze','stage','keys','bring','lights'];
 function gbDo(cmd,arg,fromRemote){
@@ -9768,6 +9973,14 @@ function gbDo(cmd,arg,fromRemote){
     if(coopClient()){coopToHost({type:'OWNER_CMD',cmd,arg});gbMsg('Sent to the host! ✔');return;}
   }
   const say=t=>{if(!fromRemote)gbMsg(t);};
+  if(playActive){ // 🎪 Play Space powers
+    if(['balloons','pizza','confetti','fireworks'].includes(cmd)){playSpawn(cmd,null,null,true);say({balloons:'Balloons! 🎈',pizza:'Pizza time! 🍕',confetti:'CONFETTI! 🎉',fireworks:'BOOM! 🎆'}[cmd]);beep(988,.05,'square',.1);return;}
+    if(cmd==='lights'){playLightsNext(true);say('New lights 💡');return;}
+    if(cmd==='pfly'||cmd==='fly'){playFly=!playFly;playVy=0;say(playFly?'Flying! SPACE up, SHIFT down 🕊️':'Landed');return;}
+    if(cmd==='clean'){playClean(true);say('All clean 🧹');return;}
+    if(cmd==='say'&&arg){const m=`📢 ${MY_NAME||tsGetName()}: ${String(arg).slice(0,80)}`;toast(m,4000);if(playNet)playNet.roomSend('play',{ev:'say',x:0,z:0,m:String(arg).slice(0,80),n:MY_NAME||tsGetName()});say('Message sent 📢');return;}
+    if(GB_WORLD.includes(cmd)||cmd==='invis'||cmd==='office'||cmd==='heal'){say('That\'s for the pizzeria at night!');return;}
+  }
   switch(cmd){
     case'win':win();say('6 AM! You win! 🎉');break;
     case'power':if(S.powerOut){say('The power is already out...');break;}S.power=100;updatePowerUI();say('Power: 100% ⚡');break;
@@ -9817,6 +10030,10 @@ function gbUnderstand(txt){
   if(has('invis','hide','disappear','ghost'))return ['invis'];
   if(has('giant','big','huge','tall'))return ['giant'];
   if(has('tiny','small','little','shrink'))return ['tiny'];
+  if(playActive){ // Play Space words
+    if(has('balloon'))return ['balloons'];if(has('pizza','food'))return ['pizza'];if(has('confetti'))return ['confetti'];
+    if(has('firework','boom','explo'))return ['fireworks'];if(has('light','color','colour'))return ['lights'];if(has('clean','clear'))return ['clean'];
+  }
   if(has('party','disco','rainbow','dance'))return ['party'];
   if(has('money','token','coin','rich','cash'))return ['tokens'];
   if(has('fly','big blue','bird'))return ['fly'];
@@ -9872,16 +10089,17 @@ function gbToggle(force){
   if(!isMeOwner()){GB.open=false;return;}
   gbBuild();GB.open=force!=null?force:!GB.open;
   document.getElementById('gb').style.display=GB.open?'block':'none';
-  if(GB.open){unlockMouse();for(const k in keys)keys[k]=false;GB.screen='menu';gbDraw();[784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.07,'square',.1),i*80));}
-  else{GB.snake=null;if(S.running&&!S.camUp)lockMouse();}
+  if(GB.open){unlockMouse();for(const k in keys)keys[k]=false;GB.screen='menu';GB.sel=0;gbDraw();[784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.07,'square',.1),i*80));}
+  else{GB.snake=null;if((S.running&&!S.camUp)||playActive)lockMouse();}
 }
 function gbMsg(t){const lcd=document.getElementById('gb-lcd');if(!lcd)return;let m=lcd.querySelector('.msg');if(!m){m=document.createElement('div');m.className='msg';lcd.appendChild(m);}
   m.textContent=t;m.style.display='block';clearTimeout(gbMsg.t);gbMsg.t=setTimeout(()=>{m.style.display='none';},2200);}
 function gbDraw(){
   const lcd=document.getElementById('gb-lcd');if(!lcd)return;
   if(GB.screen==='menu'){
-    const top=Math.max(0,Math.min(GB.sel-5,GB_MENU.length-11));
-    lcd.innerHTML='<div style="text-align:center;margin-bottom:3px">— OWNER POWERS —</div>'+GB_MENU.slice(top,top+11).map(([t],i)=>`<div class="it${top+i===GB.sel?' on':''}">${top+i===GB.sel?'▶':' '} ${t}</div>`).join('');
+    const MENU=gbMenu();if(GB.sel>=MENU.length)GB.sel=0;
+    const top=Math.max(0,Math.min(GB.sel-5,MENU.length-11));
+    lcd.innerHTML=`<div style="text-align:center;margin-bottom:3px">${playActive?'— PLAY SPACE —':'— OWNER POWERS —'}</div>`+MENU.slice(top,top+11).map(([t],i)=>`<div class="it${top+i===GB.sel?' on':''}">${top+i===GB.sel?'▶':' '} ${t}</div>`).join('');
   } else if(GB.screen==='type'||GB.screen==='say'){
     lcd.innerHTML=`<div style="margin-bottom:6px">${GB.screen==='say'?'📢 MESSAGE EVERYONE:':'✏️ TYPE ANYTHING!'}</div><input id="gb-in" maxlength="80" autocomplete="off" placeholder="${GB.screen==='say'?'Hi everyone!':'freeze them / make me giant'}">
       <div style="margin-top:8px;font-size:10px;line-height:1.4">${GB.screen==='say'?'ENTER = send · ESC = back':'Try: "freeze them", "skip to 6 am", "bring keevy here", "make me giant", "super speed", "party", "give me money", "night 5", "battle mode"...<br>ENTER = do it · ESC = back'}</div>`;
@@ -9900,10 +10118,11 @@ function gbKey(k){
   beep(660,.025,'square',.06);
   if(GB.screen==='snake'){gbSnakeKey(k);return;}
   if(GB.screen!=='menu'){if(k==='b'){GB.screen='menu';gbDraw();}return;}
-  if(k==='up')GB.sel=(GB.sel+GB_MENU.length-1)%GB_MENU.length;
-  else if(k==='down')GB.sel=(GB.sel+1)%GB_MENU.length;
+  const MENU=gbMenu();
+  if(k==='up')GB.sel=(GB.sel+MENU.length-1)%MENU.length;
+  else if(k==='down')GB.sel=(GB.sel+1)%MENU.length;
   else if(k==='a'||k==='start'){
-    const c=GB_MENU[GB.sel][1];
+    const c=(MENU[GB.sel]||MENU[0])[1];
     if(c==='type'||c==='say'){GB.screen=c;gbDraw();return;}
     if(c==='snake'){gbSnake();return;}
     if(c==='office'){gbDo('office');return;}
@@ -9946,7 +10165,10 @@ function gbSnakeDraw(){
 setTimeout(function gbSetup(){
   gbBuild();
   // only the owner sees the 🎮 button
-  setInterval(()=>{const b=document.getElementById('gb-btn');if(b)b.style.display=isMeOwner()?'block':'none';if(GB.open&&!isMeOwner())gbToggle(false);},1000);
+  setInterval(()=>{
+    const b=document.getElementById('gb-btn');if(b)b.style.display=isMeOwner()?'block':'none';if(GB.open&&!isMeOwner())gbToggle(false);
+    const ps=document.getElementById('tsPlaySpaceBtn');if(ps)ps.style.display=gbAllowed(tsGetName())?'':'none'; // 🎪 only the owner and Jay see the Play Space button
+  },500);
   addEventListener('keydown',e=>{
     if(/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||''))return;
     if((e.code==='Digit4'||e.code==='Numpad4')&&!e.repeat&&isMeOwner()){e.preventDefault();e.stopImmediatePropagation();gbToggle();return;} // 4 pulls out the Keevy Boy
