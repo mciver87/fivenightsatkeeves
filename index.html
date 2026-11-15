@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Five Nights at Keevy's</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<!-- glow (bloom) for the HIGH graphics: same three.js version; the game still works if these don't load -->
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -1051,7 +1058,7 @@ const G={
 function M(color,o){return new THREE.MeshStandardMaterial(Object.assign({color,roughness:.75,metalness:.2},o||{}));}
 function E(color,i=2){return new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:i});}
 function mesh(geo,mat,x=0,y=0,z=0,parent){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);if(parent)parent.add(m);return m;}
-function canvasTex(w,h,draw,rx=1,ry=1){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);t.anisotropy=4;return t;}
+function canvasTex(w,h,draw,rx=1,ry=1){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);t.anisotropy=8;return t;} // (8 = sharp floors and walls even at an angle)
 function textPlane(w,h,text,opt={}){
   const tex=canvasTex(512,Math.round(512*h/w),(g,W,H)=>{g.fillStyle=opt.bg||'#000';g.fillRect(0,0,W,H);if(opt.border){g.strokeStyle=opt.border;g.lineWidth=10;g.strokeRect(6,6,W-12,H-12);}g.fillStyle=opt.color||'#fff';g.font=`bold ${opt.size||Math.round(H*.45)}px Courier New`;g.textAlign='center';g.textBaseline='middle';const lines=text.split('\n');lines.forEach((l,i)=>g.fillText(l,W/2,H/2+(i-(lines.length-1)/2)*(opt.size||H*.45)*1.1));});
   const mat=opt.glow?new THREE.MeshBasicMaterial({map:tex}):M(0xffffff,{map:tex,roughness:.9,metalness:0});
@@ -2008,7 +2015,7 @@ function gfxAntialias(){
 function gfxFewLights(){return gfxMode==='low'||(gfxMode==='auto'&&gfxLevel>=2);}
 function applyGraphics(){
   if(!renderer)return;
-  renderer.setPixelRatio(gfxPixelRatio());renderer.setSize(innerWidth,innerHeight);
+  renderer.setPixelRatio(gfxPixelRatio());renderer.setSize(innerWidth,innerHeight);gfxResize();
   const few=gfxFewLights();
   GFX_MINOR_LIGHTS.forEach(k=>{if(Lt[k])Lt[k].visible=!few;});
   if(muzzleLight)muzzleLight.visible=!few;
@@ -2041,6 +2048,61 @@ function gfxCycle(){
   applyGraphics();gfxLabel();
   const aaNow=renderer?!!renderer.getContextAttributes().antialias:gfxAntialias();
   toast('⚙️ Graphics: '+gfxMode.toUpperCase()+(aaNow!==gfxAntialias()?'. Press F5 for the full effect':''),2500);
+}
+// ═══ ✨ FANCY GRAPHICS (HIGH, or AUTO on a good graphics card) ═══
+// Glow (bloom) on lights and glowing eyes, real shadows from your flashlight and the sun in the sky,
+// and shiny metal reflections up in the clouds. AUTO turns it off by itself if the game starts to lag.
+let gfxComposer=null,gfxBloom=null,gfxRenderPass=null,gfxShadowsOn=null,gfxShadowScan=0,gfxComposerFailed=false;
+function gfxFancy(){return !GFX_GPU.software&&(gfxMode==='high'||(gfxMode==='auto'&&gfxLevel===0));}
+function gfxEnsureComposer(){
+  if(gfxComposer||gfxComposerFailed)return gfxComposer;
+  if(!THREE.EffectComposer||!THREE.UnrealBloomPass||!THREE.RenderPass){gfxComposerFailed=true;return null;}
+  try{
+    const pr=renderer.getPixelRatio(),w=innerWidth,h=innerHeight;
+    let rt;
+    if(renderer.capabilities.isWebGL2&&THREE.WebGLMultisampleRenderTarget){rt=new THREE.WebGLMultisampleRenderTarget(Math.floor(w*pr),Math.floor(h*pr),{format:THREE.RGBAFormat});rt.samples=4;} // keeps edges smooth
+    gfxComposer=new THREE.EffectComposer(renderer,rt);
+    gfxRenderPass=new THREE.RenderPass(scene,camera);gfxComposer.addPass(gfxRenderPass);
+    gfxBloom=new THREE.UnrealBloomPass(new THREE.Vector2(w,h),.7,.45,.5);gfxComposer.addPass(gfxBloom);
+    gfxComposer.setPixelRatio(pr);gfxComposer.setSize(w,h);
+  }catch(e){console.warn('bloom unavailable',e);gfxComposer=null;gfxComposerFailed=true;}
+  return gfxComposer;
+}
+function gfxResize(){if(gfxComposer){gfxComposer.setPixelRatio(renderer.getPixelRatio());gfxComposer.setSize(innerWidth,innerHeight);}}
+// draw a frame (with the glow when the graphics are on HIGH)
+function gfxRender(s,c){
+  gfxShadowTick(s);
+  if(gfxFancy()&&gfxEnsureComposer()){
+    gfxRenderPass.scene=s;gfxRenderPass.camera=c;
+    const sky=s===scene&&!!(BT||SOUL||CR||(typeof BQ!=='undefined'&&BQ.sky)); // the bright sky only glows a little
+    gfxBloom.threshold=sky?.88:.5;gfxBloom.strength=sky?.4:.75;gfxBloom.radius=sky?.5:.45;
+    try{gfxComposer.render();return;}catch(e){gfxComposerFailed=true;gfxComposer=null;}
+  }
+  renderer.render(s,c);
+}
+// shadows: your flashlight and the sun in the sky cast real ones
+function gfxSunShadow(){
+  if(!SKYW||!SKYW.sun)return;
+  const s=SKYW.sun;s.castShadow=!!gfxShadowsOn;
+  if(gfxShadowsOn){s.shadow.mapSize.set(2048,2048);const sc=s.shadow.camera;sc.left=sc.bottom=-90;sc.right=sc.top=90;sc.near=10;sc.far=320;sc.updateProjectionMatrix();s.shadow.bias=-.0008;s.shadow.normalBias=.05;}
+}
+function gfxShadowTick(s){
+  const want=gfxFancy();
+  if(want!==gfxShadowsOn){
+    gfxShadowsOn=want;
+    renderer.shadowMap.enabled=want;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+    if(Lt.flash){Lt.flash.castShadow=want;if(want){Lt.flash.shadow.mapSize.set(1024,1024);Lt.flash.shadow.bias=-.0006;Lt.flash.shadow.normalBias=.03;Lt.flash.shadow.camera.near=.25;Lt.flash.shadow.camera.far=24;}}
+    gfxSunShadow();
+    [scene,lobbyScene,caveScene].forEach(sc=>sc&&sc.traverse(o=>{if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true);}));
+    gfxShadowScan=0;
+  }
+  if(!want||s!==scene)return;
+  // every couple of seconds, let new things (animatronics, props, giants...) cast and catch shadows
+  if(--gfxShadowScan>0)return;gfxShadowScan=120;
+  camera.traverse(o=>{if(o.isLight)return;o.castShadow=false;o.userData.noShadow=true;}); // not your own arm, gun or plush (they'd cover the whole room) — but the flashlight itself still casts
+  scene.traverse(o=>{if((o.isMesh||o.isInstancedMesh)&&!o.userData.noShadow&&!o.castShadow){
+    const m=o.material;if(m&&(m.isMeshBasicMaterial||m.isShaderMaterial||(m.transparent&&m.opacity<.5)))return;
+    o.castShadow=true;o.receiveShadow=true;}});
 }
 let gfxFrames=0,gfxWinStart=0,gfxLastFrame=0,gfxSlowWins=0;
 function gfxMonitor(){
@@ -3710,10 +3772,25 @@ function buildSky(){
   SKYW.boss=buildAnimatronic('keevy');SKYW.boss.scale.setScalar(5.4);SKYW.boss.visible=false;scene.add(SKYW.boss);
   SKYW.amb=new THREE.AmbientLight(0xffffff,0);scene.add(SKYW.amb);SKYW.sun=new THREE.DirectionalLight(0xfff4e0,0);SKYW.sun.position.set(SKY.x+60,SKY.y+120,SKY.z+40);SKYW.sun.target.position.set(SKY.x,SKY.y,SKY.z);scene.add(SKYW.sun,SKYW.sun.target);
   SKYW.beam=mesh(G.cyl(.5,.5,1,10),new THREE.MeshBasicMaterial({color:0xffe066,transparent:true,opacity:.85}),0,0,0,scene);SKYW.beam.visible=false;
+  // ✨ a real sky: deep blue up top fading to bright haze at the horizon, with a glowing sun
+  const skyMat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,
+    uniforms:{top:{value:new THREE.Color(0x1f62c9)},mid:{value:new THREE.Color(0x8fc6ff)},bot:{value:new THREE.Color(0xeef6ff)},sun:{value:new THREE.Vector3(.45,.75,.35).normalize()}},
+    vertexShader:'varying vec3 vP;void main(){vP=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:'uniform vec3 top,mid,bot,sun;varying vec3 vP;void main(){float h=vP.y;vec3 c=h>0.?mix(mid,top,pow(h,.55)):mix(mid,bot,pow(-h,.45));float s=max(0.,dot(normalize(vP),sun));c+=vec3(1.,.93,.75)*(pow(s,600.)*3.+pow(s,12.)*.35);gl_FragColor=vec4(c,1.);}'});
+  SKYW.dome=new THREE.Mesh(G.sph(480,32),skyMat);SKYW.dome.position.set(SKY.x,SKY.y,SKY.z);SKYW.dome.visible=false;SKYW.dome.userData.noShadow=true;scene.add(SKYW.dome);
+  SKYW.sun.position.set(SKY.x+.45*150,SKY.y+.75*150,SKY.z+.35*150);
+  // shiny metal reflects that sky
+  try{
+    const env=new THREE.Scene(),d2=new THREE.Mesh(G.sph(50,24),skyMat);env.add(d2);
+    const pm=new THREE.PMREMGenerator(renderer);SKYW.env=pm.fromScene(env,0,.1,200).texture;pm.dispose();
+  }catch(e){SKYW.env=null;}
+  gfxSunShadow();
 }
 function skyLook(on){
-  if(on){SKYW.saved={bg:scene.background,fog:scene.fog.density,col:scene.fog.color.getHex(),far:camera.far};scene.background=new THREE.Color(0x8ec5ff);scene.fog.color.setHex(0xc4e0ff);scene.fog.density=.004;camera.far=600;SKYW.amb.intensity=.9;SKYW.sun.intensity=1.4;if(skyMesh)skyMesh.visible=false;if(fpArm)fpArm.visible=false;}
-  else if(SKYW.saved){const v=SKYW.saved;scene.background=v.bg;scene.fog.density=v.fog;scene.fog.color.setHex(v.col);camera.far=v.far;SKYW.amb.intensity=0;SKYW.sun.intensity=0;SKYW.saved=null;if(skyMesh)skyMesh.visible=true;if(fpArm)fpArm.visible=true;}
+  if(on){SKYW.saved={bg:scene.background,fog:scene.fog.density,col:scene.fog.color.getHex(),far:camera.far};scene.background=new THREE.Color(0x8ec5ff);scene.fog.color.setHex(0xc4e0ff);scene.fog.density=.004;camera.far=600;SKYW.amb.intensity=.75;SKYW.sun.intensity=1.6;if(skyMesh)skyMesh.visible=false;if(fpArm)fpArm.visible=false;
+    if(SKYW.dome)SKYW.dome.visible=true;if(SKYW.env)scene.environment=SKYW.env;}
+  else if(SKYW.saved){const v=SKYW.saved;scene.background=v.bg;scene.fog.density=v.fog;scene.fog.color.setHex(v.col);camera.far=v.far;SKYW.amb.intensity=0;SKYW.sun.intensity=0;SKYW.saved=null;if(skyMesh)skyMesh.visible=true;if(fpArm)fpArm.visible=true;
+    if(SKYW.dome)SKYW.dome.visible=false;scene.environment=null;}
   camera.updateProjectionMatrix();
 }
 function skyHud(){
@@ -4112,7 +4189,7 @@ function initWorld(){
   mesh(G.cyl(.06,.06,.06,12),M(0xcccccc,{metalness:.8}),0,.21,0,battery);
   mesh(G.cyl(.125,.125,.1,16),M(0x111111),0,-.12,0,battery);
 
-  addEventListener('resize',()=>{renderer.setPixelRatio(gfxPixelRatio());renderer.setSize(innerWidth,innerHeight);camera.aspect=secCam.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();secCam.updateProjectionMatrix();});
+  addEventListener('resize',()=>{renderer.setPixelRatio(gfxPixelRatio());renderer.setSize(innerWidth,innerHeight);gfxResize();camera.aspect=secCam.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();secCam.updateProjectionMatrix();});
   requestAnimationFrame(loop);
 }
 
@@ -5111,20 +5188,20 @@ function loop(){
   tickAvatarFX(performance.now()/1000);
   const dt=Math.min(.05,clock.getDelta());
   if(caveActive&&caveScene){updateCave(dt);return;}
-  if(lobbyActive&&lobbyScene){updateLobby(dt);renderer.render(lobbyScene,camera);return;}
+  if(lobbyActive&&lobbyScene){updateLobby(dt);gfxRender(lobbyScene,camera);return;}
   if(document.getElementById('game').style.display==='none')return;
   if(isAnimatronicPlayer&&S.running){
     // a host playing an animatronic still runs the whole night (AI, clock, CPU guards); other players just follow
     if(MODE==='host'){update(dt);updateAnimatronicPlayer(dt);coopUpdate(dt);}
     else{updateAnimatronicPlayer(dt);coopUpdate(dt);lkTick(dt);updWorldTick(dt);}
-    renderer.render(scene,camera);return;
+    gfxRender(scene,camera);return;
   }
   update(dt);
   coopUpdate(dt);
   petUpdate(dt);
   flashColorTick();
-  if(S.camUp){const cm=CAMS[S.activeCam];secCam.position.set(...cm.p);secCam.lookAt(...cm.t);secCam.rotation.z+=Math.sin(clock.elapsedTime*.5)*.003;renderer.render(scene,secCam);}
-  else renderer.render(scene,camera);
+  if(S.camUp){const cm=CAMS[S.activeCam];secCam.position.set(...cm.p);secCam.lookAt(...cm.t);secCam.rotation.z+=Math.sin(clock.elapsedTime*.5)*.003;renderer.render(scene,secCam);} // (cameras stay grainy CCTV)
+  else gfxRender(scene,camera);
 }
 
 function update(dt){
@@ -6176,6 +6253,7 @@ function buildOctopus(){
     mx.compose(pos.clone().addScaledVector(n,.25*s),q,new THREE.Vector3(s,s,s));pupils.setMatrixAt(i,mx);
     eyeData.push({pos,n,s,blink:0});
   }
+  eyes.userData.noShadow=pupils.userData.noShadow=true; // (too small to see their shadows)
   head.add(eyes,pupils);
   // eight segmented metal tentacles
   const tents=[];
@@ -6210,12 +6288,73 @@ function crChoose(id){
   if(!CR)return;
   CR.id=id;crPicker(false);
   if(CR.me)scene.remove(CR.me);CR.me=crGiant(id);
-  crHud(true);document.getElementById('cr-me').textContent='🤖 '+crName(id)+' (you)';
-  lockMouse();beep(392,.15,'square',.2);setTimeout(()=>beep(523,.2,'square',.2),120);
-  toast(`🤖 You climbed inside ${crName(id)}! Go fight the octopus! (Click / E = punch, Q = beam)`,4500);
+  crHud(false); // (makes sure the health bars exist; they show up after the cutscene)
+  document.getElementById('cr-me').textContent='🤖 '+crName(id)+' (you)';
+  // the cutscene: you run up, jump into its body, then it claps its hands and punches
+  P.yaw=Math.atan2(-(CR.o.x-P.x),-(CR.o.z-P.z)); // face the octopus
+  CR.me.position.set(P.x,SKY.y,P.z);CR.me.rotation.set(0,P.yaw+Math.PI,0);CR.me.updateMatrixWorld(true);
+  const h=new THREE.Box3().setFromObject(CR.me).max.y-SKY.y;
+  const cos=wornCostume();
+  const guard=buildGuardAvatar('cr-guard',MY_NAME||tsGetName(),cos==='default'?null:cos,0x334466,true);scene.add(guard);
+  CR.intro={t:0,h,guard,inside:false,claps:0,boom:false};
+  beep(392,.15,'square',.2);setTimeout(()=>beep(523,.2,'square',.2),120);
+}
+function crFlash(color,ms){
+  let f=document.getElementById('cr-flash');
+  if(!f){f=document.createElement('div');f.id='cr-flash';f.style.cssText='position:fixed;inset:0;z-index:940;pointer-events:none;opacity:0;transition:opacity .35s';document.body.appendChild(f);}
+  f.style.background=color;f.style.transition='none';f.style.opacity='.85';void f.offsetWidth;f.style.transition=`opacity ${ms||400}ms`;f.style.opacity='0';
+}
+function crFightBanner(){
+  const b=document.createElement('div');
+  b.style.cssText='position:fixed;left:50%;top:42%;transform:translate(-50%,-50%) scale(.4);z-index:941;pointer-events:none;font:900 clamp(3rem,12vw,7rem) "Courier New",monospace;color:#ffdd33;letter-spacing:10px;text-shadow:0 0 30px #ff6600,0 0 6px #000,4px 4px 0 #a30;transition:transform .35s cubic-bezier(.2,2,.4,1),opacity .6s';
+  b.textContent='FIGHT!';document.body.appendChild(b);
+  requestAnimationFrame(()=>{b.style.transform='translate(-50%,-50%) scale(1)';});
+  setTimeout(()=>{b.style.opacity='0';},1100);setTimeout(()=>b.remove(),1800);
+}
+function crIntroTick(dt){
+  const I=CR.intro,t=(I.t+=dt),m=CR.me,u=m.userData,yaw=P.yaw+Math.PI;
+  const gx=P.x,gz=P.z,fx=Math.sin(yaw),fz=Math.cos(yaw),sx=Math.cos(yaw),sz=-Math.sin(yaw),chest=I.h*.55;
+  m.position.set(gx,SKY.y,gz);m.rotation.set(0,yaw,0);
+  animModel(m,dt,false,6,false);
+  const av=I.guard;
+  if(t<1.3){ // you run up to it
+    const k=t/1.3,d=10-k*5.5;av.position.set(gx+fx*d,SKY.y+Math.abs(Math.sin(t*11))*.12,gz+fz*d);av.rotation.y=yaw;
+  } else if(t<2.3){ // ...and jump right into its body
+    const k=Math.min(1,(t-1.3)/1),d=4.5*(1-k)+.4*k;
+    av.position.set(gx+fx*d,SKY.y+chest*k+Math.sin(k*Math.PI)*3,gz+fz*d);av.rotation.set(-k*.8,yaw,0);
+    av.scale.setScalar(k<.75?1:Math.max(.01,1-(k-.75)/.25));
+    if(k>=1&&!I.inside){
+      I.inside=true;av.visible=false;crFlash('#ffffff',500);
+      [180,120,90].forEach((f,i)=>setTimeout(()=>beep(f,.12,'square',.25),i*70));
+      if(u.eyeMat){u.eyeMat.emissiveIntensity=5;setTimeout(()=>{if(u.eyeMat)u.eyeMat.emissiveIntensity=2.5;},700);} // its eyes light up: you're in!
+      toast(`🤖 You're inside ${crName(CR.id)}!`,1800);
+    }
+  } else if(t<3.7){ // it claps its hands twice
+    const c=(Math.sin((t-2.3)*Math.PI*2*1.4-Math.PI/2)+1)/2;
+    if(u.armL)u.armL.rotation.set(-1.45,0,.12+(1-c)*.6);
+    if(u.armR)u.armR.rotation.set(-1.45,0,-(.12+(1-c)*.6));
+    const n=Math.floor((t-2.3)*1.4+.5);if(n>I.claps&&I.claps<2){I.claps=n;beep(2200,.04,'square',.3);beep(900,.06,'square',.25);beep(300,.05,'sawtooth',.2);}
+  } else if(t<4.6){ // ...and throws a big punch
+    const k=Math.min(1,(t-3.7)/.25);
+    if(u.armL)u.armL.rotation.set(-.4,0,.15);
+    if(u.armR)u.armR.rotation.set(-1.75*k,0,-.05);
+    m.position.set(gx+fx*k*1.2,SKY.y,gz+fz*k*1.2);
+    if(k>=1&&!I.boom){I.boom=true;beep(70,.35,'sawtooth',.35);beep(140,.2,'square',.25);gpRumble(400,1,1);crFlash('#ffcc66',300);}
+  } else { // FIGHT!
+    scene.remove(av);CR.intro=null;crHud(true);crFightBanner();lockMouse();
+    [523,659,784].forEach((f,i)=>setTimeout(()=>beep(f,.12,'square',.2),i*80));
+    toast('Go fight the octopus! (Click / E = punch, Q = beam)',3500);
+    return;
+  }
+  // the movie camera: a slow swing around the front of your giant
+  const swing=t<2.3?.9-t*.25:t<3.7?.25:0,dist=t<2.3?18:14;
+  const cx=gx+fx*dist*Math.cos(swing)+sx*dist*Math.sin(swing),cz=gz+fz*dist*Math.cos(swing)+sz*dist*Math.sin(swing);
+  const shake=I.boom&&t<4.2?(Math.random()-.5)*.6:0;
+  camera.position.set(cx+shake,SKY.y+(t<2.3?5:chest*.9)+shake,cz);camera.lookAt(gx,SKY.y+chest*(t<2.3?.6:1),gz);
 }
 function crMove(dt){
   if(!CR.id){camera.position.set(SKY.x,SKY.y+14,SKY.z+48);camera.lookAt(CR.o.x,SKY.y+10,CR.o.z);return;} // picking: look at the octopus
+  if(CR.intro){crIntroTick(dt);return;} // the jump-in cutscene
   let f=0,s=0;
   if(!CR.ko){if(keys.KeyW||keys.ArrowUp)f++;if(keys.KeyS||keys.ArrowDown)f--;if(keys.KeyD)s++;if(keys.KeyA)s--;}
   const moving=f||s;
@@ -6235,12 +6374,12 @@ function crMove(dt){
 }
 function crDealDamage(d){if(worldBrain())crHitOcto(d);else coopToHost({type:'CR_HIT',d});}
 function crPunch(){
-  if(!CR||!CR.id||CR.ko||CR.punchCD>0||CR.won||CR.lost)return;
+  if(!CR||!CR.id||CR.intro||CR.ko||CR.punchCD>0||CR.won||CR.lost)return;
   CR.punchCD=.45;CR.punchT=.2;beep(160,.08,'square',.18);
   if(Math.hypot(P.x-CR.o.x,P.z-CR.o.z)<17){crDealDamage(4);beep(90,.12,'sawtooth',.25);hitMarker();}
 }
 function crBeam(){
-  if(!CR||!CR.id||CR.ko||CR.beamCD>0||CR.won||CR.lost)return;
+  if(!CR||!CR.id||CR.intro||CR.ko||CR.beamCD>0||CR.won||CR.lost)return;
   CR.beamCD=3;CR.beamT=.35;
   [880,660,440].forEach((f,i)=>setTimeout(()=>beep(f,.08,'sawtooth',.15),i*50));
   const fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw),dx=CR.o.x-P.x,dz=CR.o.z-P.z,d=Math.hypot(dx,dz);
@@ -6283,9 +6422,9 @@ function crTick(dt){
   const C=CR,o=C.o,brain=worldBrain(),t=clock.elapsedTime,u=C.oct.userData;
   // everyone who's fighting (with their giant)
   const fighters=[];
-  if(C.id&&!C.ko)fighters.push({pid:myPid(),local:true,x:P.x,z:P.z});
+  if(C.id&&!C.ko&&!C.intro)fighters.push({pid:myPid(),local:true,x:P.x,z:P.z});
   if(MODE==='host')for(const g of Object.values(coopGuardsMap))if(g.cr&&!g.ko)fighters.push({pid:g.pid,x:g.x,z:g.z});
-  if(brain&&S.running&&!o.dead){
+  if(brain&&S.running&&!o.dead&&!C.intro){ // (the octopus waits while you watch your cutscene)
     // drift slowly toward the closest fighter
     let tg=null,bd=1e9;for(const f of fighters){const d=Math.hypot(f.x-o.x,f.z-o.z);if(d<bd){bd=d;tg=f;}}
     if(tg){const dx=tg.x-o.x,dz=tg.z-o.z,d=Math.hypot(dx,dz);o.yaw=Math.atan2(dx,dz);if(d>22){o.x+=dx/d*1.6*dt;o.z+=dz/d*1.6*dt;}}
@@ -6362,7 +6501,7 @@ function crNetState(){
 }
 function crEnd(){
   if(!CR)return;
-  if(scene){scene.remove(CR.oct);if(CR.me)scene.remove(CR.me);Object.values(CR.giants).forEach(m=>scene.remove(m));CR.rings.forEach(r=>scene.remove(r));}
+  if(scene){scene.remove(CR.oct);if(CR.me)scene.remove(CR.me);if(CR.intro&&CR.intro.guard)scene.remove(CR.intro.guard);Object.values(CR.giants).forEach(m=>scene.remove(m));CR.rings.forEach(r=>scene.remove(r));}
   CR=null;crHud(false);crPicker(false);skyLook(false);
   if(renderer){renderer.domElement.style.transition='';}
 }
@@ -10350,7 +10489,7 @@ function updateCave(dt){
   if(spec)specUpdate(dt);
   if(spec&&spec.full&&spec.live){renderer.render(scene,spec.cam);return;}
   if(spec&&spec.live){renderer.setRenderTarget(spec.rt);renderer.render(scene,spec.cam);renderer.setRenderTarget(null);}
-  renderer.render(caveScene,camera);
+  gfxRender(caveScene,camera);
 }
 function caveKey(e){
   if(e.repeat)return;
