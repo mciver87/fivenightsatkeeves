@@ -9868,7 +9868,7 @@ function playOnPeer(from,d){
 function playRemovePeer(id,announce){const o=playOthers[id];if(!o)return;if(o.av&&playScene)playScene.remove(o.av);delete playOthers[id];if(announce)toast(`${o.name} left the Play Space`,2000);}
 function playEnter(){
   const n=tsGetName();
-  if(!playAllowed(n)){toast('🔒 Only the owner and Jay can go to the Play Space!',2500);return;}
+  if(!playAllowed(n)){toast('🔒 Only the owner, Jay and Caden can go to the Play Space!',2500);return;}
   MY_NAME=n;
   if(!renderer)initWorld();
   if(!playScene)buildPlayScene();
@@ -9949,9 +9949,9 @@ function updatePlay(dt){
 // "bring keevy here", "skip to 6 am"...), and a game of Snake.
 const GB={open:false,screen:'menu',sel:0,snake:null,typing:false,party:false};
 // who gets a Keevy Boy: the owner, and the content creators Jay and Caden
-const gbAllowed=n=>isOwnerName(n)||['JAY','CADEN'].includes(String(n||'').trim().toUpperCase());
-// who can go to the Play Space: the owner and Jay
-const playAllowed=n=>isOwnerName(n)||String(n||'').trim().toUpperCase()==='JAY';
+const gbAllowed=n=>isOwnerName(n)||['JAY','CADEN','KADEN'].includes(String(n||'').trim().toUpperCase());
+// who can go to the Play Space: the owner, Jay and Caden
+const playAllowed=n=>isOwnerName(n)||['JAY','CADEN','KADEN'].includes(String(n||'').trim().toUpperCase());
 // 🎮 everyone else can see you holding your Keevy Boy while you use it
 let _gbPropGeo=null;
 function gbProp(){
