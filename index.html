@@ -9952,14 +9952,14 @@ const GB={open:false,screen:'menu',sel:0,snake:null,typing:false,party:false};
 const gbAllowed=n=>isOwnerName(n)||String(n||'').trim().toUpperCase()==='JAY';
 const isMeOwner=()=>gbAllowed(tsGetName())||(S.running&&gbAllowed(MY_NAME));
 const GB_MENU=[
-  ['✏️ TYPE ANYTHING','type'],['🐍 PLAY SNAKE','snake'],['⏩ SKIP TO 6 AM','win'],['⚡ FULL POWER','power'],
+  ['🔍 CREATURE HUNT','hunt'],['📖 CREATURE BOOK','book'],['✏️ TYPE ANYTHING','type'],['🐍 PLAY SNAKE','snake'],['⏩ SKIP TO 6 AM','win'],['⚡ FULL POWER','power'],
   ['🧊 FREEZE THEM (30s)','freeze'],['🎭 SEND THEM TO STAGE','stage'],['🔑 GET ALL 6 KEYS','keys'],['❤️ FULL HEALTH','heal'],
   ['🚀 SUPER SPEED','speed'],['👻 GO INVISIBLE','invis'],['🦖 GIANT / NORMAL','giant'],['🌈 PARTY MODE','party'],
   ['💰 +1000 FAZ-TOKENS','tokens'],['📢 MESSAGE EVERYONE','say'],['🏠 GO TO THE OFFICE','office']
 ];
 // in the Play Space the Keevy Boy shows party powers instead
 const GB_PLAY_MENU=[
-  ['🎈 SPAWN BALLOONS','balloons'],['🍕 SPAWN A PIZZA','pizza'],['🎉 CONFETTI!','confetti'],['🎆 FIREWORKS!','fireworks'],
+  ['🔍 CREATURE HUNT','hunt'],['📖 CREATURE BOOK','book'],['🎈 SPAWN BALLOONS','balloons'],['🍕 SPAWN A PIZZA','pizza'],['🎉 CONFETTI!','confetti'],['🎆 FIREWORKS!','fireworks'],
   ['💡 CHANGE THE LIGHTS','lights'],['🕊️ FLY ON / OFF','pfly'],['🦖 GIANT / NORMAL','giant'],['🚀 SUPER SPEED','speed'],
   ['🌈 PARTY MODE','party'],['✏️ TYPE ANYTHING','type'],['🐍 PLAY SNAKE','snake'],['📢 MESSAGE EVERYONE','say'],['🧹 CLEAN UP','clean'],['💰 +1000 FAZ-TOKENS','tokens']
 ];
@@ -10066,6 +10066,8 @@ function gbBuild(){
 #gb .ss{display:flex;gap:16px;justify-content:center;margin-top:14px}
 #gb .ss button{width:46px;height:10px;border-radius:6px;border:none;background:#6d6d75;transform:rotate(-25deg);cursor:pointer}
 #gb .msg{position:absolute;left:4px;right:4px;bottom:4px;background:#0f380f;color:#9bbc0f;padding:2px 4px;font-size:11px;display:none}
+#gb{transition:transform .25s}
+#gb.gb-big{transform:translateY(-50%) scale(1.45);right:110px}
 #gb-btn{position:fixed;right:12px;top:calc(50% + 120px);z-index:3999;width:52px;height:52px;border-radius:12px;border:2px solid #ffcc33;background:rgba(40,30,0,.75);font-size:26px;cursor:pointer;display:none;box-shadow:0 0 12px rgba(255,200,50,.4)}
 body.gb-party #view canvas{animation:gbParty 1.6s linear infinite}
 @keyframes gbParty{from{filter:hue-rotate(0deg) saturate(1.6)}to{filter:hue-rotate(360deg) saturate(1.6)}}`;
@@ -10079,7 +10081,12 @@ body.gb-party #view canvas{animation:gbParty 1.6s linear infinite}
       <div class="ab"><button data-k="b">B</button><button data-k="a">A</button></div></div>
     <div class="ss"><button data-k="select" title="SELECT"></button><button data-k="start" title="START"></button></div>`;
   document.body.appendChild(g);
-  g.querySelectorAll('[data-k]').forEach(el=>el.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();gbKey(el.dataset.k);}));
+  g.querySelectorAll('[data-k]').forEach(el=>{
+    el.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();
+      if(GB.screen==='hunt'&&['up','down','left','right'].includes(el.dataset.k)){GB.hk[el.dataset.k]=true;return;} // hold the D-pad to walk/turn
+      gbKey(el.dataset.k);});
+    ['mouseup','mouseleave'].forEach(ev=>el.addEventListener(ev,()=>{if(GB.hk)GB.hk[el.dataset.k]=false;}));
+  });
   ['mousedown','pointerdown','click','touchstart'].forEach(ev=>g.addEventListener(ev,e=>e.stopPropagation()));
   const b=document.createElement('button');b.id='gb-btn';b.textContent='🎮';b.title='Keevy Boy (press 4)';b.onclick=e=>{e.stopPropagation();gbToggle();};
   ['mousedown','pointerdown'].forEach(ev=>b.addEventListener(ev,e=>e.stopPropagation()));
@@ -10090,7 +10097,7 @@ function gbToggle(force){
   gbBuild();GB.open=force!=null?force:!GB.open;
   document.getElementById('gb').style.display=GB.open?'block':'none';
   if(GB.open){unlockMouse();for(const k in keys)keys[k]=false;GB.screen='menu';GB.sel=0;gbDraw();[784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.07,'square',.1),i*80));}
-  else{GB.snake=null;if((S.running&&!S.camUp)||playActive)lockMouse();}
+  else{GB.snake=null;huntStop();if((S.running&&!S.camUp)||playActive)lockMouse();}
 }
 function gbMsg(t){const lcd=document.getElementById('gb-lcd');if(!lcd)return;let m=lcd.querySelector('.msg');if(!m){m=document.createElement('div');m.className='msg';lcd.appendChild(m);}
   m.textContent=t;m.style.display='block';clearTimeout(gbMsg.t);gbMsg.t=setTimeout(()=>{m.style.display='none';},2200);}
@@ -10117,6 +10124,13 @@ function gbKey(k){
   if(!GB.open)return;
   beep(660,.025,'square',.06);
   if(GB.screen==='snake'){gbSnakeKey(k);return;}
+  if(GB.screen==='hunt'){if(k==='b'){huntStop();GB.screen='menu';const l=document.getElementById('gb-lcd');l.innerHTML='';gbDraw();}else if(k==='a')huntThrow(0,0);return;} // (A throws straight ahead)
+  if(GB.screen==='book'){
+    if(k==='b'){GB.screen='menu';gbDraw();}
+    else if(k==='down'){GB.bookTop=Math.min(GB.bookTop+1,Math.max(0,new Set(huntBook().map(c=>c.name)).size-10));huntBookDraw();}
+    else if(k==='up'){GB.bookTop=Math.max(0,GB.bookTop-1);huntBookDraw();}
+    return;
+  }
   if(GB.screen!=='menu'){if(k==='b'){GB.screen='menu';gbDraw();}return;}
   const MENU=gbMenu();
   if(k==='up')GB.sel=(GB.sel+MENU.length-1)%MENU.length;
@@ -10125,12 +10139,217 @@ function gbKey(k){
     const c=(MENU[GB.sel]||MENU[0])[1];
     if(c==='type'||c==='say'){GB.screen=c;gbDraw();return;}
     if(c==='snake'){gbSnake();return;}
+    if(c==='hunt'){huntStart();return;}
+    if(c==='book'){huntBookShow();return;}
     if(c==='office'){gbDo('office');return;}
     gbDo(c);
   }
   else if(k==='b'){gbToggle(false);return;}
   gbDraw();
 }
+// ═══ 🔍 CREATURE HUNT (a game on the Keevy Boy) ═══
+// A little 3D meadow on the console screen, full of creatures the game makes up on the spot (name, looks and rarity).
+// Look around and walk (arrows / WASD / D-pad), then click on the screen to throw a Creature Ball (you have infinite).
+// Hit a creature to catch it; rarer ones can break out. Everything you catch goes in your Creature Book.
+const RARITY=[
+  {n:'COMMON',c:'#b8b8b8',w:50,catchP:.95,s:[.5,.8]},{n:'RARE',c:'#3d8bff',w:28,catchP:.8,s:[.65,1]},
+  {n:'EPIC',c:'#b84dff',w:14,catchP:.6,s:[.8,1.2]},{n:'LEGENDARY',c:'#ffb300',w:6,catchP:.42,s:[1,1.5]},
+  {n:'MYTHIC',c:'#ff3355',w:2,catchP:.25,s:[1.2,1.8]}
+];
+const HUNT={r:null,scene:null,cam:null,creatures:[],balls:[],raf:0,yaw:0,pitch:0,x:0,z:0,last:0,msg:'',msgT:0,flash:0};
+function huntRng(seed){let s=seed>>>0||1;return ()=>{s^=s<<13;s>>>=0;s^=s>>17;s^=s<<5;s>>>=0;return s/4294967296;};}
+function huntName(r,rar){
+  const A=['Zor','Glim','Puff','Bram','Quil','Nib','Flor','Mox','Wib','Snor','Kel','Vex','Lum','Dro','Fizz','Gor','Pip','Yar','Tik','Blu','Spro','Mim','Choo','Raz','Ooze','Fen','Jub','Kro','Wum','Zee'];
+  const B=['a','o','i','u','ee','oo','ar','el','ix','','','um','ay'];
+  const C=['bo','vax','wig','lop','zle','nar','kin','dor','mox','tron','beam','fang','puff','ling','gle','zor','rip','sy','loo','snout','berry','muff'];
+  const pk=a=>a[(r()*a.length)|0];
+  let n=pk(A)+pk(B)+pk(C);
+  if(rar===3&&r()<.6)n=pk(['Great ','Royal ','Golden ','Thunder '])+n;
+  if(rar===4)n=pk(['Ancient ','Celestial ','Cosmic ','Eternal ','Shadow '])+n;
+  return n;
+}
+function huntPickRarity(r){let x=r()*100;for(let i=0;i<RARITY.length;i++){x-=RARITY[i].w;if(x<0)return i;}return 0;}
+// make up a brand-new creature from a seed (same seed = same creature, so the Creature Book can show it again)
+function huntMakeCreature(seed){
+  const r=huntRng(seed),rar=huntPickRarity(r),R=RARITY[rar],name=huntName(r,rar);
+  const g=new THREE.Group(),body=new THREE.Group();g.add(body);
+  const size=R.s[0]+r()*(R.s[1]-R.s[0]);
+  const hue=r(),col=new THREE.Color().setHSL(hue,.55+r()*.4,.45+r()*.2),col2=new THREE.Color().setHSL((hue+.3+r()*.4)%1,.7,.55);
+  const glow=rar>=2;
+  const skin=new THREE.MeshStandardMaterial({color:col,roughness:.5,metalness:rar===3?.5:.05,emissive:glow?col:0x000000,emissiveIntensity:glow?.15+rar*.08:0});
+  const skin2=new THREE.MeshStandardMaterial({color:col2,roughness:.45});
+  const shape=['blob','tall','long','round','pear'][(r()*5)|0];
+  const sc={blob:[1.2,.8,1.1],tall:[.8,1.4,.8],long:[.8,.8,1.5],round:[1,1,1],pear:[1,1.15,.95]}[shape];
+  const bm=mesh(G.sph(.5,18),skin,0,.55,0,body);bm.scale.set(...sc);
+  const top=.55+.5*sc[1],front=.5*sc[2];
+  // spots or stripes
+  if(r()<.6)for(let i=0;i<4+((r()*6)|0);i++){const a=r()*Math.PI*2,b=r()*1.2;mesh(G.sph(.07+r()*.06,8),skin2,Math.cos(a)*Math.sin(b)*.5*sc[0],.55+Math.cos(b)*.5*sc[1],Math.sin(a)*Math.sin(b)*.5*sc[2],body);}
+  // eyes (more eyes on rarer creatures, sometimes)
+  const ne=1+((r()*(2+rar))|0),eyeW=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.1}),pupil=new THREE.MeshStandardMaterial({color:rar===4?0xff0044:0x111111,emissive:rar===4?0xff0044:0x000000,emissiveIntensity:rar===4?2:0});
+  for(let i=0;i<ne;i++){const x=(ne===1?0:(i/(ne-1)-.5)*.5*sc[0]),y=.62+.18*sc[1]+(i%2)*.06,es=.09+r()*.06;
+    mesh(G.sph(es,12),eyeW,x,y,front*.9,body);mesh(G.sph(es*.5,10),pupil,x,y,front*.9+es*.75,body);}
+  // a mouth
+  if(r()<.7){const m=mesh(G.sph(.08,10),new THREE.MeshStandardMaterial({color:0x2a0a0a}),0,.42+.1*sc[1],front*.95,body);m.scale.set(1.6,.5,.5);}
+  // ears, horns or antennae
+  const head=r();
+  [-1,1].forEach(s=>{
+    if(head<.33){const e=mesh(G.cone(.1,.32,8),skin,s*.22*sc[0],top-.02,0,body);e.rotation.z=-s*.35;}
+    else if(head<.6){const h=mesh(G.cone(.06,.4+rar*.08,8),new THREE.MeshStandardMaterial({color:0xf5ecd0,roughness:.4}),s*.18*sc[0],top,.05,body);h.rotation.z=-s*.5;h.rotation.x=-.3;}
+    else if(head<.85){mesh(G.cyl(.015,.015,.35,5),skin2,s*.12,top+.15,0,body);mesh(G.sph(.06,8),new THREE.MeshStandardMaterial({color:col2,emissive:col2,emissiveIntensity:1.2}),s*.12,top+.34,0,body);}
+  });
+  // wings (rarer creatures are more likely to fly)
+  const wings=r()<.12+rar*.18,wl=[];
+  if(wings)[-1,1].forEach(s=>{const w=mesh(new THREE.CircleGeometry(.45+rar*.08,12),new THREE.MeshStandardMaterial({color:col2,transparent:true,opacity:.7,side:THREE.DoubleSide,emissive:col2,emissiveIntensity:rar>=3?.5:.1}),s*.45*sc[0],.7,-.1,body);w.rotation.y=s*1.2;w.userData.s=s;wl.push(w);});
+  // a tail
+  if(r()<.55){const t=mesh(G.cone(.08,.6,8),skin,0,.5,-front-.15,body);t.rotation.x=-1.2;if(r()<.5)mesh(G.sph(.1,8),skin2,0,.75,-front-.4,body);}
+  // legs (or it floats)
+  const legs=wings?0:[0,2,4,6][(r()*4)|0],ll=[];
+  for(let i=0;i<legs;i++){const s=i%2?1:-1,z=legs<=2?0:((i>>1)/(legs/2-1||1)-.5)*.5*sc[2];const l=mesh(G.cyl(.05,.05,.3,6),skin2,s*.28*sc[0],.12,z,body);ll.push(l);}
+  // epic and up glow; mythic sparkles
+  if(rar>=2){const a=new THREE.Sprite(new THREE.SpriteMaterial({map:sparkTex(),color:new THREE.Color(R.c),transparent:true,opacity:.45,depthWrite:false,blending:THREE.AdditiveBlending}));a.scale.set(2.4,2.4,1);a.position.y=.6;g.add(a);g.userData.aura=a;}
+  // its name and rarity floating above it
+  const tex=canvasTex(512,160,(c,W,H)=>{c.fillStyle='rgba(0,0,0,.65)';c.beginPath();c.roundRect(8,8,W-16,H-16,26);c.fill();
+    c.textAlign='center';c.textBaseline='middle';c.font='bold 52px Arial';c.fillStyle='#fff';c.fillText(name,W/2,58);
+    c.font='900 40px Arial';c.fillStyle=R.c;c.fillText('★'.repeat(rar+1)+' '+R.n,W/2,116);});
+  tex.wrapS=tex.wrapT=THREE.ClampToEdgeWrapping;
+  const lab=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:false}));lab.scale.set(1.9,.6,1);lab.position.y=top+.9;lab.renderOrder=10;g.add(lab);
+  g.scale.setScalar(size);
+  g.userData={body,wings:wl,legs:ll,floaty:wings,hop:!wings&&r()<.5,label:lab};
+  return {seed,name,rar,g,size};
+}
+function huntBook(){try{return JSON.parse(localStorage.getItem('keevys_creatures_'+tsGetName().toLowerCase())||'[]');}catch(e){return [];}}
+function huntSave(list){try{localStorage.setItem('keevys_creatures_'+tsGetName().toLowerCase(),JSON.stringify(list.slice(-500)));}catch(e){}}
+function huntBuildWorld(){
+  const sc=HUNT.scene=new THREE.Scene();sc.background=new THREE.Color(0x8fd3ff);sc.fog=new THREE.Fog(0x8fd3ff,18,55);
+  sc.add(new THREE.HemisphereLight(0xffffff,0x4a7a3a,.9));const sun=new THREE.DirectionalLight(0xfff2d6,1);sun.position.set(10,20,8);sc.add(sun);
+  const grass=canvasTex(128,128,(g,W,H)=>{g.fillStyle='#4f9a3a';g.fillRect(0,0,W,H);for(let i=0;i<900;i++){g.fillStyle=`rgba(${40+Math.random()*60|0},${120+Math.random()*80|0},${30+Math.random()*40|0},.6)`;g.fillRect(Math.random()*W,Math.random()*H,1,2+Math.random()*3);}},30,30);
+  const gr=mesh(new THREE.PlaneGeometry(120,120),new THREE.MeshStandardMaterial({map:grass,roughness:1}),0,0,0,sc);gr.rotation.x=-Math.PI/2;
+  const trunk=new THREE.MeshStandardMaterial({color:0x6b4423,roughness:.9}),leaf=new THREE.MeshStandardMaterial({color:0x2f7d32,roughness:.8}),leaf2=new THREE.MeshStandardMaterial({color:0x3f9a3a,roughness:.8}),rock=new THREE.MeshStandardMaterial({color:0x8a8a8a,roughness:.9});
+  HUNT.trees=[];
+  for(let i=0;i<55;i++){const a=Math.random()*Math.PI*2,d=5+Math.random()*40,x=Math.cos(a)*d,z=Math.sin(a)*d,h=2+Math.random()*2;
+    mesh(G.cyl(.15,.22,h,7),trunk,x,h/2,z,sc);
+    if(Math.random()<.5)mesh(G.cone(1.2,2.6,8),leaf,x,h+1,z,sc);else{mesh(G.sph(1.2,10),leaf2,x,h+.6,z,sc);mesh(G.sph(.9,10),leaf,x+.5,h+1.2,z-.3,sc);}
+    HUNT.trees.push([x,z]);}
+  for(let i=0;i<25;i++){const r=mesh(G.sph(.4+Math.random()*.6,7),rock,(Math.random()-.5)*80,.15,(Math.random()-.5)*80,sc);r.scale.y=.6;}
+  for(let i=0;i<160;i++){const c=new THREE.Color().setHSL(Math.random(),.8,.65);mesh(G.sph(.08,6),new THREE.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:.2}),(Math.random()-.5)*80,.12,(Math.random()-.5)*80,sc);}
+  HUNT.cam=new THREE.PerspectiveCamera(65,1,.05,80);
+}
+function huntSpawn(){
+  const seed=(Math.random()*4294967295)>>>0,c=huntMakeCreature(seed);
+  const a=Math.random()*Math.PI*2,d=6+Math.random()*28;c.x=HUNT.x+Math.cos(a)*d;c.z=HUNT.z+Math.sin(a)*d;c.t=Math.random()*10;c.dir=Math.random()*6.28;c.turnT=2;
+  c.g.position.set(c.x,0,c.z);HUNT.scene.add(c.g);HUNT.creatures.push(c);
+}
+function huntStart(){
+  GB.screen='hunt';GB.hk={};
+  document.getElementById('gb').classList.add('gb-big');
+  const lcd=document.getElementById('gb-lcd');
+  lcd.innerHTML='<div id="hunt-wrap" style="position:absolute;inset:0;cursor:crosshair"><div id="hunt-hud" style="position:absolute;left:4px;top:3px;right:4px;font-size:10px;color:#fff;text-shadow:0 0 3px #000;pointer-events:none"></div><div id="hunt-msg" style="position:absolute;left:4px;right:4px;bottom:4px;text-align:center;font-size:11px;color:#fff;text-shadow:0 0 3px #000;pointer-events:none"></div><div style="position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border:2px solid rgba(255,255,255,.8);border-radius:50%;pointer-events:none"></div></div>';
+  lcd.style.padding='0';
+  if(!HUNT.r){HUNT.r=new THREE.WebGLRenderer({antialias:true});HUNT.r.setPixelRatio(Math.min(2,devicePixelRatio||1));}
+  if(!HUNT.scene)huntBuildWorld();
+  const w=lcd.clientWidth,h=lcd.clientHeight;HUNT.r.setSize(w,h);HUNT.cam.aspect=w/h;HUNT.cam.updateProjectionMatrix();
+  const cv=HUNT.r.domElement;cv.style.cssText='position:absolute;inset:0;width:100%;height:100%';document.getElementById('hunt-wrap').prepend(cv);
+  // click on the screen to throw a Creature Ball at that spot
+  cv.onmousedown=e=>{e.preventDefault();e.stopPropagation();const r=cv.getBoundingClientRect();huntThrow((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height*2-1));};
+  cv.ontouchstart=e=>{e.preventDefault();const t=e.changedTouches[0],r=cv.getBoundingClientRect();huntThrow((t.clientX-r.left)/r.width*2-1,-((t.clientY-r.top)/r.height*2-1));};
+  while(HUNT.creatures.length<12)huntSpawn();
+  huntSay('Find creatures! Click the screen to throw a Creature Ball (∞)',3);
+  HUNT.last=performance.now();cancelAnimationFrame(HUNT.raf);HUNT.raf=requestAnimationFrame(huntLoop);
+}
+function huntStop(){
+  cancelAnimationFrame(HUNT.raf);HUNT.raf=0;GB.hk={};
+  const g=document.getElementById('gb');if(g)g.classList.remove('gb-big');
+  const lcd=document.getElementById('gb-lcd');if(lcd)lcd.style.padding='';
+}
+function huntSay(t,secs){HUNT.msg=t;HUNT.msgT=secs||2.5;}
+// throw a Creature Ball toward where you clicked
+function huntThrow(nx,ny){
+  if(GB.screen!=='hunt')return;
+  const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2(nx,ny),HUNT.cam);
+  const d=ray.ray.direction.clone(),o=HUNT.cam.position.clone().addScaledVector(d,.4).add(new THREE.Vector3(0,-.15,0));
+  const ball=new THREE.Group();
+  mesh(new THREE.SphereGeometry(.12,14,8,0,Math.PI*2,0,Math.PI/2),new THREE.MeshStandardMaterial({color:0xff2a3a,roughness:.3}),0,0,0,ball);        // red top
+  mesh(new THREE.SphereGeometry(.12,14,8,0,Math.PI*2,Math.PI/2,Math.PI/2),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.3}),0,0,0,ball); // white bottom
+  const band=mesh(G.cyl(.124,.124,.02,16),new THREE.MeshStandardMaterial({color:0x111111}),0,0,0,ball);
+  mesh(G.sph(.035,8),new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xffffff,emissiveIntensity:.6}),0,0,.115,ball);
+  ball.position.copy(o);HUNT.scene.add(ball);
+  HUNT.balls.push({m:ball,v:d.multiplyScalar(17).add(new THREE.Vector3(0,2.2,0)),t:0,state:'fly'});
+  beep(700,.05,'triangle',.12);beep(500,.08,'triangle',.08);
+}
+function huntLoop(now){
+  if(GB.screen!=='hunt'||!GB.open){huntStop();return;}
+  HUNT.raf=requestAnimationFrame(huntLoop);
+  const dt=Math.min(.05,(now-HUNT.last)/1000);HUNT.last=now;const t=now/1000,k=GB.hk||{};
+  // look around and walk
+  if(k.left)HUNT.yaw+=dt*2;if(k.right)HUNT.yaw-=dt*2;
+  if(k.lookup)HUNT.pitch=Math.min(.8,HUNT.pitch+dt*1.2);if(k.lookdown)HUNT.pitch=Math.max(-.8,HUNT.pitch-dt*1.2);
+  const f=(k.up?1:0)-(k.down?1:0);
+  if(f){HUNT.x+=-Math.sin(HUNT.yaw)*f*5*dt;HUNT.z+=-Math.cos(HUNT.yaw)*f*5*dt;const d=Math.hypot(HUNT.x,HUNT.z);if(d>44){HUNT.x*=44/d;HUNT.z*=44/d;}}
+  const cam=HUNT.cam;cam.position.set(HUNT.x,1.6+(f?Math.sin(t*10)*.04:0),HUNT.z);cam.rotation.order='YXZ';cam.rotation.set(HUNT.pitch,HUNT.yaw,0);
+  // the creatures wander, hop, flap and float
+  for(const c of HUNT.creatures){
+    const u=c.g.userData;c.t+=dt;c.turnT-=dt;
+    if(c.turnT<=0){c.turnT=1.5+Math.random()*3;c.dir+= (Math.random()-.5)*2.5;}
+    if(c.caught)continue;
+    const sp=u.floaty?1.4:.9;c.x+=Math.sin(c.dir)*sp*dt;c.z+=Math.cos(c.dir)*sp*dt;
+    const dd=Math.hypot(c.x,c.z);if(dd>44){c.dir+=Math.PI;c.x*=44/dd;c.z*=44/dd;}
+    const y=u.floaty?1.1+Math.sin(c.t*2)*.3:u.hop?Math.abs(Math.sin(c.t*4))*.35:0;
+    c.g.position.set(c.x,y,c.z);c.g.rotation.y=c.dir;
+    u.body.scale.y=1+Math.sin(c.t*6)*.04;
+    u.wings.forEach(w=>{w.rotation.y=w.userData.s*(1.2+Math.sin(c.t*14)*.5);});
+    u.legs.forEach((l,i)=>{l.rotation.x=Math.sin(c.t*8+i*Math.PI)*.5;});
+    if(u.aura)u.aura.material.opacity=.35+Math.sin(c.t*3)*.15;
+    if(c.rar===4)u.body.children[0].material.emissive.setHSL((t*.2)%1,.8,.5); // mythic: shimmering rainbow
+  }
+  // Creature Balls
+  for(let i=HUNT.balls.length-1;i>=0;i--){
+    const b=HUNT.balls[i];b.t+=dt;
+    if(b.state==='fly'){
+      b.v.y-=9.8*dt;b.m.position.addScaledVector(b.v,dt);b.m.rotation.x+=dt*12;
+      let hit=null;for(const c of HUNT.creatures){if(c.caught)continue;const cp=c.g.position,r=.55*c.size+.15;if(Math.hypot(b.m.position.x-cp.x,b.m.position.y-(cp.y+.55*c.size),b.m.position.z-cp.z)<r){hit=c;break;}}
+      if(hit){b.state='shake';b.c=hit;b.t=0;hit.caught=true;hit.g.visible=false;b.m.position.set(hit.g.position.x,.12,hit.g.position.z);b.m.rotation.set(0,0,0);beep(1000,.06,'square',.12);}
+      else if(b.m.position.y<.1||b.t>4){HUNT.scene.remove(b.m);HUNT.balls.splice(i,1);}
+    } else if(b.state==='shake'){
+      b.m.rotation.z=Math.sin(b.t*14)*.4*(b.t<2.4?1:0);
+      if(Math.floor(b.t/.8)!==Math.floor((b.t-dt)/.8)&&b.t<2.4)beep(300,.06,'square',.08);
+      if(b.t>=2.4){
+        const c=b.c,R=RARITY[c.rar];
+        if(Math.random()<R.catchP){ // caught!
+          HUNT.scene.remove(c.g);HUNT.creatures.splice(HUNT.creatures.indexOf(c),1);
+          const book=huntBook(),seen=book.some(x=>x.name===c.name);book.push({name:c.name,rar:c.rar,seed:c.seed,at:Date.now()});huntSave(book);
+          huntSay(`✨ CAUGHT ${c.name}! (${R.n})${seen?'':' · NEW!'}`,3.5);
+          [523,659,784,1047].slice(0,2+Math.min(2,c.rar)).forEach((f,j)=>setTimeout(()=>beep(f,.12,'triangle',.18),j*90));
+          if(c.rar>=3)toast(`🔍 ${tsGetName()} caught a ${R.n} creature: ${c.name}!`,3500);
+          setTimeout(()=>{if(GB.screen==='hunt')huntSpawn();},1500);
+        } else { // it broke out!
+          c.caught=false;c.g.visible=true;c.dir+=Math.PI;c.turnT=2;
+          huntSay(`💥 ${c.name} broke free! Throw again!`,2.5);beep(200,.15,'sawtooth',.12);
+        }
+        HUNT.scene.remove(b.m);HUNT.balls.splice(i,1);
+      }
+    }
+  }
+  // HUD
+  const book=huntBook();
+  document.getElementById('hunt-hud').innerHTML=`⚾ CREATURE BALLS: ∞ · 📖 CAUGHT: ${book.length}<br><span style="opacity:.8">ARROWS/WASD move · CLICK = throw · B = back</span>`;
+  HUNT.msgT-=dt;document.getElementById('hunt-msg').textContent=HUNT.msgT>0?HUNT.msg:'';
+  HUNT.r.render(HUNT.scene,cam);
+}
+// 📖 every creature you've caught, rarest first
+function huntBookShow(){
+  GB.screen='book';GB.bookTop=0;huntBookDraw();
+}
+function huntBookDraw(){
+  const lcd=document.getElementById('gb-lcd');const book=huntBook();
+  const by={};book.forEach(c=>{const k=c.name;by[k]=by[k]||{name:c.name,rar:c.rar,n:0};by[k].n++;});
+  const list=Object.values(by).sort((a,b)=>b.rar-a.rar||a.name.localeCompare(b.name));
+  const counts=RARITY.map((R,i)=>list.filter(x=>x.rar===i).length);
+  lcd.innerHTML=`<div style="text-align:center;margin-bottom:3px">📖 CREATURE BOOK (${list.length})</div>`+
+    `<div style="font-size:9px;margin-bottom:3px">${RARITY.map((R,i)=>`<span style="color:${R.c};text-shadow:0 0 2px #000">${R.n[0]}${counts[i]}</span>`).join(' · ')}</div>`+
+    (list.length?list.slice(GB.bookTop,GB.bookTop+10).map(c=>`<div class="it" style="font-size:11px"><span style="color:${RARITY[c.rar].c};text-shadow:0 0 2px #000">${'★'.repeat(c.rar+1)}</span> ${c.name}${c.n>1?' x'+c.n:''}</div>`).join(''):'<div style="margin-top:20px;text-align:center">No creatures yet!<br>Go play CREATURE HUNT 🔍</div>')+
+    '<div style="position:absolute;bottom:3px;left:6px;font-size:9px">▲▼ scroll · B back</div>';
+}
+
 // 🐍 Snake on the little green screen
 function gbSnake(){
   GB.screen='snake';
@@ -10173,8 +10392,17 @@ setTimeout(function gbSetup(){
     if(/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||''))return;
     if((e.code==='Digit4'||e.code==='Numpad4')&&!e.repeat&&isMeOwner()){e.preventDefault();e.stopImmediatePropagation();gbToggle();return;} // 4 pulls out the Keevy Boy
     if(!GB.open)return;
+    if(GB.screen==='hunt'){ // 🔍 Creature Hunt: hold keys to walk and look around
+      const h={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',KeyQ:'lookup',KeyE:'lookdown'}[e.code];
+      if(h){e.preventDefault();e.stopImmediatePropagation();GB.hk[h]=true;return;}
+    }
     const k={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Enter:'a',KeyX:'a',Space:'a',Backspace:'b',KeyZ:'b',Escape:'b'}[e.code];
     if(k){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat||GB.screen==='menu')gbKey(k);}
+  },true);
+  addEventListener('keyup',e=>{
+    if(!GB.open||GB.screen!=='hunt')return;
+    const h={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',KeyQ:'lookup',KeyE:'lookdown'}[e.code];
+    if(h){GB.hk[h]=false;e.stopImmediatePropagation();}
   },true);
 },0);
 
