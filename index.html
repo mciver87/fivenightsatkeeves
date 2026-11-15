@@ -10097,7 +10097,7 @@ function gbToggle(force){
   gbBuild();GB.open=force!=null?force:!GB.open;
   document.getElementById('gb').style.display=GB.open?'block':'none';
   if(GB.open){unlockMouse();for(const k in keys)keys[k]=false;GB.screen='menu';GB.sel=0;gbDraw();[784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.07,'square',.1),i*80));}
-  else{GB.snake=null;huntStop();if((S.running&&!S.camUp)||playActive)lockMouse();}
+  else{GB.snake=null;huntStop();if(CB.b&&!CB.b.over&&CB.net)CB.net.roomSend('cb'+CB.code,{quit:1});cbNetStop();CB.b=null;const l=document.getElementById('gb-lcd');if(l)l.style.padding='';if((S.running&&!S.camUp)||playActive)lockMouse();}
 }
 function gbMsg(t){const lcd=document.getElementById('gb-lcd');if(!lcd)return;let m=lcd.querySelector('.msg');if(!m){m=document.createElement('div');m.className='msg';lcd.appendChild(m);}
   m.textContent=t;m.style.display='block';clearTimeout(gbMsg.t);gbMsg.t=setTimeout(()=>{m.style.display='none';},2200);}
@@ -10125,8 +10125,9 @@ function gbKey(k){
   beep(660,.025,'square',.06);
   if(GB.screen==='snake'){gbSnakeKey(k);return;}
   if(GB.screen==='hunt'){if(k==='b'){huntStop();GB.screen='menu';const l=document.getElementById('gb-lcd');l.innerHTML='';gbDraw();}else if(k==='a')huntThrow(0,0);return;} // (A throws straight ahead)
+  if(GB.screen==='cb'){if(k==='b'){if(CB.b&&!CB.b.over)cbRun();else{cbNetStop();CB.b=null;huntStart();}}return;} // ⚔️ battles are played by clicking
   if(GB.screen==='book'){
-    if(k==='b'){GB.screen='menu';gbDraw();}
+    if(k==='b'){huntBookBack();return;}
     else if(k==='down'){GB.bookTop=Math.min(GB.bookTop+1,Math.max(0,new Set(huntBook().map(c=>c.name)).size-10));huntBookDraw();}
     else if(k==='up'){GB.bookTop=Math.max(0,GB.bookTop-1);huntBookDraw();}
     return;
@@ -10243,7 +10244,7 @@ function huntStart(){
   GB.screen='hunt';GB.hk={};
   document.getElementById('gb').classList.add('gb-big');
   const lcd=document.getElementById('gb-lcd');
-  lcd.innerHTML='<div id="hunt-wrap" style="position:absolute;inset:0;cursor:crosshair"><div id="hunt-hud" style="position:absolute;left:4px;top:3px;right:4px;font-size:10px;color:#fff;text-shadow:0 0 3px #000;pointer-events:none"></div><div id="hunt-msg" style="position:absolute;left:4px;right:4px;bottom:4px;text-align:center;font-size:11px;color:#fff;text-shadow:0 0 3px #000;pointer-events:none"></div><div style="position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border:2px solid rgba(255,255,255,.8);border-radius:50%;pointer-events:none"></div></div>';
+  lcd.innerHTML='<div id="hunt-wrap" style="position:absolute;inset:0;cursor:crosshair"><button onclick="cbMenu()" onmousedown="event.stopPropagation()" style="position:absolute;right:3px;top:3px;z-index:2;padding:2px 6px;border:2px solid #fff;border-radius:6px;background:#c8102e;color:#fff;font:bold 10px \'Courier New\',monospace;cursor:pointer;box-shadow:0 2px 0 #600">⚔️ BATTLE</button><button onclick="huntBookShow(true)" onmousedown="event.stopPropagation()" style="position:absolute;left:3px;top:3px;z-index:2;padding:2px 6px;border:2px solid #fff;border-radius:6px;background:#1f5fbf;color:#fff;font:bold 10px \'Courier New\',monospace;cursor:pointer;box-shadow:0 2px 0 #0a2a60">📖 MY CREATURES</button><div id="hunt-hud" style="position:absolute;left:4px;top:24px;right:4px;font-size:10px;color:#fff;text-shadow:0 0 3px #000;pointer-events:none"></div><div id="hunt-msg" style="position:absolute;left:4px;right:4px;bottom:4px;text-align:center;font-size:11px;color:#fff;text-shadow:0 0 3px #000;pointer-events:none"></div><div style="position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border:2px solid rgba(255,255,255,.8);border-radius:50%;pointer-events:none"></div></div>';
   lcd.style.padding='0';
   if(!HUNT.r){HUNT.r=new THREE.WebGLRenderer({antialias:true});HUNT.r.setPixelRatio(Math.min(2,devicePixelRatio||1));}
   if(!HUNT.scene)huntBuildWorld();
@@ -10336,9 +10337,13 @@ function huntLoop(now){
   HUNT.r.render(HUNT.scene,cam);
 }
 // 📖 every creature you've caught, rarest first
-function huntBookShow(){
+function huntBookShow(fromHunt){
+  if(GB.screen==='hunt')huntStop();
+  GB.bookFromHunt=!!fromHunt;if(fromHunt)document.getElementById('gb').classList.add('gb-big');
+  const l=document.getElementById('gb-lcd');l.style.padding='6px';
   GB.screen='book';GB.bookTop=0;huntBookDraw();
 }
+function huntBookBack(){if(GB.bookFromHunt)huntStart();else{GB.screen='menu';gbDraw();}}
 function huntBookDraw(){
   const lcd=document.getElementById('gb-lcd');const book=huntBook();
   const by={};book.forEach(c=>{const k=c.name;by[k]=by[k]||{name:c.name,rar:c.rar,n:0};by[k].n++;});
@@ -10346,8 +10351,213 @@ function huntBookDraw(){
   const counts=RARITY.map((R,i)=>list.filter(x=>x.rar===i).length);
   lcd.innerHTML=`<div style="text-align:center;margin-bottom:3px">📖 CREATURE BOOK (${list.length})</div>`+
     `<div style="font-size:9px;margin-bottom:3px">${RARITY.map((R,i)=>`<span style="color:${R.c};text-shadow:0 0 2px #000">${R.n[0]}${counts[i]}</span>`).join(' · ')}</div>`+
-    (list.length?list.slice(GB.bookTop,GB.bookTop+10).map(c=>`<div class="it" style="font-size:11px"><span style="color:${RARITY[c.rar].c};text-shadow:0 0 2px #000">${'★'.repeat(c.rar+1)}</span> ${c.name}${c.n>1?' x'+c.n:''}</div>`).join(''):'<div style="margin-top:20px;text-align:center">No creatures yet!<br>Go play CREATURE HUNT 🔍</div>')+
-    '<div style="position:absolute;bottom:3px;left:6px;font-size:9px">▲▼ scroll · B back</div>';
+    (list.length?'<div style="height:140px;overflow:auto">'+list.map(c=>{const seed=(book.find(x=>x.name===c.name)||{}).seed;
+      return `<div style="display:flex;align-items:center;gap:4px;font-size:11px;padding:1px 0">${seed?`<img src="${cbThumb(seed)}" style="width:24px;height:24px">`:''}<span style="color:${RARITY[c.rar].c};text-shadow:0 0 2px #000">${'★'.repeat(c.rar+1)}</span> ${c.name}${c.n>1?' x'+c.n:''}</div>`;}).join('')+'</div>'
+      :'<div style="margin-top:20px;text-align:center">No creatures yet!<br>Go play CREATURE HUNT 🔍</div>')+
+    `<button onclick="huntBookBack()" style="position:absolute;bottom:3px;right:4px;padding:1px 6px;border:2px solid #0f380f;background:#8bac0f;color:#0f380f;font:bold 10px 'Courier New',monospace;cursor:pointer">◀ ${GB.bookFromHunt?'BACK TO THE HUNT':'BACK'}</button>`;
+}
+
+// ═══ ⚔️ CREATURE BATTLES ═══
+// Battle with the creatures you caught: against a CPU, or a friend (make a room, they join it).
+// Every creature gets stats and 4 made-up moves from its seed, so it's always the same creature with the same moves.
+// Click a move to use it. 🏃 RUN gets you out. With a friend, the one who made the room works out each turn.
+const CB={screen:null,pick:[],net:null,code:null,host:false,rooms:{},b:null,thumbs:{},tr:null,openT:null};
+function cbStats(seed,rar){
+  const r=huntRng((seed^0x9e3779b9)>>>0);
+  return {max:Math.round(55+rar*18+r()*20),atk:Math.round(10+rar*4+r()*6),def:Math.round(6+rar*3+r()*5),spd:Math.round(5+rar*3+r()*10)};
+}
+function cbMoves(seed,rar){
+  const r=huntRng((seed^0x51ed27a7)>>>0),pk=a=>a[(r()*a.length)|0];
+  const EL=['Fizz','Spore','Glitter','Thunder','Bubble','Shadow','Fire','Frost','Sticky','Cosmic','Pizza','Goo','Sparkle','Mud','Laser','Crystal'];
+  const ATK=['Blast','Slam','Bite','Zap','Beam','Kick','Splash','Storm','Chomp','Whirl','Punch','Tackle','Sneeze','Bonk'];
+  const kinds=['atk','atk',pk(['atk','heal','buff','shield']),pk(['heal','buff','shield','atk'])];
+  return kinds.map((k,i)=>{
+    if(k==='atk'){const strong=r()<.35;return {n:pk(EL)+' '+pk(ATK),k,pow:Math.round((strong?32:20)+rar*3+r()*8),acc:strong?.75:.95};}
+    if(k==='heal')return {n:pk(['Snack Time','Power Nap','Glow Heal','Big Hug','Juice Box']),k,pow:0,acc:1};
+    if(k==='buff')return {n:pk(['Mighty Roar','Battle Dance','Power Up','Charge Up','Pump Up']),k,pow:0,acc:1};
+    return {n:pk(['Shell Hide','Bubble Shield','Rock Guard','Leaf Wall','Curl Up']),k,pow:0,acc:1};
+  });
+}
+function cbFighter(c){const s=cbStats(c.seed,c.rar);return {seed:c.seed,name:c.name,rar:c.rar,hp:s.max,...s,moves:cbMoves(c.seed,c.rar),buff:0,shield:0};}
+// a little picture of a creature for the battle screen
+function cbThumb(seed){
+  if(CB.thumbs[seed])return CB.thumbs[seed];
+  try{
+    if(!CB.tr){CB.tr=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});CB.tr.setSize(96,96);CB.ts=new THREE.Scene();CB.ts.add(new THREE.HemisphereLight(0xffffff,0x445566,1.1));const d=new THREE.DirectionalLight(0xffffff,.8);d.position.set(2,3,4);CB.ts.add(d);CB.tc=new THREE.PerspectiveCamera(35,1,.1,20);}
+    const c=huntMakeCreature(seed);c.g.userData.label.visible=false;if(c.g.userData.aura)c.g.userData.aura.visible=false;
+    c.g.scale.setScalar(1);c.g.rotation.y=.5;CB.ts.add(c.g);CB.tc.position.set(0,1.1,3.4);CB.tc.lookAt(0,.6,0);
+    CB.tr.setClearColor(0,0);CB.tr.render(CB.ts,CB.tc);CB.thumbs[seed]=CB.tr.domElement.toDataURL();CB.ts.remove(c.g);
+  }catch(e){CB.thumbs[seed]='';}
+  return CB.thumbs[seed];
+}
+// my caught creatures, one of each (rarest first)
+function cbMyCreatures(){const seen={};return huntBook().filter(c=>c.seed&&!seen[c.seed]&&(seen[c.seed]=1)).sort((a,b)=>b.rar-a.rar);}
+const cbLcd=()=>document.getElementById('gb-lcd');
+const cbBtn=(t,on,st)=>`<button onclick="${on}" style="display:block;width:100%;margin:3px 0;padding:5px 4px;border:2px solid #0f380f;background:#8bac0f;color:#0f380f;font:bold 11px 'Courier New',monospace;cursor:pointer;${st||''}">${t}</button>`;
+// ⚔️ menu: CPU or a friend
+function cbMenu(){
+  if(GB.screen==='hunt')huntStop();
+  document.getElementById('gb').classList.add('gb-big'); // (stays big for the battle screen)
+  GB.screen='cb';CB.screen='menu';const lcd=cbLcd();lcd.style.padding='6px';
+  if(!cbMyCreatures().length){lcd.innerHTML='<div style="text-align:center;margin-top:40px">⚔️ BATTLE<br><br>Catch some creatures first!<br>Go play CREATURE HUNT 🔍</div>'+cbBtn('◀ BACK','cbBack()');return;}
+  lcd.innerHTML='<div style="text-align:center;margin-bottom:6px">⚔️ CREATURE BATTLE</div>'+cbBtn('🤖 BATTLE A CPU',"cbPickTeam('cpu')")+cbBtn('👥 BATTLE A FRIEND',"cbPickTeam('friend')")+cbBtn('◀ BACK TO THE HUNT','cbBack()');
+}
+function cbBack(){cbNetStop();CB.b=null;huntStart();}
+// pick up to 3 creatures
+function cbPickTeam(mode){
+  CB.mode=mode;CB.screen='pick';
+  const mine=cbMyCreatures();if(!CB.pick.length||CB.pick.some(s=>!mine.find(c=>c.seed===s)))CB.pick=mine.slice(0,3).map(c=>c.seed);
+  const lcd=cbLcd();
+  lcd.innerHTML=`<div style="text-align:center;margin-bottom:3px">PICK YOUR TEAM (${CB.pick.length}/3)</div><div style="height:128px;overflow:auto">`+
+    mine.map(c=>{const on=CB.pick.includes(c.seed);return `<div onclick="cbToggle(${c.seed})" style="display:flex;align-items:center;gap:4px;padding:1px 2px;cursor:pointer;${on?'background:#0f380f;color:#9bbc0f':''}"><img src="${cbThumb(c.seed)}" style="width:22px;height:22px">${on?'✔':'·'} <span style="color:${RARITY[c.rar].c};text-shadow:0 0 2px #000">${'★'.repeat(c.rar+1)}</span> ${c.name}</div>`;}).join('')+
+    '</div>'+cbBtn('✔ READY!','cbReady()','margin-top:4px')+cbBtn('◀ BACK','cbMenu()','padding:2px');
+}
+function cbToggle(seed){const i=CB.pick.indexOf(seed);if(i>=0)CB.pick.splice(i,1);else if(CB.pick.length<3)CB.pick.push(seed);else{CB.pick.shift();CB.pick.push(seed);}cbPickTeam(CB.mode);}
+function cbMyTeam(){const mine=cbMyCreatures();return CB.pick.map(s=>mine.find(c=>c.seed===s)).filter(Boolean).map(c=>({seed:c.seed,name:c.name,rar:c.rar}));}
+function cbReady(){
+  if(!CB.pick.length){gbMsg('Pick at least 1!');return;}
+  if(CB.mode==='cpu'){
+    // the CPU makes up its own team, about as strong as yours
+    const mine=cbMyTeam(),avg=Math.round(mine.reduce((a,c)=>a+c.rar,0)/mine.length),cpu=[];
+    while(cpu.length<mine.length){const s=(Math.random()*4294967295)>>>0,c=huntMakeCreature(s);if(Math.abs(c.rar-avg)<=1)cpu.push({seed:s,name:c.name,rar:c.rar});}
+    cbStartBattle(mine,cpu,'CPU','cpu');return;
+  }
+  cbFriendMenu();
+}
+// 👥 battling a friend: make a room, or join one
+function cbNetStart(){
+  if(CB.net)return CB.net;if(!LAN_MODE)return null;
+  const p=CB.net=new LanPeer();p.joinRoom('cbl');
+  p.on('roommsg',(room,from,d)=>{if(CB.net!==p||!d)return;
+    if(room==='cbl'){if(d.open)CB.rooms[from]={code:String(d.code),name:String(d.name||'?').slice(0,16),t:performance.now()};else if(d.closed)delete CB.rooms[from];if(CB.screen==='friend')cbFriendMenu(true);return;}
+    if(room==='cb'+CB.code)cbOnMsg(from,d);});
+  return p;
+}
+function cbNetStop(){
+  clearInterval(CB.openT);CB.openT=null;
+  if(CB.net){try{if(CB.host&&CB.code)CB.net.roomSend('cbl',{closed:1});if(CB.code)CB.net.roomSend('cb'+CB.code,{quit:1});CB.net.destroy();}catch(e){}CB.net=null;}
+  CB.code=null;CB.host=false;CB.rooms={};
+}
+function cbFriendMenu(refresh){
+  CB.screen='friend';
+  if(!LAN_MODE){cbLcd().innerHTML='<div style="text-align:center;margin-top:30px">Battling a friend needs the LAN server.</div>'+cbBtn('◀ BACK','cbMenu()');return;}
+  cbNetStart();
+  const now=performance.now(),rooms=Object.entries(CB.rooms).filter(([,r])=>now-r.t<3500);
+  cbLcd().innerHTML='<div style="text-align:center;margin-bottom:4px">👥 BATTLE A FRIEND</div>'+cbBtn('➕ MAKE A ROOM','cbMakeRoom()')+
+    '<div style="margin:4px 0 2px;font-size:10px">Rooms waiting for you:</div>'+
+    (rooms.length?rooms.map(([id,r])=>cbBtn(`⚔️ JOIN ${r.name.toUpperCase()}'S ROOM (${r.code})`,`cbJoin('${r.code}')`)).join(''):'<div style="font-size:10px;opacity:.8">None yet... ask your friend to make one!</div>')+
+    cbBtn('◀ BACK','cbNetStop();cbMenu()','padding:2px');
+  if(!refresh){clearTimeout(CB.refT);const tick=()=>{if(CB.screen==='friend'){cbFriendMenu(true);CB.refT=setTimeout(tick,1200);}};CB.refT=setTimeout(tick,1200);}
+}
+function cbMakeRoom(){
+  const p=cbNetStart();if(!p)return;
+  CB.host=true;CB.code=String(1000+((Math.random()*9000)|0));p.joinRoom('cb'+CB.code);CB.screen='wait';
+  const me=tsGetName();
+  clearInterval(CB.openT);CB.openT=setInterval(()=>{if(CB.net&&CB.screen==='wait')CB.net.roomSend('cbl',{open:1,code:CB.code,name:me});},1000);
+  cbLcd().innerHTML=`<div style="text-align:center;margin-top:24px">⚔️ ROOM <b style="font-size:20px">${CB.code}</b><br><br>Waiting for a friend to join...<br><span style="font-size:10px">(they pick BATTLE A FRIEND and click your room)</span></div>`+cbBtn('✖ CANCEL','cbNetStop();cbMenu()','margin-top:14px');
+}
+function cbJoin(code){
+  const p=cbNetStart();if(!p)return;
+  CB.host=false;CB.code=String(code);p.joinRoom('cb'+CB.code);CB.screen='joining';
+  cbLcd().innerHTML='<div style="text-align:center;margin-top:50px">Joining room '+code+'...</div>';
+  setTimeout(()=>{if(CB.net)CB.net.roomSend('cb'+CB.code,{join:1,name:tsGetName(),team:cbMyTeam()});},400);
+}
+const cbCleanTeam=t=>(Array.isArray(t)?t:[]).slice(0,3).filter(c=>c&&c.seed).map(c=>({seed:c.seed>>>0,name:String(c.name||'?').slice(0,30),rar:Math.max(0,Math.min(4,c.rar|0))}));
+function cbOnMsg(from,d){
+  if(d.quit&&CB.b&&!CB.b.over){cbEnd(true,'Your friend ran away! You win! 🏆');return;}
+  if(CB.host&&d.join&&CB.screen==='wait'){ // a friend joined my room: start!
+    CB.net.roomSend('cbl',{closed:1});clearInterval(CB.openT);
+    const opp=cbCleanTeam(d.team);if(!opp.length)return;
+    CB.net.roomSend('cb'+CB.code,{start:1,name:tsGetName(),team:cbMyTeam(),you:cbCleanTeam(d.team)});
+    cbStartBattle(cbMyTeam(),opp,String(d.name||'Friend').slice(0,16),'host');return;
+  }
+  if(!CB.host&&d.start&&CB.screen==='joining'){cbStartBattle(cbMyTeam(),cbCleanTeam(d.team),String(d.name||'Friend').slice(0,16),'guest');return;}
+  const b=CB.b;if(!b)return;
+  if(CB.host&&typeof d.move==='number'&&b.oppMove==null){b.oppMove=d.move|0;cbMaybeResolve();}
+  if(!CB.host&&d.res){ // the host worked out the turn (from their side: A = host, B = me)
+    const r=d.res;r.B.forEach((h,i)=>{if(b.A[i])b.A[i].hp=h;});r.A.forEach((h,i)=>{if(b.B[i])b.B[i].hp=h;});b.ai=r.bi;b.bi=r.ai;
+    b.log=r.log.map(l=>l.replace(/\{A\}/g,b.oppName+"'s").replace(/\{B\}/g,'Your'));b.myMove=null;
+    if(r.over)cbEnd(r.winner==='B',r.winner==='B'?'YOU WIN! 🏆':`${b.oppName} won this time!`);else cbDraw();
+  }
+}
+// the battle itself
+function cbStartBattle(mine,opp,oppName,mode){
+  CB.screen='battle';
+  CB.b={A:mine.map(cbFighter),B:opp.map(cbFighter),ai:0,bi:0,oppName,mode,log:[`⚔️ Battle vs ${oppName}! Pick a move!`],myMove:null,oppMove:null,over:false};
+  [392,523,659,784].forEach((f,i)=>setTimeout(()=>beep(f,.1,'square',.15),i*90));
+  cbDraw();
+}
+function cbDraw(){
+  const b=CB.b;if(!b||CB.screen!=='battle')return;
+  const me=b.A[b.ai],op=b.B[b.bi];
+  const bar=(f)=>`<div style="height:6px;background:#306230;border:1px solid #0f380f"><div style="height:100%;width:${Math.max(0,f.hp/f.max*100)}%;background:${f.hp/f.max>.5?'#2fd12f':f.hp/f.max>.2?'#f0c020':'#e02020'}"></div></div>`;
+  const card=(f,team,i,mine)=>`<div style="display:flex;gap:4px;align-items:center;${mine?'flex-direction:row-reverse;text-align:right':''}"><img src="${cbThumb(f.seed)}" style="width:${mine?40:44}px;height:${mine?40:44}px;${mine?'transform:scaleX(-1)':''}"><div style="flex:1;font-size:10px;line-height:1.2"><b>${f.name}</b><br><span style="color:${RARITY[f.rar].c};text-shadow:0 0 2px #000">${'★'.repeat(f.rar+1)} ${RARITY[f.rar].n}</span> ${team.map((x,j)=>x.hp>0?(j===i?'●':'○'):'✖').join('')}<br>${bar(f)}<span style="font-size:9px">${Math.max(0,f.hp)}/${f.max} HP${f.buff?' 💪'+f.buff:''}${f.shield?' 🛡️':''}</span></div></div>`;
+  const kindIc={atk:'⚔️',heal:'💚',buff:'💪',shield:'🛡️'};
+  cbLcd().innerHTML=card(op,b.B,b.bi,false)+card(me,b.A,b.ai,true)+
+    `<div style="font-size:9px;min-height:22px;margin:2px 0;line-height:1.15">${b.log.slice(-2).join('<br>')}</div>`+
+    (b.myMove!=null?'<div style="text-align:center;font-size:11px;margin-top:6px">Waiting for '+b.oppName+'...</div>':
+    `<div style="display:grid;grid-template-columns:1fr 1fr;gap:3px">${me.moves.map((m,i)=>`<button onclick="cbChoose(${i})" style="padding:3px 2px;border:2px solid #0f380f;background:#8bac0f;color:#0f380f;font:bold 9px 'Courier New',monospace;cursor:pointer;line-height:1.1">${kindIc[m.k]} ${m.n}${m.k==='atk'?'<br><span style="font-size:8px">PWR '+m.pow+'</span>':''}</button>`).join('')}</div>`)+
+    `<button onclick="cbRun()" style="position:absolute;top:4px;right:4px;padding:1px 5px;border:1px solid #0f380f;background:#9bbc0f;color:#0f380f;font:bold 9px 'Courier New',monospace;cursor:pointer">🏃 RUN</button>`;
+}
+function cbChoose(i){
+  const b=CB.b;if(!b||b.over||b.myMove!=null)return;
+  b.myMove=i;beep(880,.05,'square',.1);
+  if(b.mode==='cpu'){b.oppMove=cbCpuPick(b.B[b.bi],b.A[b.ai]);cbResolve();return;}
+  if(b.mode==='guest'){CB.net.roomSend('cb'+CB.code,{move:i});cbDraw();return;}
+  cbMaybeResolve();
+}
+function cbCpuPick(me,foe){
+  const ms=me.moves;
+  if(me.hp<me.max*.35){const h=ms.findIndex(m=>m.k==='heal');if(h>=0&&Math.random()<.7)return h;}
+  const atks=ms.map((m,i)=>[m,i]).filter(([m])=>m.k==='atk');
+  if(Math.random()<.75&&atks.length)return atks.sort((a,b)=>b[0].pow*b[0].acc-a[0].pow*a[0].acc)[Math.random()<.7?0:atks.length-1][1];
+  return (Math.random()*ms.length)|0;
+}
+function cbMaybeResolve(){const b=CB.b;if(b.myMove!=null&&b.oppMove!=null)cbResolve();else cbDraw();}
+// work out a turn: the faster creature goes first
+function cbResolve(){
+  const b=CB.b,log=[],host=b.mode==='host';
+  const nameOf=(side,f)=>host?`{${side}} ${f.name}`:(side==='A'?'Your ':b.oppName+"'s ")+f.name;
+  const acts=[['A',b.A[b.ai],b.A[b.ai].moves[b.myMove],'B'],['B',b.B[b.bi],b.B[b.bi].moves[b.oppMove],'A']]
+    .sort((x,y)=>y[1].spd-x[1].spd||Math.random()-.5);
+  for(const [side,f,m,other] of acts){
+    if(f.hp<=0||!m)continue;
+    const foe=other==='A'?b.A[b.ai]:b.B[b.bi];if(foe.hp<=0)continue;
+    if(m.k==='atk'){
+      if(Math.random()>m.acc){log.push(`${nameOf(side,f)} used ${m.n}... and missed!`);continue;}
+      let dmg=m.pow*(f.atk/(f.atk+foe.def))*2*(.85+Math.random()*.3)*(1+f.buff*.3);
+      if(foe.shield){dmg*=.4;foe.shield=0;}
+      dmg=Math.max(1,Math.round(dmg));foe.hp=Math.max(0,foe.hp-dmg);
+      log.push(`${nameOf(side,f)} used ${m.n}! -${dmg}${foe.hp<=0?' · '+foe.name+' fainted!':''}`);
+    } else if(m.k==='heal'){const h=Math.round(f.max*(.25+Math.random()*.1));f.hp=Math.min(f.max,f.hp+h);log.push(`${nameOf(side,f)} used ${m.n}! +${h} HP`);}
+    else if(m.k==='buff'){f.buff=Math.min(2,f.buff+1);log.push(`${nameOf(side,f)} used ${m.n}! Attack up!`);}
+    else{f.shield=1;log.push(`${nameOf(side,f)} used ${m.n}! Shield up!`);}
+  }
+  // fainted? send out the next one
+  const next=(team,i)=>{if(team[i].hp>0)return i;const n=team.findIndex(x=>x.hp>0);return n;};
+  const ai=next(b.A,b.ai),bi=next(b.B,b.bi);
+  if(ai>=0&&ai!==b.ai)log.push(`${nameOf('A',b.A[ai])} jumps in!`);
+  if(bi>=0&&bi!==b.bi)log.push(`${nameOf('B',b.B[bi])} jumps in!`);
+  b.ai=Math.max(0,ai);b.bi=Math.max(0,bi);b.myMove=null;b.oppMove=null;
+  const over=ai<0||bi<0,winner=bi<0?'A':ai<0?'B':null;
+  if(host){
+    CB.net.roomSend('cb'+CB.code,{res:{A:b.A.map(f=>f.hp),B:b.B.map(f=>f.hp),ai:b.ai,bi:b.bi,log,over,winner}});
+    b.log=log.map(l=>l.replace(/\{A\}/g,'Your').replace(/\{B\}/g,b.oppName+"'s"));
+  } else b.log=log;
+  beep(over?(winner==='A'?1047:200):440,.08,'square',.12);
+  if(over)cbEnd(winner==='A',winner==='A'?'YOU WIN! 🏆':`${b.oppName} won this time!`);else cbDraw();
+}
+function cbEnd(won,msg){
+  const b=CB.b;if(!b)return;b.over=true;
+  if(won)[523,659,784,1047,1319].forEach((f,i)=>setTimeout(()=>beep(f,.12,'triangle',.2),i*100));else[330,262,196].forEach((f,i)=>setTimeout(()=>beep(f,.2,'sine',.15),i*160));
+  cbLcd().innerHTML=`<div style="text-align:center;margin-top:30px;font-size:16px">${won?'🏆':'💫'}<br>${msg}</div><div style="font-size:9px;text-align:center;margin:8px 0">${b.log.slice(-2).join('<br>')}</div>`+cbBtn('⚔️ BATTLE AGAIN','cbNetStop();cbMenu()')+cbBtn('🔍 BACK TO THE HUNT','cbBack()');
+  if(b.mode!=='cpu')setTimeout(()=>{if(CB.b===b)cbNetStop();},500);
+}
+function cbRun(){
+  const b=CB.b;if(!b||b.over)return;
+  if(b.mode!=='cpu'&&CB.net)CB.net.roomSend('cb'+CB.code,{quit:1});
+  b.over=true;beep(300,.1,'square',.1);gbMsg('🏃 You got away safely!');
+  CB.b=null;cbNetStop();setTimeout(cbMenu,300);
 }
 
 // 🐍 Snake on the little green screen
