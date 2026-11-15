@@ -53,7 +53,7 @@
 <div id="intro"><div class="box">
   <h1>🌲 Woods Tycoon 🌲</h1>
   <p>You live in a little cabin in the middle of the woods.</p>
-  <p>🪓 <b>Chop trees</b> for wood and 🐻 <b>fight bears</b> for meat.<br>
+  <p>🪓 <b>Chop trees</b> for wood and 🐻🦇🦌 <b>fight forest monsters</b> for meat.<br>
      🏪 Put it in your stand — <b>customers walk up the road</b> and buy it!<br>
      💵 Collect the cash, then stand on the <b>GIVE IT MONEY</b> pads to upgrade.</p>
   <p>Can you turn your cabin into a <b>Golden Mansion</b>?</p>
@@ -135,6 +135,7 @@ const SFX = {
   coin: () => { tone(1250, 0.07, 'square', 0.04); tone(1870, 0.12, 'square', 0.04, null, 0.06); },
   pickup: () => tone(640, 0.06, 'triangle', 0.08, 900),
   hit: () => tone(240, 0.1, 'sawtooth', 0.08, 110),
+  hoot: () => { tone(420, 0.35, 'sine', 0.14, 360); tone(400, 0.5, 'sine', 0.14, 330, 0.45); },
   roar: () => { tone(130, 0.7, 'sawtooth', 0.1, 55); tone(95, 0.7, 'square', 0.04, 45); },
   hurt: () => tone(320, 0.18, 'square', 0.09, 140),
   buy: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.16, 'triangle', 0.1, null, i * 0.08)),
@@ -151,9 +152,9 @@ const WEAPONS = [
   { n: 'Pocket Knife', d: 5 }, { n: 'Spear', d: 12 }, { n: 'Sword', d: 26 }, { n: 'Battle Axe', d: 55 }, { n: 'Thunder Hammer', d: 120 },
 ];
 const S = { money: 0, cash: 0, stock: { wood: 0, meat: 0 }, bag: { wood: 0, meat: 0 }, bought: new Set(), meatKnown: false };
-const stats = { axe: 0, weapon: 0, bagCap: 10, maxHp: 100, speed: 7.5, spawnEvery: 9, extraBuy: 0, woodMult: 1, meatMult: 1, houseMult: 1, larry: false, hannah: false, crew: 1, won: false, belt: 0, fire: false };
-const woodPrice = () => Math.round(4 * stats.woodMult * stats.houseMult);
-const meatPrice = () => Math.round(15 * stats.meatMult * stats.houseMult);
+const stats = { axe: 0, weapon: 0, bagCap: 10, maxHp: 100, speed: 7.5, spawnEvery: 9, extraBuy: 0, woodMult: 1, meatMult: 1, houseMult: 1, larry: false, hannah: false, crew: 1, won: false, belt: 0, fire: false, fireMeat: 1, fireWood: 1 };
+const woodPrice = () => Math.round(4 * stats.woodMult * stats.houseMult * stats.fireWood);
+const meatPrice = () => Math.round(15 * stats.meatMult * stats.houseMult * stats.fireMeat);
 const bagCount = () => S.bag.wood + S.bag.meat;
 
 // ================= ground =================
@@ -450,8 +451,95 @@ const BEAR_KINDS = {
   black:   { name: 'Black Bear',   color: 0x2b2421, s: 1.05, hp: 85,  dmg: 12, speed: 5.6, meat: [2, 3],   zone: [85, 140],  count: 7, respawn: 30 },
   grizzly: { name: 'Grizzly',      color: 0x8c6c46, s: 1.45, hp: 240, dmg: 22, speed: 6.0, meat: [4, 6],   zone: [128, 178], count: 5, respawn: 40 },
   golden:  { name: 'Golden Bear',  color: 0xf0c02a, s: 1.8,  hp: 700, dmg: 34, speed: 6.4, meat: [10, 12], zone: [160, 185], count: 1, respawn: 150, coins: 6 },
+  // other forest monsters
+  bat:     { name: 'Bat Monster',  model: 'bat',   icon: '🦇', color: 0x3a1f4a, s: 0.9, hp: 18,  dmg: 4,  speed: 7.5, meat: [0, 1], zone: [36, 110],  count: 8, respawn: 20, coins: 1, coinVal: 15, fly: true },
+  wolf:    { name: 'Wolf',         model: 'wolf',  icon: '🐺', color: 0x6a6a72, s: 0.95, hp: 45, dmg: 8,  speed: 7.2, meat: [1, 2], zone: [55, 130],  count: 6, respawn: 25 },
+  deer:    { name: 'Deer Monster', model: 'deer',  icon: '🦌', color: 0x4a3020, s: 1.1, hp: 70,  dmg: 11, speed: 7.8, meat: [2, 4], zone: [70, 150],  count: 6, respawn: 30 },
+  owl:     { name: 'Owl Monster',  model: 'owl',   icon: '🦉', color: 0x7a5a36, s: 1.3, hp: 55,  dmg: 9,  speed: 6.8, meat: [1, 2], zone: [60, 160],  count: 6, respawn: 30, coins: 2, coinVal: 25, fly: true, hoot: true },
+  troll:   { name: 'Forest Troll', model: 'troll', icon: '👹', color: 0x5a8a3a, s: 1.5, hp: 420, dmg: 28, speed: 4.6, meat: [3, 5], zone: [140, 185], count: 3, respawn: 60, coins: 4, coinVal: 80 },
 };
+function makeMonsterModel(k) {
+  const g = new THREE.Group(), s = k.s, c = k.color, fur = mat(c), legs = [];
+  const eyes = (parent, y, z, x = 0.14, col = 0xff2020) => { for (const sx of [-x, x]) parent.add(at(box(0.1 * s, 0.1 * s, 0.05 * s, glow(col)), sx * s, y * s, z * s)); };
+  const leg = (x, y, z, w, h) => { const p = new THREE.Group(); p.position.set(x * s, y * s, z * s); p.add(at(box(w * s, h * s, w * s, c), 0, -h / 2 * s, 0)); g.add(p); legs.push(p); };
+  let head, body, wings = null, headZ;
+  if (k.model === 'bat') {
+    body = sph(0.5 * s, c, 10); g.add(body);
+    head = new THREE.Group(); headZ = 0.45 * s; head.position.set(0, 0.35 * s, headZ); g.add(head);
+    head.add(sph(0.35 * s, c, 10));
+    for (const x of [-0.18, 0.18]) { const e = cone(0.1 * s, 0.35 * s, c, 4); head.add(at(e, x * s, 0.4 * s, 0)); }
+    eyes(head, 0.08, 0.32, 0.12);
+    for (const x of [-0.07, 0.07]) head.add(at(box(0.04 * s, 0.12 * s, 0.04 * s, 0xffffff), x * s, -0.2 * s, 0.28 * s));
+    wings = [];
+    for (const sx of [-1, 1]) {
+      const w = new THREE.Group(); w.position.set(sx * 0.4 * s, 0.1 * s, 0); g.add(w);
+      w.add(at(box(1.5 * s, 0.05 * s, 0.9 * s, 0x2a1236), sx * 0.75 * s, 0, 0));
+      w.add(at(box(0.1 * s, 0.08 * s, 1.0 * s, 0x1a0a22), sx * 1.4 * s, 0, 0));
+      wings.push(w);
+    }
+  } else if (k.model === 'wolf') {
+    body = sph(1, c, 10); body.scale.set(0.55 * s, 0.55 * s, 1.15 * s); body.position.y = 1.05 * s; g.add(body);
+    head = new THREE.Group(); headZ = 1.15 * s; head.position.set(0, 1.4 * s, headZ); g.add(head);
+    head.add(box(0.5 * s, 0.45 * s, 0.5 * s, c));
+    head.add(at(box(0.28 * s, 0.22 * s, 0.4 * s, 0x8a8a92), 0, -0.1 * s, 0.4 * s));
+    head.add(at(box(0.1 * s, 0.08 * s, 0.06 * s, 0x111111), 0, -0.02 * s, 0.6 * s));
+    for (const x of [-0.16, 0.16]) head.add(at(cone(0.09 * s, 0.3 * s, c, 4), x * s, 0.36 * s, -0.05 * s));
+    eyes(head, 0.08, 0.26, 0.13, 0xffd020);
+    const tail = box(0.15 * s, 0.15 * s, 0.8 * s, c); tail.rotation.x = 0.6; g.add(at(tail, 0, 1.25 * s, -1.3 * s));
+    for (const [x, z] of [[-0.3, 0.7], [0.3, 0.7], [-0.3, -0.7], [0.3, -0.7]]) leg(x, 0.85, z, 0.2, 0.85);
+  } else if (k.model === 'deer') {
+    body = sph(1, c, 10); body.scale.set(0.6 * s, 0.65 * s, 1.25 * s); body.position.y = 1.65 * s; g.add(body);
+    g.add(at(box(0.35 * s, 0.9 * s, 0.35 * s, c), 0, 2.2 * s, 1.0 * s));
+    head = new THREE.Group(); headZ = 1.25 * s; head.position.set(0, 2.65 * s, headZ); g.add(head);
+    head.add(box(0.42 * s, 0.42 * s, 0.75 * s, c));
+    head.add(at(box(0.1 * s, 0.08 * s, 0.05 * s, 0x111111), 0, -0.05 * s, 0.4 * s));
+    eyes(head, 0.08, 0.2, 0.17);
+    // big spooky antlers
+    const bone = 0xe8dcc0;
+    for (const sx of [-1, 1]) {
+      const a = box(0.08 * s, 1.0 * s, 0.08 * s, bone); a.rotation.z = -sx * 0.5; head.add(at(a, sx * 0.4 * s, 0.6 * s, -0.1 * s));
+      for (let i = 0; i < 3; i++) { const t = box(0.06 * s, 0.5 * s, 0.06 * s, bone); t.rotation.z = sx * 0.4; t.rotation.x = 0.3; head.add(at(t, sx * (0.5 + i * 0.12) * s, (0.6 + i * 0.2) * s, (0.05 - i * 0.05) * s)); }
+    }
+    g.add(at(box(0.25 * s, 0.3 * s, 0.1 * s, 0xf2ead8), 0, 1.9 * s, -1.25 * s));
+    for (const [x, z] of [[-0.3, 0.8], [0.3, 0.8], [-0.3, -0.8], [0.3, -0.8]]) leg(x, 1.3, z, 0.17, 1.3);
+  } else if (k.model === 'owl') {
+    body = sph(1, c, 12); body.scale.set(0.55 * s, 0.7 * s, 0.5 * s); g.add(body);
+    g.add(at(sph(0.38 * s, 0xd8c8a0, 10), 0, -0.15 * s, 0.25 * s)); // light belly
+    head = new THREE.Group(); headZ = 0.1 * s; head.position.set(0, 0.75 * s, headZ); g.add(head);
+    head.add(sph(0.45 * s, c, 12));
+    // big glowing owl eyes
+    for (const x of [-0.18, 0.18]) {
+      head.add(at(cyl(0.17 * s, 0.17 * s, 0.06 * s, 0xf2e6c0, 14), x * s, 0.05 * s, 0.38 * s).rotateX(Math.PI / 2));
+      head.add(at(cyl(0.12 * s, 0.12 * s, 0.07 * s, glow(0xffb000), 14), x * s, 0.05 * s, 0.4 * s).rotateX(Math.PI / 2));
+      head.add(at(cyl(0.06 * s, 0.06 * s, 0.08 * s, glow(0x111111), 10), x * s, 0.05 * s, 0.42 * s).rotateX(Math.PI / 2));
+    }
+    const beak = cone(0.06 * s, 0.18 * s, 0xe0a020, 4); beak.rotation.x = Math.PI; head.add(at(beak, 0, -0.1 * s, 0.44 * s));
+    for (const sx of [-1, 1]) { const tuft = cone(0.08 * s, 0.3 * s, 0x3a2a1a, 4); tuft.rotation.z = -sx * 0.4; head.add(at(tuft, sx * 0.3 * s, 0.42 * s, 0)); }
+    for (const x of [-0.15, 0.15]) g.add(at(box(0.08 * s, 0.2 * s, 0.15 * s, 0xe0a020), x * s, -0.75 * s, 0.1 * s)); // claws
+    wings = [];
+    for (const sx of [-1, 1]) {
+      const w = new THREE.Group(); w.position.set(sx * 0.45 * s, 0.2 * s, 0); g.add(w);
+      w.add(at(box(1.3 * s, 0.08 * s, 0.7 * s, 0x5a4026), sx * 0.65 * s, 0, 0));
+      w.add(at(box(0.5 * s, 0.06 * s, 0.8 * s, 0x3a2a1a), sx * 1.2 * s, 0, -0.05 * s));
+      wings.push(w);
+    }
+  } else { // troll
+    body = box(1.4 * s, 1.6 * s, 1.0 * s, c); body.position.y = 2.2 * s; g.add(body);
+    g.add(at(box(1.45 * s, 0.4 * s, 1.05 * s, 0x6a4a2a), 0, 1.6 * s, 0));
+    head = new THREE.Group(); headZ = 0.15 * s; head.position.set(0, 3.35 * s, headZ); g.add(head);
+    head.add(sph(0.55 * s, c, 10));
+    head.add(at(sph(0.16 * s, 0x4a7a2a, 6), 0, -0.05 * s, 0.55 * s));
+    eyes(head, 0.15, 0.48, 0.2, 0xffe020);
+    for (const x of [-0.18, 0.18]) head.add(at(cone(0.06 * s, 0.22 * s, 0xffffff, 4), x * s, -0.3 * s, 0.45 * s));
+    for (const sx of [-1, 1]) { const arm = box(0.4 * s, 1.5 * s, 0.4 * s, c); arm.rotation.x = -0.3; g.add(at(arm, sx * 0.95 * s, 2.0 * s, 0.2 * s)); }
+    const club = box(0.3 * s, 0.3 * s, 1.8 * s, 0x5a3a1a); club.rotation.x = -0.5; g.add(at(club, 0.95 * s, 1.3 * s, 1.0 * s));
+    g.add(at(sph(0.35 * s, 0x5a3a1a, 6), 0.95 * s, 1.75 * s, 1.75 * s));
+    leg(-0.4, 1.4, 0, 0.5, 1.4); leg(0.4, 1.4, 0, 0.5, 1.4);
+  }
+  return { g, head, legs, body, wings, headZ };
+}
 function makeBearModel(k) {
+  if (k.model) return makeMonsterModel(k);
   const g = new THREE.Group(), s = k.s, c = k.color;
   const furMat = k.name === 'Golden Bear' ? new THREE.MeshLambertMaterial({ color: c, emissive: 0x5a3a00 }) : mat(c);
   const body = mesh(G('bearbody', () => new THREE.SphereGeometry(1, 12, 9)), furMat); body.scale.set(1.0 * s, 0.85 * s, 1.5 * s); body.position.y = 1.35 * s; g.add(body);
@@ -468,7 +556,7 @@ function makeBearModel(k) {
     const l = mesh(G('bearleg', () => new THREE.BoxGeometry(0.45, 0.95, 0.5)), furMat); l.scale.setScalar(s); l.position.y = -0.48 * s; p.add(l);
     g.add(p); legs.push(p);
   }
-  return { g, head, legs, body };
+  return { g, head, legs, body, headZ: 1.35 * s };
 }
 const bears = [];
 function placeBear(b) {
@@ -485,6 +573,13 @@ for (const key in BEAR_KINDS) {
     placeBear(b); bears.push(b);
   }
 }
+// Only a few monsters are out in the woods at a time; the rest wait their turn.
+const MAX_MONSTERS = 8;
+function sleepMonster(b, wait) { b.alive = false; b.dieT = 1; b.m.g.visible = false; b.respawnT = wait; }
+bears.forEach(b => sleepMonster(b, rand(5, 40)));
+// start with a few easy-ish ones of different kinds, including at least one bear
+[...bears].sort(() => Math.random() - 0.5).filter(b => b.key !== 'golden' && b.key !== 'troll').slice(0, 5).forEach(placeBear);
+if (!bears.some(b => b.alive && b.key === 'brown')) placeBear(bears.find(b => b.key === 'brown'));
 function hitBear(b) {
   const dmg = WEAPONS[stats.weapon].d;
   b.hp -= dmg; b.chasing = true; b.state = 'chase';
@@ -497,8 +592,8 @@ function hitBear(b) {
     b.alive = false; b.dieT = 0.0; b.respawnT = b.k.respawn;
     const n = randInt(b.k.meat[0], b.k.meat[1]);
     for (let i = 0; i < n; i++) spawnDrop('meat', b.x + rand(-1, 1), b.z + rand(-1, 1));
-    if (b.k.coins) for (let i = 0; i < b.k.coins; i++) spawnDrop('coin', b.x + rand(-1.5, 1.5), b.z + rand(-1.5, 1.5), 150);
-    toast(`You beat the ${b.k.name}! +${n} 🍖`); say('You beat the bear! Pick up the meat.', true);
+    if (b.k.coins) for (let i = 0; i < b.k.coins; i++) spawnDrop('coin', b.x + rand(-1.5, 1.5), b.z + rand(-1.5, 1.5), b.k.coinVal || 150);
+    toast(`You beat the ${b.k.name}! +${n} 🍖`); say(n ? `You beat the ${b.k.name}! Pick up the meat.` : `You beat the ${b.k.name}!`, true);
     tone(300, 0.4, 'sawtooth', 0.08, 80);
     hpTimer = 0.6;
   }
@@ -517,12 +612,18 @@ function hurtPlayer(dmg) {
 }
 function updateBears(dt) {
   const pr = Math.hypot(player.x, player.z);
+  let aliveCount = bears.reduce((n, b) => n + (b.alive ? 1 : 0), 0);
   for (const b of bears) {
     const g = b.m.g;
     if (!b.alive) {
       if (b.dieT < 1) { b.dieT += dt * 1.6; g.rotation.z = Math.min(1, b.dieT) * Math.PI / 2; g.position.y = 0.6 * b.k.s * Math.min(1, b.dieT); }
       else if (g.visible) { g.visible = false; }
-      b.respawnT -= dt; if (b.respawnT <= 0) placeBear(b);
+      b.respawnT -= dt;
+      if (b.respawnT <= 0) {
+        // wake up only if there's room; pick a spot far from the player so nothing pops in right next to you
+        if (aliveCount < MAX_MONSTERS) { placeBear(b); aliveCount++; if (Math.hypot(b.x - player.x, b.z - player.z) < 30) sleepMonster(b, rand(3, 8)), aliveCount--; }
+        else b.respawnT = rand(5, 20);
+      }
       continue;
     }
     const dx = player.x - b.x, dz = player.z - b.z, d = Math.hypot(dx, dz);
@@ -531,7 +632,7 @@ function updateBears(dt) {
     let tx = b.wx, tz = b.wz, spd = 1.6;
     if (b.state === 'return') { tx = b.hx; tz = b.hz; spd = b.k.speed * 0.8; if (homeD < 8) b.state = 'wander'; }
     else if (player.alive && pr > 33 && (d < 15 || (b.state === 'chase' && d < 30))) {
-      if (b.state !== 'chase') { b.state = 'chase'; if (d < 22) SFX.roar(); }
+      if (b.state !== 'chase') { b.state = 'chase'; if (d < 22) (b.k.hoot ? SFX.hoot : SFX.roar)(); }
       tx = player.x; tz = player.z; spd = b.k.speed;
       if (homeD > 55) b.state = 'return';
     } else {
@@ -556,9 +657,10 @@ function updateBears(dt) {
     b.phase += dt * (moving ? spd * 1.6 : 0);
     b.m.legs.forEach((l, i) => l.rotation.x = Math.sin(b.phase + (i === 0 || i === 3 ? 0 : Math.PI)) * (moving ? 0.6 : 0));
     b.lunge = Math.max(0, b.lunge - dt * 3);
-    b.m.head.position.z = (1.35 + b.lunge * 0.5) * b.k.s;
+    b.m.head.position.z = b.m.headZ + b.lunge * 0.5 * b.k.s;
     b.m.head.rotation.x = -b.lunge * 0.5;
-    g.position.set(b.x, Math.abs(Math.sin(b.phase)) * 0.06, b.z);
+    if (b.k.fly) { b.flap = (b.flap || 0) + dt * 16; b.m.wings.forEach((w, i) => w.rotation.z = (i ? -1 : 1) * Math.sin(b.flap) * 0.7); g.position.set(b.x, 2 + Math.sin(b.flap * 0.15) * 0.5, b.z); }
+    else g.position.set(b.x, Math.abs(Math.sin(b.phase)) * 0.06, b.z);
     g.rotation.y = b.face;
   }
 }
@@ -790,7 +892,25 @@ const BUILD = {
     const flames = [];
     for (const [c, s, y] of [[0xff5a1a, 0.5, 0.75], [0xffa020, 0.35, 0.85], [0xffe060, 0.2, 0.9]]) { const f = cone(s, 1.3 * s / 0.5, glow(c), 7); f.castShadow = false; g.add(at(f, 0, y, 0)); flames.push(f); }
     const light = new THREE.PointLight(0xff8a30, 1.6, 14, 2); light.position.y = 1.5; g.add(light);
-    decor.fire = { flames, light };
+    decor.fire = { g, flames, light, power: 1.5 };
+  },
+  // "Upgrade Campfire" levels (all inside the cabin)
+  fire2() {
+    const f = decor.fire; f.g.scale.setScalar(1.4); f.power = 2.4;
+    for (let i = 0; i < 4; i++) { const l = cyl(0.1, 0.1, 1, 0x5a3a1a, 7); l.rotation.z = Math.PI / 2; l.rotation.y = i * Math.PI / 4 + 0.4; f.g.add(at(l, 0, 0.42, 0)); }
+  },
+  fire3() {
+    const f = decor.fire;
+    for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2; const leg = box(0.08, 2.2, 0.08, 0x3a3a3a); leg.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35); f.g.add(at(leg, Math.cos(a) * 0.4, 1.05, Math.sin(a) * 0.4)); }
+    f.g.add(at(cyl(0.45, 0.35, 0.5, 0x2a2a2a, 14), 0, 1.25, 0));
+    f.g.add(at(cyl(0.42, 0.42, 0.04, 0xa0522d, 14), 0, 1.48, 0));
+    decor.potSteam = true;
+  },
+  fire4() {
+    const f = decor.fire; f.power = 3.2;
+    const blues = [0x2a6aff, 0x40c0ff, 0xc8f4ff];
+    f.flames.forEach((fl, i) => fl.material = glow(blues[i]));
+    f.light.color.setHex(0x5aa8ff);
   },
   bed() {
     const g = new THREE.Group(); g.position.set(-3.8, 0, -2.6); houseInside.add(g);
@@ -882,7 +1002,9 @@ function updateBelt(dt) {
 function nameDraw(t) { return (c, w, h) => { c.fillStyle = 'rgba(0,0,0,0.55)'; roundRect(c, 4, 4, w - 8, h - 8, 16); c.fill(); c.fillStyle = '#fff'; c.font = 'bold 30px Trebuchet MS'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, w / 2, h / 2 + 2); }; }
 
 // ================= upgrade list ("GIVE IT MONEY" pads) =================
-const SLOTS = { A: [-8, 6], B: [-13.5, 6], C: [-19, 6], D: [-8, 12.5], E: [-13.5, 12.5], J: [-19.5, 13], F: [21, -2], G: [26.5, -2], H: [21, 4], I: [26.5, 4], K: [-8, 18.5], L: [-13.5, 18.5] };
+const SLOTS = { A: [-8, 6], B: [-13.5, 6], C: [-19, 6], D: [-8, 12.5], E: [-13.5, 12.5], J: [-19.5, 13], F: [21, -2], G: [26.5, -2], H: [21, 4], I: [26.5, 4], K: [-3.4, -5.4], M: [3.3, -9.6], L: [-8, 18.5] };
+const INSIDE_SLOTS = new Set(['K', 'M']);
+const FIRE = 0xff6a20;
 const PINK = 0xff7ab8;
 const GREEN = 0x3fbf4a, RED = 0xd8443a, CYAN = 0x29b6d6, BLUE = 0x3a7bd5, ORANGE = 0xf08a24, PURPLE = 0x9b59d0, GOLD = 0xffc22e;
 const UPGRADES = [
@@ -922,13 +1044,16 @@ const UPGRADES = [
   { id: 'belt1', slot: 'L', shape: 'hex', color: 0x8a8a96, name: 'Wood Conveyor', desc: 'A belt brings wood to your stand', cost: 700, apply() { BUILD.conveyor(); } },
   { id: 'belt2', req: 'belt1', slot: 'L', shape: 'hex', color: 0x8a8a96, name: 'Meat Conveyor', desc: 'The belt brings meat too', cost: 2600, apply() { stats.belt = 2; } },
   { id: 'belt3', req: 'belt2', slot: 'L', shape: 'hex', color: 0x8a8a96, name: 'Turbo Conveyor', desc: 'Belt goes super fast', cost: 8000, apply() { stats.belt = 3; } },
-  { id: 'fire', slot: 'K', shape: 'diamond', color: PINK, name: 'Campfire', desc: 'In your cabin! Heals you fast', cost: 90, apply() { stats.fire = true; BUILD.campfire(); } },
+  { id: 'fire', slot: 'M', shape: 'round', color: FIRE, name: 'Campfire', desc: 'In your cabin! Heals you fast', cost: 90, apply() { stats.fire = true; BUILD.campfire(); } },
+  { id: 'fire2', req: 'fire', slot: 'M', shape: 'round', color: FIRE, name: 'Upgrade Campfire', desc: 'Big fire! Meat sells +50%', cost: 450, apply() { stats.fireMeat = 1.5; BUILD.fire2(); } },
+  { id: 'fire3', req: 'fire2', slot: 'M', shape: 'round', color: FIRE, name: 'Upgrade Campfire', desc: 'Cooking pot! Meat sells 2x', cost: 1700, apply() { stats.fireMeat = 2; BUILD.fire3(); } },
+  { id: 'fire4', req: 'fire3', slot: 'M', shape: 'round', color: FIRE, name: 'Upgrade Campfire', desc: 'Magic blue fire! Wood +50%', cost: 6000, apply() { stats.fireWood = 1.5; BUILD.fire4(); } },
   { id: 'bed', req: 'fire', slot: 'K', shape: 'diamond', color: PINK, name: 'Cozy Bed & Rug', desc: 'Just for fun — no upgrade!', cost: 300, apply() { BUILD.bed(); } },
   { id: 'trophy', req: 'bed', slot: 'K', shape: 'diamond', color: PINK, name: 'Bear Trophy', desc: 'Just for looks — so cool!', cost: 1200, apply() { BUILD.trophy(); } },
 ];
 const ICONS = { axe1: '🪓', axe2: '🪓', axe3: '🪓', axe4: '💎', bag1: '🎒', bag2: '🎒', bag3: '🎒', bag4: '🎒', wpn1: '🔱', wpn2: '⚔️', wpn3: '⚒️', wpn4: '⚡',
   arm1: '🦺', arm2: '🛡️', arm3: '💪', boots1: '👟', boots2: '🚀', biz1: '🪧', biz2: '🏮', biz3: '📢', biz4: '🎁', wp1: '🪚', wp2: '🔨', mp1: '💨', mp2: '🍖',
-  help1: '🧔', help2: '🏹', help3: '👷', h1: '🏡', h2: '🧱', h3: '🌷', h4: '🏠', h5: '🏰', belt1: '⚙️', belt2: '🥩', belt3: '⏩', fire: '🔥', bed: '🛏️', trophy: '🐻' };
+  help1: '🧔', help2: '🏹', help3: '👷', h1: '🏡', h2: '🧱', h3: '🌷', h4: '🏠', h5: '🏰', belt1: '⚙️', belt2: '🥩', belt3: '⏩', fire: '🔥', fire2: '🔥', fire3: '🍲', fire4: '💙', bed: '🛏️', trophy: '🐻' };
 for (const u of UPGRADES) u.icon = ICONS[u.id] || '⭐';
 
 // ================= pads =================
@@ -993,10 +1118,11 @@ for (const u of UPGRADES) {
   u.pad.upgrade = u; u.pad.afford = false;
   u.pad.g.visible = false;
 }
-const sellPad = makePad({ x: 8, z: 3, shape: 'round', color: 0xf2c418, radius: 1.6, label: (c, w, h) => { c.fillStyle = 'rgba(15,20,12,0.82)'; roundRect(c, 6, 6, w - 12, h - 12, 28); c.fill(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffe14a'; c.font = 'bold 56px Trebuchet MS'; c.fillText('SELL PAD', w / 2, 70); c.fillStyle = '#fff'; c.font = '36px Trebuchet MS'; c.fillText('Puts your wood & meat', w / 2, 122); c.fillText('in the stand', w / 2, 160); },
-  top: topDraw([['🪵 SELL 🍖', 50, 128]]) });
+const sellPad = makePad({ x: 8, z: 3, shape: 'round', color: 0xf2c418, radius: 1.6, label: (c, w, h) => { c.fillStyle = 'rgba(15,20,12,0.82)'; roundRect(c, 6, 6, w - 12, h - 12, 28); c.fill(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffe14a'; c.font = 'bold 56px Trebuchet MS'; c.fillText('STAND PAD', w / 2, 70); c.fillStyle = '#fff'; c.font = '36px Trebuchet MS'; c.fillText('Sell your wood & meat', w / 2, 122); c.fillText('and get your money!', w / 2, 160); },
+  top: topDraw([['🪵 SELL 💵', 50, 128]]) });
 const cashPad = makePad({ x: 8, z: -1, shape: 'round', color: 0x2fae3a, radius: 1.4, label: null, top: topDraw([['💵 CASH', 54, 128]]) });
-cashPad.sprite = makeSprite(512, 160, 1.6, () => {}); cashPad.sprite.position.y = 2.6; cashPad.g.add(cashPad.sprite);
+cashPad.g.visible = false; // money is collected on the yellow stand pad now
+cashPad.sprite = makeSprite(512, 160, 1.6, () => {}); cashPad.sprite.position.y = 5.1; sellPad.g.add(cashPad.sprite);
 let lastCashShown = -1;
 function drawCashLabel() {
   if (Math.floor(S.cash) === lastCashShown) return; lastCashShown = Math.floor(S.cash);
@@ -1040,7 +1166,7 @@ function updatePads(dt, time) {
         tone(500 + Math.random() * 200, 0.04, 'triangle', 0.05);
       }
       if (bagCount() === 0) sellTick = 0;
-    } else if (p === cashPad) {
+    } if (p === sellPad) { // the same yellow pad also gives you your money
       cashTick -= dt;
       if (S.cash > 0 && cashTick <= 0) {
         cashTick = 0.05;
@@ -1186,7 +1312,8 @@ function updateInside(dt, time) {
   if (decor.porchRoof) decor.porchRoof.visible = !inside;
   if (decor.fire) {
     decor.fire.flames.forEach((f, i) => { f.scale.y = 1 + Math.sin(time * (9 + i * 3)) * 0.18; f.rotation.y = time * (1 + i); });
-    decor.fire.light.intensity = 1.5 + Math.sin(time * 13) * 0.25 + Math.sin(time * 7) * 0.15;
+    decor.fire.light.intensity = decor.fire.power + Math.sin(time * 13) * 0.25 + Math.sin(time * 7) * 0.15;
+    if (decor.potSteam && Math.random() < dt * 2) puff(rand(-0.2, 0.2), 2.4, -9.2, 0xeeeeee, 0.25);
   }
 }
 function updatePlayer(dt) {
@@ -1231,7 +1358,7 @@ function updatePlayer(dt) {
   // heal: fast near home, slow in the woods
   const home = Math.hypot(player.x, player.z) < 31;
   const cozy = stats.fire && isInside();
-  player.hp = Math.min(stats.maxHp, player.hp + dt * (cozy ? 60 : home ? 18 : 1.5));
+  player.hp = Math.min(stats.maxHp, player.hp + dt * (cozy ? (stats.fireWood > 1 ? 200 : 60) : home ? 18 : 1.5));
 }
 
 // ================= HUD =================
@@ -1285,10 +1412,11 @@ function currentGoal() {
   if (!player.alive) return { id: 'dead', icon: '🐻💥', text: 'Ouch! Going home…', say: 'Oh no! The bear got you. Going back home.' };
   const bear = bears.find(b => b.alive && b.state === 'chase' && Math.hypot(b.x - player.x, b.z - player.z) < 12);
   if (player.hp < stats.maxHp * 0.35 && pr > 31) return { id: 'lowhp', icon: '❤️🏠', text: 'Run home to get better!', say: 'Watch out, you are hurt! Follow the arrow and run home to get better.', target: [0, 4], urgent: true };
-  if (bear) return { id: 'bear', icon: '🐻⚔️', text: 'A bear! Fight it or run home!', say: `A bear! ${act[0].toUpperCase() + act.slice(1)} to fight it, or run home!`, urgent: true };
+  if (bear) return { id: 'bear', icon: (bear.k.icon || '🐻') + '⚔️', text: `${bear.k.name}! Fight it or run home!`, say: `Look out, a ${bear.k.name}! ${act[0].toUpperCase() + act.slice(1)} to fight it, or run home!`, urgent: true };
   if (bagCount() >= stats.bagCap) return { id: 'full', icon: '🎒➡️🟡', text: 'Backpack full! Go to the yellow pad', say: 'Your backpack is full! Follow the yellow arrow to the yellow pad. Stand on it to put your stuff in the stand.', target: [sellPad.x, sellPad.z] };
-  if (S.cash >= 10) return { id: 'cash', icon: '💵➡️🟢', text: 'Get your money on the green pad!', say: 'Someone bought your stuff and paid you! Follow the arrow to the green money pad and stand on it to get your money.', target: [cashPad.x, cashPad.z] };
+  if (S.cash >= 10) return { id: 'cash', icon: '💵➡️🟡', text: 'Get your money on the yellow pad!', say: 'Someone bought your stuff and paid you! Follow the arrow to the yellow pad by the stand, and stand on it to get your money.', target: [sellPad.x, sellPad.z] };
   const aff = UPGRADES.filter(u => u.pad.g.visible && S.money >= u.cost).sort((a, b) => a.cost - b.cost)[0];
+  if (aff && INSIDE_SLOTS.has(aff.slot)) return { id: 'buy-' + aff.id, icon: '🏠' + aff.icon + '✨', text: `Go in your house! ${aff.name}`, say: `You have enough money! Go inside your house, and stand on the ${aff.name} pad to buy it.`, target: [aff.pad.x, aff.pad.z] };
   if (aff) return { id: 'buy-' + aff.id, icon: aff.icon + '✨', text: `Buy the ${aff.name}!`, say: `You have enough money! Follow the arrow and stand on the ${aff.name} pad to buy it.`, target: [aff.pad.x, aff.pad.z] };
   const drop = nearestDrop(18);
   if (drop) return { id: 'pick', icon: drop.kind === 'meat' ? '🍖' : drop.kind === 'coin' ? '🪙' : '🪵', text: 'Walk over it to pick it up!', say: drop.kind === 'meat' ? 'Walk over the meat to pick it up!' : drop.kind === 'coin' ? 'Grab the gold coins!' : 'Walk over the logs to pick them up!', target: [drop.x, drop.z], quiet: true };
@@ -1296,7 +1424,7 @@ function currentGoal() {
   const next = UPGRADES.filter(u => u.pad.g.visible).sort((a, b) => a.cost - b.cost)[0];
   const t = nearestTree();
   if (S.stock.wood + S.stock.meat > 0 && S.money < 10 && S.bought.size === 0) return { id: 'wait', icon: '🧍🏪', text: 'A customer is coming! Chop more trees!', say: `Your wood is in the stand. A customer will walk up and buy it. Chop more trees while you wait! Walk to a tree and ${act}.`, target: t ? [t.x, t.z] : null };
-  return { id: 'chop', icon: '🌲🪓', text: 'Chop a tree!', say: `Follow the arrow to a tree, and ${act} to chop it down.` + (next ? ` You are saving up for the ${next.name}.` : ''), target: t ? [t.x, t.z] : null, quiet: true };
+  return { id: 'chop', icon: '🌲🪓', text: 'Chop a tree!', say: `Follow the yellow arrow. Walk up to the tree. Then ${act} to chop it down.` + (next ? ` You are saving up for the ${next.name}.` : ''), target: t ? [t.x, t.z] : null, quiet: true };
 }
 // the big yellow arrow floating over where to go, and a pointer by your feet
 const guideArrow = new THREE.Group(); scene.add(guideArrow);
