@@ -10097,7 +10097,7 @@ function gbToggle(force){
   gbBuild();GB.open=force!=null?force:!GB.open;
   document.getElementById('gb').style.display=GB.open?'block':'none';
   if(GB.open){unlockMouse();for(const k in keys)keys[k]=false;GB.screen='menu';GB.sel=0;gbDraw();[784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.07,'square',.1),i*80));}
-  else{GB.snake=null;huntStop();if(CB.b&&!CB.b.over&&CB.net)CB.net.roomSend('cb'+CB.code,{quit:1});cbNetStop();CB.b=null;const l=document.getElementById('gb-lcd');if(l)l.style.padding='';if((S.running&&!S.camUp)||playActive)lockMouse();}
+  else{GB.snake=null;huntStop();if(CB.bossFight){CB.bossFight=false;if(HUNT.boss)huntBossRemove();}if(CB.b&&!CB.b.over&&CB.net)CB.net.roomSend('cb'+CB.code,{quit:1});cbNetStop();CB.b=null;const l=document.getElementById('gb-lcd');if(l)l.style.padding='';if((S.running&&!S.camUp)||playActive)lockMouse();}
 }
 function gbMsg(t){const lcd=document.getElementById('gb-lcd');if(!lcd)return;let m=lcd.querySelector('.msg');if(!m){m=document.createElement('div');m.className='msg';lcd.appendChild(m);}
   m.textContent=t;m.style.display='block';clearTimeout(gbMsg.t);gbMsg.t=setTimeout(()=>{m.style.display='none';},2200);}
@@ -10244,7 +10244,7 @@ function huntStart(){
   GB.screen='hunt';GB.hk={};
   document.getElementById('gb').classList.add('gb-big');
   const lcd=document.getElementById('gb-lcd');
-  lcd.innerHTML='<div id="hunt-wrap" style="position:absolute;inset:0;cursor:crosshair"><button onclick="cbMenu()" onmousedown="event.stopPropagation()" style="position:absolute;right:3px;top:3px;z-index:2;padding:2px 6px;border:2px solid #fff;border-radius:6px;background:#c8102e;color:#fff;font:bold 10px \'Courier New\',monospace;cursor:pointer;box-shadow:0 2px 0 #600">⚔️ BATTLE</button><button onclick="huntBookShow(true)" onmousedown="event.stopPropagation()" style="position:absolute;left:3px;top:3px;z-index:2;padding:2px 6px;border:2px solid #fff;border-radius:6px;background:#1f5fbf;color:#fff;font:bold 10px \'Courier New\',monospace;cursor:pointer;box-shadow:0 2px 0 #0a2a60">📖 MY CREATURES</button><div id="hunt-hud" style="position:absolute;left:4px;top:24px;right:4px;font-size:10px;color:#fff;text-shadow:0 0 3px #000;pointer-events:none"></div><div id="hunt-msg" style="position:absolute;left:4px;right:4px;bottom:4px;text-align:center;font-size:11px;color:#fff;text-shadow:0 0 3px #000;pointer-events:none"></div><div style="position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border:2px solid rgba(255,255,255,.8);border-radius:50%;pointer-events:none"></div></div>';
+  lcd.innerHTML='<div id="hunt-wrap" style="position:absolute;inset:0;cursor:crosshair"><button onclick="cbMenu()" onmousedown="event.stopPropagation()" style="position:absolute;right:3px;top:3px;z-index:2;padding:2px 6px;border:2px solid #fff;border-radius:6px;background:#c8102e;color:#fff;font:bold 10px \'Courier New\',monospace;cursor:pointer;box-shadow:0 2px 0 #600">⚔️ BATTLE</button><button onclick="huntBookShow(true)" onmousedown="event.stopPropagation()" style="position:absolute;left:3px;top:3px;z-index:2;padding:2px 6px;border:2px solid #fff;border-radius:6px;background:#1f5fbf;color:#fff;font:bold 10px \'Courier New\',monospace;cursor:pointer;box-shadow:0 2px 0 #0a2a60">📖 MY CREATURES</button><button id="hunt-fight" onclick="huntBossFight()" onmousedown="event.stopPropagation()" style="display:none;position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:2;padding:4px 12px;border:2px solid #fff;border-radius:8px;background:linear-gradient(#d14dff,#7a1fbf);color:#fff;font:bold 12px \'Courier New\',monospace;cursor:pointer;box-shadow:0 0 12px #b84dff;animation:blink 1s infinite">⚔️ FIGHT IT!</button><div id="hunt-hud" style="position:absolute;left:4px;top:24px;right:4px;font-size:10px;color:#fff;text-shadow:0 0 3px #000;pointer-events:none"></div><div id="hunt-msg" style="position:absolute;left:4px;right:4px;bottom:4px;text-align:center;font-size:11px;color:#fff;text-shadow:0 0 3px #000;pointer-events:none"></div><div style="position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border:2px solid rgba(255,255,255,.8);border-radius:50%;pointer-events:none"></div></div>';
   lcd.style.padding='0';
   if(!HUNT.r){HUNT.r=new THREE.WebGLRenderer({antialias:true});HUNT.r.setPixelRatio(Math.min(2,devicePixelRatio||1));}
   if(!HUNT.scene)huntBuildWorld();
@@ -10307,12 +10307,30 @@ function huntLoop(now){
     const b=HUNT.balls[i];b.t+=dt;
     if(b.state==='fly'){
       b.v.y-=9.8*dt;b.m.position.addScaledVector(b.v,dt);b.m.rotation.x+=dt*12;
+      // 🌀 the portal Mythic
+      const B=HUNT.boss;
+      if(B&&B.state!=='leave'){
+        const bs=B.c.size*1.6,cp=B.c.g.position,bp=b.m.position;
+        if(Math.hypot(bp.x-cp.x,bp.y-(cp.y+(B.state==='down'?0:.55*bs)),bp.z-cp.z)<.6*bs+.3){
+          if(B.state==='down'){b.state='shake';b.boss=true;b.t=0;B.state='caught';B.c.g.visible=false;if(B.stars){HUNT.scene.remove(B.stars);B.stars=null;}b.m.position.set(cp.x,.12,cp.z);b.m.rotation.set(0,0,0);beep(1000,.06,'square',.12);continue;}
+          if(B.state==='angry'&&B.ballFight){B.hp--;beep(160,.1,'sawtooth',.15);huntSay(B.hp>0?`💥 Hit! ${B.hp} more!`:'💥 KNOCKED IT DOWN!',1.5);if(B.hp<=0)huntBossDown();}
+          else huntSay(`🛡️ ${B.c.name} is too strong! Click ⚔️ FIGHT IT! first!`,2.2);
+          HUNT.scene.remove(b.m);HUNT.balls.splice(i,1);continue;
+        }
+      }
       let hit=null;for(const c of HUNT.creatures){if(c.caught)continue;const cp=c.g.position,r=.55*c.size+.15;if(Math.hypot(b.m.position.x-cp.x,b.m.position.y-(cp.y+.55*c.size),b.m.position.z-cp.z)<r){hit=c;break;}}
       if(hit){b.state='shake';b.c=hit;b.t=0;hit.caught=true;hit.g.visible=false;b.m.position.set(hit.g.position.x,.12,hit.g.position.z);b.m.rotation.set(0,0,0);beep(1000,.06,'square',.12);}
       else if(b.m.position.y<.1||b.t>4){HUNT.scene.remove(b.m);HUNT.balls.splice(i,1);}
     } else if(b.state==='shake'){
       b.m.rotation.z=Math.sin(b.t*14)*.4*(b.t<2.4?1:0);
       if(Math.floor(b.t/.8)!==Math.floor((b.t-dt)/.8)&&b.t<2.4)beep(300,.06,'square',.08);
+      if(b.t>=2.4&&b.boss){ // caught the portal Mythic: a sure thing!
+        const c=HUNT.boss.c,book=huntBook(),seen=book.some(x=>x.name===c.name);book.push({name:c.name,rar:4,seed:c.seed,at:Date.now()});huntSave(book);
+        huntSay(`🌟 YOU CAUGHT THE MYTHIC ${c.name}!${seen?'':' · NEW!'}`,4.5);
+        [523,659,784,1047,1319,1568].forEach((f,j)=>setTimeout(()=>beep(f,.14,'triangle',.2),j*100));
+        toast(`🌟 ${tsGetName()} caught the portal Mythic: ${c.name}!`,4000);
+        HUNT.scene.remove(b.m);HUNT.balls.splice(i,1);HUNT.boss.state='leave';HUNT.boss.t=1;continue;
+      }
       if(b.t>=2.4){
         const c=b.c,R=RARITY[c.rar];
         if(Math.random()<R.catchP){ // caught!
@@ -10330,12 +10348,95 @@ function huntLoop(now){
       }
     }
   }
+  // 🌀 a Mythic comes out of a portal every 2 minutes
+  if(!HUNT.boss){portalT-=dt;if(portalT<=0)huntPortalOpen();}
+  huntBossTick(dt,t);
+  const fb=document.getElementById('hunt-fight');
+  if(fb){const B=HUNT.boss,show=B&&B.state==='angry'&&!B.ballFight;fb.style.display=show?'block':'none';}
   // HUD
-  const book=huntBook();
-  document.getElementById('hunt-hud').innerHTML=`⚾ CREATURE BALLS: ∞ · 📖 CAUGHT: ${book.length}<br><span style="opacity:.8">ARROWS/WASD move · CLICK = throw · B = back</span>`;
+  const book=huntBook(),B=HUNT.boss;
+  const pinfo=B?(B.state==='down'?`💫 THROW A BALL! ${Math.ceil(B.downT)}s`:B.state==='angry'?`🌀 MYTHIC: ${B.c.name}${B.ballFight?' · '+B.hp+' hits left':''}`:'🌀 ...'):`🌀 next portal ${Math.floor(portalT/60)}:${String(Math.floor(portalT%60)).padStart(2,'0')}`;
+  document.getElementById('hunt-hud').innerHTML=`⚾ BALLS: ∞ · 📖 CAUGHT: ${book.length}<br><span style="color:#e6b3ff">${pinfo}</span><br><span style="opacity:.8">ARROWS/WASD move · CLICK = throw</span>`;
   HUNT.msgT-=dt;document.getElementById('hunt-msg').textContent=HUNT.msgT>0?HUNT.msg:'';
   HUNT.r.render(HUNT.scene,cam);
 }
+// ═══ 🌀 MYTHIC PORTALS ═══
+// Every 2 minutes of hunting, a portal opens and a Mythic creature comes out. It's too strong to catch,
+// so you have to FIGHT it first (a battle with your team, or if you have no creatures yet, hit it with balls).
+// Beat it and it falls down for 10 seconds: throw a Creature Ball at it then to catch it for sure!
+const PORTAL_EVERY=120,PORTAL_WAIT=60,BOSS_DOWN=10;
+let portalT=PORTAL_EVERY;
+function huntPortalOpen(){
+  let seed,c;do{seed=(Math.random()*4294967295)>>>0;c=huntMakeCreature(seed);}while(c.rar!==4);
+  const fx=-Math.sin(HUNT.yaw),fz=-Math.cos(HUNT.yaw),px=HUNT.x+fx*11,pz=HUNT.z+fz*11;
+  // the swirling portal
+  const portal=new THREE.Group();
+  const ring=mesh(new THREE.TorusGeometry(2.2,.18,12,48),new THREE.MeshStandardMaterial({color:0xb84dff,emissive:0x8a2be2,emissiveIntensity:2.2}),0,0,0,portal);
+  const disc=mesh(new THREE.CircleGeometry(2.05,40),new THREE.MeshBasicMaterial({color:0x2a0050,transparent:true,opacity:.85,side:THREE.DoubleSide}),0,0,0,portal);
+  const swirl=mesh(new THREE.RingGeometry(.3,2,40,1,0,Math.PI*1.4),new THREE.MeshBasicMaterial({color:0xd27bff,transparent:true,opacity:.6,side:THREE.DoubleSide}),0,0,.02,portal);
+  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:sparkTex(),color:0xc070ff,transparent:true,opacity:.7,depthWrite:false,blending:THREE.AdditiveBlending}));glow.scale.set(7,7,1);portal.add(glow);
+  portal.position.set(px,2.6,pz);portal.rotation.y=HUNT.yaw;portal.scale.setScalar(.01);HUNT.scene.add(portal);
+  c.g.scale.setScalar(.01);c.g.position.set(px,1,pz);HUNT.scene.add(c.g);
+  HUNT.boss={c,portal,swirl,x:px,z:pz,state:'coming',t:0,hp:10,stars:null};
+  huntSay(`🌀 A PORTAL OPENED! ${c.name} (MYTHIC) came out! Click ⚔️ FIGHT IT!`,5);
+  [220,330,440,660,880].forEach((f,i)=>setTimeout(()=>beep(f,.25,'sawtooth',.14),i*120));
+  toast(`🌀 A Mythic creature came out of a portal in ${tsGetName()}'s Creature Hunt!`,3000);
+}
+function huntBossTick(dt,t){
+  const B=HUNT.boss;if(!B)return;
+  B.t+=dt;const c=B.c,size=c.size*1.6;
+  B.portal.rotation.z+=dt*.5;B.swirl.rotation.z-=dt*3;
+  if(B.state==='coming'){ // the portal grows, then the creature floats out of it
+    const k=Math.min(1,B.t/2.2);B.portal.scale.setScalar(Math.min(1,B.t*1.5));c.g.scale.setScalar(size*Math.max(.01,k));
+    c.g.position.set(B.x,1+Math.sin(t*2)*.2,B.z);if(k>=1){B.state='angry';B.t=0;}
+  } else if(B.state==='angry'){ // floating in front of its portal, waiting for a fight
+    c.g.position.set(B.x+Math.sin(t*.8)*2.2,1.2+Math.sin(t*2)*.3,B.z+Math.cos(t*.6)*1.2);c.g.rotation.y=Math.atan2(HUNT.x-c.g.position.x,HUNT.z-c.g.position.z);
+    c.g.userData.body.children[0].material.emissive.setHSL((t*.2)%1,.8,.5);
+    if(B.t>PORTAL_WAIT){huntBossLeave(`${c.name} got bored and went back into the portal...`);}
+  } else if(B.state==='down'){ // knocked down! throw a ball NOW
+    B.downT-=dt;
+    c.g.position.set(B.x,.5*size*.4,B.z);c.g.rotation.set(0,c.g.rotation.y,Math.PI/2);
+    if(B.stars){B.stars.rotation.y+=dt*4;B.stars.position.copy(c.g.position).add(new THREE.Vector3(0,size*.9,0));}
+    if(B.downT<=0){c.g.rotation.set(0,0,0);huntBossLeave(`${c.name} got back up and escaped into the portal!`);}
+  } else if(B.state==='leave'){
+    const k=Math.min(1,B.t/1.6);c.g.scale.setScalar(size*(1-k)+.01);c.g.position.lerp(B.portal.position,dt*3);B.portal.scale.setScalar(Math.max(.01,1-Math.max(0,B.t-1)*1.2));
+    if(B.t>1.9)huntBossRemove();
+  }
+}
+function huntBossLeave(msg){const B=HUNT.boss;if(!B)return;B.state='leave';B.t=0;if(B.stars){HUNT.scene.remove(B.stars);B.stars=null;}huntSay('🌀 '+msg,4);beep(300,.4,'sine',.12,120);}
+function huntBossRemove(){const B=HUNT.boss;if(!B)return;HUNT.scene.remove(B.c.g);HUNT.scene.remove(B.portal);if(B.stars)HUNT.scene.remove(B.stars);HUNT.boss=null;portalT=PORTAL_EVERY;}
+// you won the fight: it falls down for 10 seconds
+function huntBossDown(){
+  const B=HUNT.boss;if(!B)return;
+  B.state='down';B.downT=BOSS_DOWN;B.t=0;
+  const stars=new THREE.Group();for(let i=0;i<5;i++){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:sparkTex(),color:0xffee55,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));const a=i/5*Math.PI*2;s.position.set(Math.cos(a)*.8,0,Math.sin(a)*.8);s.scale.set(.5,.5,1);stars.add(s);}
+  HUNT.scene.add(stars);B.stars=stars;
+  huntSay(`💫 ${B.c.name} FELL DOWN! THROW A CREATURE BALL NOW! (10s)`,4);
+  [523,659,784].forEach((f,i)=>setTimeout(()=>beep(f,.12,'square',.15),i*90));
+}
+// ⚔️ FIGHT IT!
+function huntBossFight(){
+  const B=HUNT.boss;if(!B||B.state!=='angry')return;
+  const mine=cbMyCreatures();
+  if(!mine.length){huntSay(`You have no creatures yet! Hit ${B.c.name} with Creature Balls to knock it down! (${B.hp} hits)`,4);B.ballFight=true;return;}
+  if(!CB.pick.length||CB.pick.some(s=>!mine.find(c=>c.seed===s)))CB.pick=mine.slice(0,3).map(c=>c.seed);
+  huntStop();document.getElementById('gb').classList.add('gb-big');GB.screen='cb';CB.screen='battle';CB.mode='cpu';
+  const lcd=cbLcd();lcd.style.padding='6px';
+  CB.bossFight=true;
+  cbStartBattle(cbMyTeam(),[{seed:B.c.seed,name:B.c.name,rar:4}],'the Mythic','cpu');
+  const f=CB.b.B[0];f.max=Math.round(f.max*1.8);f.hp=f.max;f.atk=Math.round(f.atk*1.15); // portal Mythics are extra tough
+  CB.b.log=[`🌀 ${B.c.name} wants to fight! Pick a move!`];cbDraw();
+}
+// back from the boss battle
+function huntBossBattleOver(won){
+  CB.bossFight=false;CB.b=null;
+  setTimeout(()=>{
+    huntStart();
+    if(!HUNT.boss)return;
+    if(won)huntBossDown();else huntBossLeave(`${HUNT.boss.c.name} won the fight and flew back into the portal!`);
+  },1800);
+}
+
 // 📖 every creature you've caught, rarest first
 function huntBookShow(fromHunt){
   if(GB.screen==='hunt')huntStop();
@@ -10550,6 +10651,10 @@ function cbResolve(){
 function cbEnd(won,msg){
   const b=CB.b;if(!b)return;b.over=true;
   if(won)[523,659,784,1047,1319].forEach((f,i)=>setTimeout(()=>beep(f,.12,'triangle',.2),i*100));else[330,262,196].forEach((f,i)=>setTimeout(()=>beep(f,.2,'sine',.15),i*160));
+  if(CB.bossFight){ // 🌀 the portal Mythic: back to the meadow
+    cbLcd().innerHTML=`<div style="text-align:center;margin-top:44px;font-size:14px">${won?`💫 YOU BEAT IT!<br><br>It's falling down...<br>GET READY TO THROW!`:'💨 The Mythic won...<br><br>It\'s flying back<br>into the portal!'}</div>`;
+    huntBossBattleOver(won);return;
+  }
   cbLcd().innerHTML=`<div style="text-align:center;margin-top:30px;font-size:16px">${won?'🏆':'💫'}<br>${msg}</div><div style="font-size:9px;text-align:center;margin:8px 0">${b.log.slice(-2).join('<br>')}</div>`+cbBtn('⚔️ BATTLE AGAIN','cbNetStop();cbMenu()')+cbBtn('🔍 BACK TO THE HUNT','cbBack()');
   if(b.mode!=='cpu')setTimeout(()=>{if(CB.b===b)cbNetStop();},500);
 }
@@ -10557,6 +10662,7 @@ function cbRun(){
   const b=CB.b;if(!b||b.over)return;
   if(b.mode!=='cpu'&&CB.net)CB.net.roomSend('cb'+CB.code,{quit:1});
   b.over=true;beep(300,.1,'square',.1);gbMsg('🏃 You got away safely!');
+  if(CB.bossFight){huntBossBattleOver(false);return;} // (the Mythic goes back into its portal)
   CB.b=null;cbNetStop();setTimeout(cbMenu,300);
 }
 
