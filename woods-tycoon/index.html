@@ -12,7 +12,11 @@
   #money small { display: block; font-size: 15px; color: #ffe27a; text-shadow: none; font-weight: normal; margin-top: 2px; }
   #info { top: 14px; right: 14px; font-size: 15px; line-height: 1.55; min-width: 230px; }
   #info b { color: #ffd34d; }
-  #tip { top: 14px; left: 50%; transform: translateX(-50%); font-size: 17px; text-align: center; max-width: 46vw; color: #fffbe0; }
+  #tip { top: 14px; left: 50%; transform: translateX(-50%); font-size: 22px; font-weight: bold; max-width: 46vw; color: #fffbe0; display: flex; align-items: center; gap: 12px; border-color: #ffd34d; }
+  #tipIcon { font-size: 46px; line-height: 1; white-space: nowrap; }
+  #sayAgain { font-size: 30px; background: #ffd34d; border: 0; border-radius: 50%; width: 54px; height: 54px; cursor: pointer; flex: none; box-shadow: 0 4px 0 #a07a10; }
+  #sayAgain:active { transform: translateY(3px); box-shadow: 0 1px 0 #a07a10; }
+  #voiceBtn { background: #2a5a8a !important; }
   #hpwrap { bottom: 18px; left: 50%; transform: translateX(-50%); width: 320px; padding: 6px; }
   #hpbar { height: 18px; border-radius: 9px; background: linear-gradient(#ff6b5b, #c7261a); width: 100%; transition: width 0.15s; }
   #hptext { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: bold; color: #fff; text-shadow: 0 1px 2px #000; }
@@ -34,13 +38,14 @@
 </head>
 <body>
 <div id="money" class="panel">$0<small></small></div>
-<div id="tip" class="panel"></div>
+<div id="tip" class="panel"><span id="tipIcon"></span><span id="tipText"></span><button id="sayAgain" title="Say it again (R key or Y button)">🔊</button></div>
 <div id="info" class="panel"></div>
 <div id="hpwrap" class="panel"><div id="hpbar"></div><div id="hptext"></div></div>
 <div id="controls" class="panel">
   <b>WASD</b> move &nbsp; <b>Click / Space</b> chop &amp; fight<br>
   <b>Right-drag</b> or <b>← →</b> turn camera &nbsp; <b>Wheel</b> zoom<br>
-  <button id="reset">Start over</button>
+  🎮 <b>Controller:</b> left stick move, right stick look, <b>A</b>/<b>RT</b> chop &amp; fight, <b>LB</b>/<b>RB</b> zoom<br>
+  <button id="voiceBtn">🔊 Voice: ON</button> <button id="reset">Start over</button>
 </div>
 <div id="toasts"></div>
 <div id="flash"></div>
@@ -52,7 +57,8 @@
      🏪 Put it in your stand — <b>customers walk up the road</b> and buy it!<br>
      💵 Collect the cash, then stand on the <b>GIVE IT MONEY</b> pads to upgrade.</p>
   <p>Can you turn your cabin into a <b>Golden Mansion</b>?</p>
-  <button id="play">PLAY</button>
+  <button id="play">▶️ PLAY</button>
+  <p style="font-size:15px;opacity:.8">🔊 Turn your sound on — a voice will tell you what to do!<br>🎮 Press <b>A</b> on your controller to start.</p>
 </div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -492,7 +498,7 @@ function hitBear(b) {
     const n = randInt(b.k.meat[0], b.k.meat[1]);
     for (let i = 0; i < n; i++) spawnDrop('meat', b.x + rand(-1, 1), b.z + rand(-1, 1));
     if (b.k.coins) for (let i = 0; i < b.k.coins; i++) spawnDrop('coin', b.x + rand(-1.5, 1.5), b.z + rand(-1.5, 1.5), 150);
-    toast(`You beat the ${b.k.name}! +${n} 🍖`);
+    toast(`You beat the ${b.k.name}! +${n} 🍖`); say('You beat the bear! Pick up the meat.', true);
     tone(300, 0.4, 'sawtooth', 0.08, 80);
     hpTimer = 0.6;
   }
@@ -1004,7 +1010,7 @@ function refreshPads() {
 function buy(u) {
   S.money -= u.cost; S.bought.add(u.id);
   u.apply(true);
-  SFX.buy(); toast(`✨ ${u.name}! ${u.desc}`);
+  SFX.buy(); toast(`✨ ${u.name}! ${u.desc}`); say(`Yay! You got the ${u.name}!`, true);
   burst(u.pad.x, 1, u.pad.z, u.color, 20, 5);
   refreshPads(); save();
 }
@@ -1022,7 +1028,7 @@ function updatePads(dt, time) {
       const u = p.upgrade;
       if (p.t > 0.35) {
         if (S.money >= u.cost) buy(u);
-        else if (!p.warned) { p.warned = true; SFX.nope(); toast(`Need ${fmt(u.cost - S.money)} more for ${u.name}`); }
+        else if (!p.warned) { p.warned = true; SFX.nope(); toast(`Need ${fmt(u.cost - S.money)} more for ${u.name}`); sayNope(u); }
       }
     } else if (p === sellPad) {
       sellTick -= dt;
@@ -1107,6 +1113,35 @@ addEventListener('mousemove', e => {
 });
 cvs.addEventListener('wheel', e => { camDist = Math.max(6, Math.min(30, camDist + Math.sign(e.deltaY) * 1.5)); e.preventDefault(); }, { passive: false });
 
+// ================= game controller (Xbox / PlayStation / Switch pads) =================
+const pad = { lx: 0, ly: 0, attack: false, connected: false };
+const deadzone = v => Math.abs(v) < 0.18 ? 0 : (v - Math.sign(v) * 0.18) / 0.82;
+let padPrev = [];
+addEventListener('gamepadconnected', e => toast('🎮 Controller connected!'));
+addEventListener('gamepaddisconnected', () => toast('🎮 Controller disconnected'));
+function pollPad(dt) {
+  const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(g => g && g.connected);
+  pad.connected = !!gp;
+  if (!gp) { pad.lx = pad.ly = 0; pad.attack = false; return; }
+  const btn = i => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.4));
+  const tapped = i => btn(i) && !padPrev[i];
+  pad.lx = deadzone(gp.axes[0] || 0); pad.ly = deadzone(gp.axes[1] || 0);
+  // right stick turns the camera
+  yaw -= deadzone(gp.axes[2] || 0) * dt * 2.6;
+  pitch = Math.max(0.12, Math.min(1.25, pitch + deadzone(gp.axes[3] || 0) * dt * 1.6));
+  // d-pad left/right also turns the camera
+  if (btn(14)) yaw += dt * 2.2;
+  if (btn(15)) yaw -= dt * 2.2;
+  // A, X, or right trigger = chop / fight
+  pad.attack = btn(0) || btn(2) || btn(7);
+  if (running && tapped(3)) sayGoal(true); // Y = say it again
+  // LB / RB (or d-pad up/down) zoom
+  if (btn(4) || btn(12)) camDist = Math.max(6, camDist - dt * 14);
+  if (btn(5) || btn(13)) camDist = Math.min(30, camDist + dt * 14);
+  // A or Start on the title screen = PLAY
+  if (!running && (tapped(0) || tapped(9))) document.getElementById('play').click();
+  padPrev = gp.buttons.map((b, i) => btn(i));
+}
 function attack() {
   if (player.cd > 0 || !player.alive) return;
   let best = null, bd = 1e9;
@@ -1166,15 +1201,20 @@ function updatePlayer(dt) {
   if (keys.KeyA) rt -= 1;
   let dx = -Math.sin(yaw) * fw + Math.cos(yaw) * rt;
   let dz = -Math.cos(yaw) * fw - Math.sin(yaw) * rt;
+  // controller: left stick moves (gentle push = walk slowly)
+  fw -= pad.ly; rt += pad.lx;
+  dx = -Math.sin(yaw) * fw + Math.cos(yaw) * rt;
+  dz = -Math.cos(yaw) * fw - Math.sin(yaw) * rt;
   const l = Math.hypot(dx, dz);
   const moving = l > 0.01;
   if (moving) {
+    const amt = Math.min(1, l);
     dx /= l; dz /= l;
-    player.x += dx * stats.speed * dt; player.z += dz * stats.speed * dt;
+    player.x += dx * stats.speed * amt * dt; player.z += dz * stats.speed * amt * dt;
     if (player.cd < 0.1) player.face = lerpAngle(player.face, Math.atan2(dx, dz), dt * 12);
   }
   resolve(player, 0.5);
-  if (keys.Space || keys.KeyE || (mouseL && !dragging)) attack();
+  if (keys.Space || keys.KeyE || (mouseL && !dragging) || pad.attack) attack();
   player.phase += dt * (moving ? stats.speed * 1.4 : 0);
   animWalk(hero, player.phase, moving ? 1 : 0);
   hero.armL.rotation.x = hero.armR.rotation.x = 0;
@@ -1202,16 +1242,116 @@ function toast(text) {
   while (toastsEl.children.length > 3) toastsEl.firstChild.remove();
   setTimeout(() => d.remove(), 2400);
 }
-function currentTip() {
-  if (!player.alive) return '🐻 Ouch! Heading back home…';
-  if (bagCount() >= stats.bagCap) return '🎒 Backpack full! Walk to the yellow <b>SELL</b> pad by the stand.';
-  if (S.cash >= 15) return `💵 Customers paid you! Step on the green <b>CASH</b> pad to collect ${fmt(S.cash)}.`;
-  if (UPGRADES.some(u => u.pad.g.visible && S.money >= u.cost)) return '✨ You can buy an upgrade! Stand on a <b>GIVE IT MONEY</b> pad.';
-  if (bagCount() > 0 && Math.hypot(player.x, player.z) < 31) return 'Bring your stuff to the yellow <b>SELL</b> pad so customers can buy it.';
-  if (S.stock.wood + S.stock.meat > 0 && customers.length === 0) return 'Customers are coming up the road…';
-  if (!S.bought.has('wpn1') && S.money >= 40 && !S.meatKnown) return '🐻 Bears live deeper in the woods. Beat them for 🍖 meat — it sells for more!';
-  if (Math.hypot(player.x, player.z) > 120) return '⚠️ Deep woods — Grizzlies and the Golden Bear live out here!';
-  return '🌲 Walk up to a tree and <b>click</b> (or press <b>Space</b>) to chop it!';
+// ================= talking helper voice =================
+let voiceOn = true, voice = null;
+try { voiceOn = localStorage.getItem('woodsTycoonVoice') !== 'off'; } catch (e) {}
+function pickVoice() {
+  if (!window.speechSynthesis) return;
+  const vs = speechSynthesis.getVoices();
+  voice = vs.find(v => /^en/i.test(v.lang) && /aria|jenny|zira|samantha|google us english|female/i.test(v.name)) || vs.find(v => /^en[-_]US/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null;
+}
+if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+let sayQueue = 0;
+// urgent = interrupt whatever is being said right now
+function say(text, urgent = false) {
+  if (!voiceOn || !window.speechSynthesis) return;
+  if (urgent || sayQueue > 1) { speechSynthesis.cancel(); sayQueue = 0; }
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate = 0.92; u.pitch = 1.15; u.volume = 1;
+  if (voice) u.voice = voice;
+  sayQueue++; u.onend = u.onerror = () => { sayQueue = Math.max(0, sayQueue - 1); };
+  speechSynthesis.speak(u);
+}
+function setVoice(on) {
+  voiceOn = on; try { localStorage.setItem('woodsTycoonVoice', on ? 'on' : 'off'); } catch (e) {}
+  document.getElementById('voiceBtn').textContent = on ? '🔊 Voice: ON' : '🔇 Voice: OFF';
+  if (!on && window.speechSynthesis) speechSynthesis.cancel(); else say('Okay! I will help you.', true);
+}
+const actWord = () => pad.connected ? 'press the A button' : 'click the mouse';
+function nearestTree() {
+  let best = null, bd = 1e9;
+  for (const t of trees) { if (!t.alive || t.state !== 'up') continue; const d = Math.hypot(t.x - player.x, t.z - player.z); if (d < bd) { bd = d; best = t; } }
+  return best;
+}
+function nearestDrop(maxD) {
+  let best = null, bd = maxD;
+  for (const d of drops) { if (d.kind === 'coin') { const dd = Math.hypot(d.x - player.x, d.z - player.z); if (dd < bd) { bd = dd; best = d; } continue; } if (bagCount() >= stats.bagCap) continue; const dd = Math.hypot(d.x - player.x, d.z - player.z); if (dd < bd) { bd = dd; best = d; } }
+  return best;
+}
+// What should the player do right now? Each goal has a picture, a few words, what the voice says, and where the arrow points.
+function currentGoal() {
+  const pr = Math.hypot(player.x, player.z);
+  const act = actWord();
+  if (!player.alive) return { id: 'dead', icon: '🐻💥', text: 'Ouch! Going home…', say: 'Oh no! The bear got you. Going back home.' };
+  const bear = bears.find(b => b.alive && b.state === 'chase' && Math.hypot(b.x - player.x, b.z - player.z) < 12);
+  if (player.hp < stats.maxHp * 0.35 && pr > 31) return { id: 'lowhp', icon: '❤️🏠', text: 'Run home to get better!', say: 'Watch out, you are hurt! Follow the arrow and run home to get better.', target: [0, 4], urgent: true };
+  if (bear) return { id: 'bear', icon: '🐻⚔️', text: 'A bear! Fight it or run home!', say: `A bear! ${act[0].toUpperCase() + act.slice(1)} to fight it, or run home!`, urgent: true };
+  if (bagCount() >= stats.bagCap) return { id: 'full', icon: '🎒➡️🟡', text: 'Backpack full! Go to the yellow pad', say: 'Your backpack is full! Follow the yellow arrow to the yellow pad. Stand on it to put your stuff in the stand.', target: [sellPad.x, sellPad.z] };
+  if (S.cash >= 10) return { id: 'cash', icon: '💵➡️🟢', text: 'Get your money on the green pad!', say: 'Someone bought your stuff and paid you! Follow the arrow to the green money pad and stand on it to get your money.', target: [cashPad.x, cashPad.z] };
+  const aff = UPGRADES.filter(u => u.pad.g.visible && S.money >= u.cost).sort((a, b) => a.cost - b.cost)[0];
+  if (aff) return { id: 'buy-' + aff.id, icon: aff.icon + '✨', text: `Buy the ${aff.name}!`, say: `You have enough money! Follow the arrow and stand on the ${aff.name} pad to buy it.`, target: [aff.pad.x, aff.pad.z] };
+  const drop = nearestDrop(18);
+  if (drop) return { id: 'pick', icon: drop.kind === 'meat' ? '🍖' : drop.kind === 'coin' ? '🪙' : '🪵', text: 'Walk over it to pick it up!', say: drop.kind === 'meat' ? 'Walk over the meat to pick it up!' : drop.kind === 'coin' ? 'Grab the gold coins!' : 'Walk over the logs to pick them up!', target: [drop.x, drop.z], quiet: true };
+  if (bagCount() >= Math.min(6, stats.bagCap) || (bagCount() > 0 && pr < 31)) return { id: 'sell', icon: '🪵➡️🟡', text: 'Bring it to the yellow pad!', say: 'Great job! Now follow the arrow and bring your wood to the yellow pad by the stand.', target: [sellPad.x, sellPad.z] };
+  const next = UPGRADES.filter(u => u.pad.g.visible).sort((a, b) => a.cost - b.cost)[0];
+  const t = nearestTree();
+  if (S.stock.wood + S.stock.meat > 0 && S.money < 10 && S.bought.size === 0) return { id: 'wait', icon: '🧍🏪', text: 'A customer is coming! Chop more trees!', say: `Your wood is in the stand. A customer will walk up and buy it. Chop more trees while you wait! Walk to a tree and ${act}.`, target: t ? [t.x, t.z] : null };
+  return { id: 'chop', icon: '🌲🪓', text: 'Chop a tree!', say: `Follow the arrow to a tree, and ${act} to chop it down.` + (next ? ` You are saving up for the ${next.name}.` : ''), target: t ? [t.x, t.z] : null, quiet: true };
+}
+// the big yellow arrow floating over where to go, and a pointer by your feet
+const guideArrow = new THREE.Group(); scene.add(guideArrow);
+{
+  const m = glow(0xffe030);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.9, 1.4, 4), m); tip.rotation.x = Math.PI; guideArrow.add(at(tip, 0, 0.7, 0));
+  guideArrow.add(at(new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.4, 0.5), m), 0, 2.1, 0));
+}
+const footArrow = new THREE.Group(); scene.add(footArrow);
+{
+  const shape = new THREE.Shape(); shape.moveTo(0, 0.9); shape.lineTo(0.7, -0.3); shape.lineTo(0.25, -0.3); shape.lineTo(0.25, -0.9); shape.lineTo(-0.25, -0.9); shape.lineTo(-0.25, -0.3); shape.lineTo(-0.7, -0.3); shape.closePath();
+  const geo = new THREE.ShapeGeometry(shape); geo.rotateX(-Math.PI / 2); geo.scale(1, 1, -1);
+  const fm = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffe030, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+  fm.position.set(0, 0.12, 2.3); footArrow.add(fm);
+}
+const tipIconEl = $('tipIcon'), tipTextEl = $('tipText');
+let nopeSaidAt = -1e9;
+function sayNope(u) {
+  const now = performance.now() / 1000; if (now - nopeSaidAt < 8) return; nopeSaidAt = now;
+  say(`You need more money for the ${u.name}. Chop more wood and sell it to get money!`, true);
+}
+$('sayAgain').onclick = () => sayGoal(true);
+$('voiceBtn').onclick = () => setVoice(!voiceOn);
+$('voiceBtn').textContent = voiceOn ? '🔊 Voice: ON' : '🔇 Voice: OFF';
+addEventListener('keydown', e => { if (e.code === 'KeyR' && running) sayGoal(true); });
+let goal = null, goalSaidAt = -1e9, lastSaidById = {}, guideT = 0;
+function sayGoal(force) {
+  if (!goal) return;
+  say(goal.say, force || goal.urgent);
+  goalSaidAt = performance.now() / 1000; lastSaidById[goal.id] = goalSaidAt;
+}
+function updateGuide(dt, time) {
+  guideT -= dt;
+  if (guideT <= 0) {
+    guideT = 0.4;
+    const g = currentGoal();
+    const changed = !goal || g.id !== goal.id;
+    goal = g;
+    if (changed) {
+      tipIconEl.textContent = g.icon; tipTextEl.textContent = g.text;
+      tipEl.animate([{ transform: 'translateX(-50%) scale(1.15)' }, { transform: 'translateX(-50%) scale(1)' }], { duration: 400 });
+      const since = time - (lastSaidById[g.id] || -1e9);
+      // don't nag: chopping / picking-up reminders only every so often, everything else right away
+      if (since > (g.quiet ? 25 : g.urgent ? 15 : 6)) sayGoal();
+    } else if (time - goalSaidAt > 40 && !g.urgent) sayGoal();
+  }
+  const tg = goal && goal.target;
+  guideArrow.visible = footArrow.visible = false;
+  if (tg && player.alive) {
+    const dx = tg[0] - player.x, dz = tg[1] - player.z, d = Math.hypot(dx, dz);
+    guideArrow.visible = d > 2.2;
+    guideArrow.position.set(tg[0], 4.2 + Math.abs(Math.sin(time * 3)) * 1.2, tg[1]);
+    guideArrow.rotation.y = time * 2;
+    if (d > 3) { footArrow.visible = true; footArrow.position.set(player.x, 0, player.z); footArrow.rotation.y = Math.atan2(dx, dz); footArrow.children[0].position.z = 2.2 + Math.sin(time * 6) * 0.25; }
+  }
 }
 let hudT = 0, lastTip = '';
 function updateHud(dt) {
@@ -1223,7 +1363,6 @@ function updateHud(dt) {
     `🏪 <b>Stand</b> &nbsp;🪵 ${S.stock.wood} &nbsp;🍖 ${S.stock.meat} &nbsp;·&nbsp; 🧍 ${customers.length} customers<br>` +
     `💲 Wood ${fmt(woodPrice())} each &nbsp;·&nbsp; Meat ${fmt(meatPrice())} each<br>` +
     `🪓 ${AXES[stats.axe].n} &nbsp;·&nbsp; 🗡️ ${WEAPONS[stats.weapon].n}`;
-  const tip = currentTip(); if (tip !== lastTip) { tipEl.innerHTML = tip; lastTip = tip; }
   hpBarEl.style.width = (player.hp / stats.maxHp * 100) + '%';
   hpTextEl.textContent = `❤️ ${Math.ceil(player.hp)} / ${stats.maxHp}`;
 }
@@ -1247,15 +1386,16 @@ addEventListener('beforeunload', save);
 
 // ================= main loop =================
 let running = false;
-$('play').onclick = () => { $('intro').style.display = 'none'; running = true; audio(); if (AC && AC.state === 'suspended') AC.resume(); };
+$('play').onclick = () => { $('intro').style.display = 'none'; running = true; audio(); if (AC && AC.state === 'suspended') AC.resume(); say('Welcome to Woods Tycoon! See the big yellow arrow? It shows you where to go. I will tell you what to do.', true); goal = null; lastSaidById = {}; };
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const time = now / 1000;
+  pollPad(dt);
   if (running) {
     updatePlayer(dt); updateBears(dt); updateTrees(dt); updateDrops(dt, time);
-    updateCustomers(dt); updatePads(dt, time); updateHelpers(dt, time); updateBelt(dt); updateInside(dt, time);
+    updateCustomers(dt); updatePads(dt, time); updateHelpers(dt, time); updateBelt(dt); updateInside(dt, time); updateGuide(dt, time);
     fullWarn -= dt;
     afT -= dt; if (afT <= 0) { afT = 0.3; refreshAfford(); drawCashLabel(); }
     if (fireworksT > 0) { fireworksT -= dt; if (Math.random() < dt * 4) firework(rand(-15, 15), rand(14, 22), rand(-20, 5)); }
