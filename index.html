@@ -9400,7 +9400,7 @@ function hostOpenPeer(code){
         if(S.running){const g=coopGuardsMap[conn.peer];skyEnd();escapeWin(g?g.name:'A guard',d.how==='boss'?'boss':'escape');}
       } else if(d.type==='OWNER_CMD'){ // 🎮 the owner used the Keevy Boy on someone else's server
         const g=coopGuardsMap[conn.peer];
-        if(g&&isOwnerName(g.name)&&S.running){
+        if(g&&gbAllowed(g.name)&&S.running){
           const ok=['win','power','freeze','stage','keys'];
           if(d.cmd==='bring'){const id=String(d.arg||''),ch=chars[id];if(ch){ch.x=g.x+1.5;ch.z=g.z;ch.path=[];ch.mode='idle';ch.model.visible=true;}}
           else if(d.cmd==='say')coopToastAll(`📢 ${g.name}: ${String(d.arg||'').slice(0,80)}`,conn.peer);
@@ -9750,7 +9750,9 @@ setTimeout(function touchControls(){ // waits until the whole script has loaded 
 // a menu of owner powers, a TYPE ANYTHING box that understands plain words ("freeze them", "make me giant",
 // "bring keevy here", "skip to 6 am"...), and a game of Snake.
 const GB={open:false,screen:'menu',sel:0,snake:null,typing:false,party:false};
-const isMeOwner=()=>isOwnerName(tsGetName())||(S.running&&isOwnerName(MY_NAME));
+// who gets a Keevy Boy: the owner, and Jay (a content creator)
+const gbAllowed=n=>isOwnerName(n)||String(n||'').trim().toUpperCase()==='JAY';
+const isMeOwner=()=>gbAllowed(tsGetName())||(S.running&&gbAllowed(MY_NAME));
 const GB_MENU=[
   ['✏️ TYPE ANYTHING','type'],['🐍 PLAY SNAKE','snake'],['⏩ SKIP TO 6 AM','win'],['⚡ FULL POWER','power'],
   ['🧊 FREEZE THEM (30s)','freeze'],['🎭 SEND THEM TO STAGE','stage'],['🔑 GET ALL 6 KEYS','keys'],['❤️ FULL HEALTH','heal'],
@@ -9792,7 +9794,7 @@ function gbDo(cmd,arg,fromRemote){
     case'night':if(MODE==='solo'||!mpPeer){startGame(Math.max(1,Math.min(5,arg||1)));say('Night '+arg+'! 🌙');}else say('Only works when playing solo');break;
     case'mode':GAME_MODE=arg;try{localStorage.setItem('keevys_mode',arg);}catch(e){}modeTitleUI();say(`${MODE_INFO[arg].icon} ${MODE_INFO[arg].name} next time!`);break;
     case'say':if(!arg){say('Type the message, then press ENTER');break;}
-      const msg=`📢 ${MY_NAME||'KEEVE'}: ${String(arg).slice(0,80)}`;
+      const msg=`📢 ${MY_NAME||tsGetName()}: ${String(arg).slice(0,80)}`;
       if(MODE==='host')coopToastAll(msg);else if(coopClient())coopToHost({type:'OWNER_CMD',cmd:'say',arg});else toast(msg,4000);
       say('Message sent 📢');break;
   }
@@ -9852,7 +9854,7 @@ body.gb-party #view canvas{animation:gbParty 1.6s linear infinite}
 @keyframes gbParty{from{filter:hue-rotate(0deg) saturate(1.6)}to{filter:hue-rotate(360deg) saturate(1.6)}}`;
   document.head.appendChild(css);
   const g=document.createElement('div');g.id='gb';
-  g.innerHTML=`<div class="bez"><div class="tiny"><span class="led"></span>BATTERY · OWNER ONLY 👑</div><div class="lcd" id="gb-lcd"></div></div>
+  g.innerHTML=`<div class="bez"><div class="tiny"><span class="led"></span>BATTERY · OWNER & JAY ONLY</div><div class="lcd" id="gb-lcd"></div></div>
     <div class="logo">Keevy BOY</div>
     <div class="ctl"><div class="pad"><b class="h"></b><b class="v"></b>
       <b data-k="up" style="left:26px;top:0;width:26px;height:26px;background:transparent"></b><b data-k="down" style="left:26px;top:52px;width:26px;height:26px;background:transparent"></b>
