@@ -5333,7 +5333,7 @@ function updatePlayer(dt){
   // Big Blue flies: R / D-pad up to climb, Q / D-pad down to sink
   const flyIn=S.mounted?(keys.KeyR?1:0)-(keys.KeyQ?1:0)+gpFly:0;
   flyH=S.mounted?Math.max(0,Math.min(FLY_MAX,flyH+Math.sign(flyIn)*2.4*dt)):0;
-  const stand=myAbility('giant')?2.05:myAbility('tiny')?.95:1.6; // Giant and Tiny abilities change your eye height
+  const stand=(S.ownSize==='giant'||myAbility('giant'))?2.05:(S.ownSize==='tiny'||myAbility('tiny'))?.95:1.6; // (the owner can also change size with the Keevy Boy) // Giant and Tiny abilities change your eye height
   P.ey+=((S.mounted?2.35+flyH:stand+rocketH)+floorH(P.x,P.z)-P.ey)*Math.min(1,dt*10); // sitting up high on Big Blue (or rocketing up)
   camera.position.set(P.x,P.ey+(moving?Math.sin(P.bobT)*.05:0),P.z);
   camera.rotation.set(P.pitch,P.yaw,0);
@@ -5353,6 +5353,7 @@ function free(x,z){
 function updateChar(ch,dt){
   if(S.cutscene)return; // everyone freezes during the cutscene
   if(ch.dead)return;
+  if(S.frozenUntil>performance.now()){ch.moving=false;return;} // 🧊 the owner froze them with the Keevy Boy
   if(ch.hitCD>0)ch.hitCD-=dt; // a short pause between hits so one touch is one hit
   if(ch.special&&!ch.playerControlled){
     if(ch.id==='eater'){eaterAI(ch,dt);return;} // one shared Eater for everyone, run by the host (or the solo game)
@@ -5732,6 +5733,7 @@ function infTick(dt){
 function infSpiderAI(dt){
   const I=INF;
   if(I.feedT>0){I.feedT-=dt;I.moving=false;return;}
+  if(S.frozenUntil>performance.now()){I.moving=false;return;} // 🧊 frozen by the owner
   const prey=guards().filter(g=>!g.downed&&!g.inv&&!g.gh);
   let tg=null,bd=1e9;for(const g of prey){const d=Math.hypot(g.x-I.x,g.z-I.z);if(d<bd){bd=d;tg=g;}}
   I.repath-=dt;
@@ -9396,6 +9398,14 @@ function hostOpenPeer(code){
       } else if(d.type==='COOP_ESCAPE'){
         // a teammate unlocked the gate with all six keys: the whole team escapes
         if(S.running){const g=coopGuardsMap[conn.peer];skyEnd();escapeWin(g?g.name:'A guard',d.how==='boss'?'boss':'escape');}
+      } else if(d.type==='OWNER_CMD'){ // 🎮 the owner used the Keevy Boy on someone else's server
+        const g=coopGuardsMap[conn.peer];
+        if(g&&isOwnerName(g.name)&&S.running){
+          const ok=['win','power','freeze','stage','keys'];
+          if(d.cmd==='bring'){const id=String(d.arg||''),ch=chars[id];if(ch){ch.x=g.x+1.5;ch.z=g.z;ch.path=[];ch.mode='idle';ch.model.visible=true;}}
+          else if(d.cmd==='say')coopToastAll(`📢 ${g.name}: ${String(d.arg||'').slice(0,80)}`,conn.peer);
+          else if(ok.includes(d.cmd))gbDo(d.cmd,d.arg,true);
+        }
       } else if(d.type==='CR_HIT'){ // 🐙 a player hit the octopus
         if(CR&&S.running)crHitOcto(+d.d||0);
       } else if(d.type==='BT_HIT'){ // 🚁 a player shot the CPU pilot
@@ -9733,6 +9743,215 @@ setTimeout(function touchControls(){ // waits until the whole script has loaded 
     btnEls.forEach(([b,show])=>{const vis=camsOnly?b.textContent.includes('CAMS'):(!show||show());b.style.display=vis?'':'none';});
   })();
   toast&&setTimeout(()=>{try{toast('📱 Touch controls: joystick to walk (push all the way up to run), drag the right side to look, tap to use',5000);}catch(e){}},2500);
+},0);
+
+// ═══ 🎮 THE KEEVY BOY (owner only) ═══
+// A little handheld game console only the owner gets (press 4, or the 🎮 button). On it the owner can do anything:
+// a menu of owner powers, a TYPE ANYTHING box that understands plain words ("freeze them", "make me giant",
+// "bring keevy here", "skip to 6 am"...), and a game of Snake.
+const GB={open:false,screen:'menu',sel:0,snake:null,typing:false,party:false};
+const isMeOwner=()=>isOwnerName(tsGetName())||(S.running&&isOwnerName(MY_NAME));
+const GB_MENU=[
+  ['✏️ TYPE ANYTHING','type'],['🐍 PLAY SNAKE','snake'],['⏩ SKIP TO 6 AM','win'],['⚡ FULL POWER','power'],
+  ['🧊 FREEZE THEM (30s)','freeze'],['🎭 SEND THEM TO STAGE','stage'],['🔑 GET ALL 6 KEYS','keys'],['❤️ FULL HEALTH','heal'],
+  ['🚀 SUPER SPEED','speed'],['👻 GO INVISIBLE','invis'],['🦖 GIANT / NORMAL','giant'],['🌈 PARTY MODE','party'],
+  ['💰 +1000 FAZ-TOKENS','tokens'],['📢 MESSAGE EVERYONE','say'],['🏠 GO TO THE OFFICE','office']
+];
+// actions that change the shared night are done by the host (the owner might be a guard on someone else's server)
+const GB_WORLD=['win','power','freeze','stage','keys','bring','lights'];
+function gbDo(cmd,arg,fromRemote){
+  const inGame=S.running&&!S.dead;
+  if(GB_WORLD.includes(cmd)&&!fromRemote){
+    if(!inGame){gbMsg('Start a night first!');return;}
+    if(coopClient()){coopToHost({type:'OWNER_CMD',cmd,arg});gbMsg('Sent to the host! ✔');return;}
+  }
+  const say=t=>{if(!fromRemote)gbMsg(t);};
+  switch(cmd){
+    case'win':win();say('6 AM! You win! 🎉');break;
+    case'power':if(S.powerOut){say('The power is already out...');break;}S.power=100;updatePowerUI();say('Power: 100% ⚡');break;
+    case'freeze':S.frozenUntil=performance.now()+30000;if(MODE==='host')coopToastAll('🧊 The owner froze every animatronic for 30 seconds!');else toast('🧊 Every animatronic is frozen for 30 seconds!',3000);say('Frozen for 30s 🧊');break;
+    case'stage':for(const [id,ch] of Object.entries(chars)){if(ch.special||ch.playerControlled)continue;const sp=spotOf(id,'1A');ch.x=sp[0];ch.z=sp[1];ch.path=[];ch.mode='idle';ch.idx=0;ch.timer=0;}
+      if(INF&&INF.burst){INF.x=25;INF.z=6;INF.path=[];}say('Everyone is back on stage 🎭');if(MODE==='host')coopToastAll('🎭 The owner sent all the animatronics back to the stage!');break;
+    case'keys':{let n=0;for(const it of keyItems)if(!it.got){it.got=true;scene.remove(it.mesh);keysFound++;n++;}keyHud();
+      if(MODE==='host')coopToastAll('🔑 The owner found ALL 6 KEYS! Get to the gate and ESCAPE!');say(n?'All 6 keys! 🔑':'You already have them!');break;}
+    case'bring':{const id=arg,ch=chars[id];if(!ch){say('Who?');break;}
+      const fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw);let x=P.x+fx*3,z=P.z+fz*3;if(!free(x,z)){x=P.x;z=P.z+1.5;}
+      ch.x=x;ch.z=z;ch.path=[];ch.mode='idle';ch.model.visible=true;ch.goalHead=ch.heading=Math.atan2(P.x-x,P.z-z);say(`${CHARS[id].name} is here! 👋`);break;}
+    case'heal':playerHP=Math.max(playerHP,PLAYER_MAX_HP);updatePlayerHPUI();if(BT)BT.hp=BT_HP;if(CR)CR.hp=100;say('Full health ❤️');break;
+    case'speed':P.speedMult=(P.speedMult||1)>1?1:2.2;say(P.speedMult>1?'SUPER SPEED ON 🚀':'Normal speed');break;
+    case'slow':P.speedMult=.5;say('Slooow mode 🐢');break;
+    case'invis':if(inGame){toggleInvisible();say(S.invis?'You\'re invisible 👻':'You\'re visible again');}else say('Start a night first!');break;
+    case'giant':S.ownSize=S.ownSize==='giant'?null:'giant';say(S.ownSize?'You\'re a GIANT 🦖':'Normal size');break;
+    case'tiny':S.ownSize=S.ownSize==='tiny'?null:'tiny';say(S.ownSize?'You\'re tiny 🐜':'Normal size');break;
+    case'party':GB.party=!GB.party;document.body.classList.toggle('gb-party',GB.party);
+      if(GB.party)[523,659,784,1047,784,659].forEach((f,i)=>setTimeout(()=>beep(f,.1,'square',.12),i*110));say(GB.party?'PARTY MODE! 🌈':'Party\'s over');break;
+    case'tokens':shopGiveTokens(1000);say('+1000 Faz-Tokens 💰');break;
+    case'fly':if(inGame){toggleMount();say(S.mounted?'Riding Big Blue! 🐦':'Got off Big Blue');}else say('Start a night first!');break;
+    case'office':if(inGame&&!BT&&!SOUL&&!CR){P.x=25;P.z=35;say('Teleported to the office 🏠');}else say('Can\'t teleport here!');break;
+    case'stagego':if(inGame&&!BT&&!SOUL&&!CR){P.x=25;P.z=7;say('Teleported to the stage 🎭');}else say('Can\'t teleport here!');break;
+    case'night':if(MODE==='solo'||!mpPeer){startGame(Math.max(1,Math.min(5,arg||1)));say('Night '+arg+'! 🌙');}else say('Only works when playing solo');break;
+    case'mode':GAME_MODE=arg;try{localStorage.setItem('keevys_mode',arg);}catch(e){}modeTitleUI();say(`${MODE_INFO[arg].icon} ${MODE_INFO[arg].name} next time!`);break;
+    case'say':if(!arg){say('Type the message, then press ENTER');break;}
+      const msg=`📢 ${MY_NAME||'KEEVE'}: ${String(arg).slice(0,80)}`;
+      if(MODE==='host')coopToastAll(msg);else if(coopClient())coopToHost({type:'OWNER_CMD',cmd:'say',arg});else toast(msg,4000);
+      say('Message sent 📢');break;
+  }
+  beep(988,.05,'square',.1);
+}
+// "do anything": turn plain words into one of the owner powers
+function gbUnderstand(txt){
+  const t=String(txt||'').toLowerCase().trim();if(!t)return null;
+  const has=(...w)=>w.some(x=>t.includes(x));
+  for(const id of Object.keys(chars)){const nm=(CHARS[id]||{}).name||id;if((has(nm.toLowerCase(),id))&&has('bring','come','here','spawn','summon','call'))return ['bring',id];}
+  if(has('say ','tell ','message','announce'))return ['say',txt.replace(/^\s*(say|tell everyone|tell|message|announce)\s*/i,'')];
+  if(has('6 am','6am','six','win','skip','end the night'))return ['win'];
+  if(has('power','battery','electric'))return ['power'];
+  if(has('freeze','stop them','frozen','ice','pause'))return ['freeze'];
+  if(has('stage','go back','send them','go away','reset'))return has('me','teleport')&&!has('them')?['stagego']:['stage'];
+  if(has('key'))return ['keys'];
+  if(has('heal','health','hp','life','hurt'))return ['heal'];
+  if(has('slow','turtle'))return ['slow'];
+  if(has('fast','speed','zoom','run'))return ['speed'];
+  if(has('invis','hide','disappear','ghost'))return ['invis'];
+  if(has('giant','big','huge','tall'))return ['giant'];
+  if(has('tiny','small','little','shrink'))return ['tiny'];
+  if(has('party','disco','rainbow','dance'))return ['party'];
+  if(has('money','token','coin','rich','cash'))return ['tokens'];
+  if(has('fly','big blue','bird'))return ['fly'];
+  if(has('office','home','teleport'))return ['office'];
+  if(has('snake','game','play'))return ['snake'];
+  const n=t.match(/night\s*(\d)/);if(n)return ['night',+n[1]];
+  for(const [k,i] of Object.entries(MODE_INFO))if(t.includes(k)||t.includes(i.name.toLowerCase().replace(' mode','')))return ['mode',k];
+  return null;
+}
+// the console itself
+function gbBuild(){
+  if(document.getElementById('gb'))return;
+  const css=document.createElement('style');
+  css.textContent=`#gb{position:fixed;right:24px;top:50%;transform:translateY(-50%) scale(.9);z-index:4000;width:270px;padding:18px 18px 22px;border-radius:14px 14px 46px 14px;display:none;
+  background:linear-gradient(160deg,#d8d4cc,#b9b4aa);box-shadow:inset -4px -6px 0 rgba(0,0,0,.18),inset 3px 3px 0 rgba(255,255,255,.5),0 18px 40px rgba(0,0,0,.6);font-family:'Courier New',monospace;user-select:none}
+#gb .bez{background:#55576a;border-radius:8px 8px 26px 8px;padding:12px 14px 10px}
+#gb .led{display:inline-block;width:7px;height:7px;border-radius:50%;background:#f33;box-shadow:0 0 6px #f33;margin-right:6px;vertical-align:middle}
+#gb .tiny{color:#c8c8d8;font-size:9px;letter-spacing:1px}
+#gb .lcd{margin-top:6px;height:200px;background:#9bbc0f;border-radius:3px;box-shadow:inset 0 0 0 2px #8bac0f;color:#0f380f;font-size:12px;font-weight:bold;overflow:hidden;position:relative;padding:6px 6px}
+#gb .lcd .it{padding:1px 4px;white-space:nowrap;overflow:hidden}
+#gb .lcd .it.on{background:#0f380f;color:#9bbc0f}
+#gb .lcd input{width:100%;background:#8bac0f;border:2px solid #0f380f;color:#0f380f;font:bold 12px 'Courier New',monospace;padding:4px;outline:none}
+#gb .logo{margin:10px 0 0 6px;color:#3b3d8f;font:italic 900 15px Arial;letter-spacing:1px}
+#gb .ctl{display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding:0 4px}
+#gb .pad{position:relative;width:78px;height:78px}
+#gb .pad b{position:absolute;background:#2b2b2e;cursor:pointer}
+#gb .pad .h{left:0;top:26px;width:78px;height:26px;border-radius:4px}#gb .pad .v{left:26px;top:0;width:26px;height:78px;border-radius:4px}
+#gb .ab{display:flex;gap:10px;transform:rotate(-25deg)}
+#gb .ab button{width:38px;height:38px;border-radius:50%;border:none;background:#9a2257;color:#e9c;font:bold 13px Arial;box-shadow:0 3px 0 #5a1233;cursor:pointer}
+#gb .ss{display:flex;gap:16px;justify-content:center;margin-top:14px}
+#gb .ss button{width:46px;height:10px;border-radius:6px;border:none;background:#6d6d75;transform:rotate(-25deg);cursor:pointer}
+#gb .msg{position:absolute;left:4px;right:4px;bottom:4px;background:#0f380f;color:#9bbc0f;padding:2px 4px;font-size:11px;display:none}
+#gb-btn{position:fixed;right:12px;top:calc(50% + 120px);z-index:3999;width:52px;height:52px;border-radius:12px;border:2px solid #ffcc33;background:rgba(40,30,0,.75);font-size:26px;cursor:pointer;display:none;box-shadow:0 0 12px rgba(255,200,50,.4)}
+body.gb-party #view canvas{animation:gbParty 1.6s linear infinite}
+@keyframes gbParty{from{filter:hue-rotate(0deg) saturate(1.6)}to{filter:hue-rotate(360deg) saturate(1.6)}}`;
+  document.head.appendChild(css);
+  const g=document.createElement('div');g.id='gb';
+  g.innerHTML=`<div class="bez"><div class="tiny"><span class="led"></span>BATTERY · OWNER ONLY 👑</div><div class="lcd" id="gb-lcd"></div></div>
+    <div class="logo">Keevy BOY</div>
+    <div class="ctl"><div class="pad"><b class="h"></b><b class="v"></b>
+      <b data-k="up" style="left:26px;top:0;width:26px;height:26px;background:transparent"></b><b data-k="down" style="left:26px;top:52px;width:26px;height:26px;background:transparent"></b>
+      <b data-k="left" style="left:0;top:26px;width:26px;height:26px;background:transparent"></b><b data-k="right" style="left:52px;top:26px;width:26px;height:26px;background:transparent"></b></div>
+      <div class="ab"><button data-k="b">B</button><button data-k="a">A</button></div></div>
+    <div class="ss"><button data-k="select" title="SELECT"></button><button data-k="start" title="START"></button></div>`;
+  document.body.appendChild(g);
+  g.querySelectorAll('[data-k]').forEach(el=>el.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();gbKey(el.dataset.k);}));
+  ['mousedown','pointerdown','click','touchstart'].forEach(ev=>g.addEventListener(ev,e=>e.stopPropagation()));
+  const b=document.createElement('button');b.id='gb-btn';b.textContent='🎮';b.title='Keevy Boy (press 4)';b.onclick=e=>{e.stopPropagation();gbToggle();};
+  ['mousedown','pointerdown'].forEach(ev=>b.addEventListener(ev,e=>e.stopPropagation()));
+  document.body.appendChild(b);
+}
+function gbToggle(force){
+  if(!isMeOwner()){GB.open=false;return;}
+  gbBuild();GB.open=force!=null?force:!GB.open;
+  document.getElementById('gb').style.display=GB.open?'block':'none';
+  if(GB.open){unlockMouse();for(const k in keys)keys[k]=false;GB.screen='menu';gbDraw();[784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.07,'square',.1),i*80));}
+  else{GB.snake=null;if(S.running&&!S.camUp)lockMouse();}
+}
+function gbMsg(t){const lcd=document.getElementById('gb-lcd');if(!lcd)return;let m=lcd.querySelector('.msg');if(!m){m=document.createElement('div');m.className='msg';lcd.appendChild(m);}
+  m.textContent=t;m.style.display='block';clearTimeout(gbMsg.t);gbMsg.t=setTimeout(()=>{m.style.display='none';},2200);}
+function gbDraw(){
+  const lcd=document.getElementById('gb-lcd');if(!lcd)return;
+  if(GB.screen==='menu'){
+    const top=Math.max(0,Math.min(GB.sel-5,GB_MENU.length-11));
+    lcd.innerHTML='<div style="text-align:center;margin-bottom:3px">— OWNER POWERS —</div>'+GB_MENU.slice(top,top+11).map(([t],i)=>`<div class="it${top+i===GB.sel?' on':''}">${top+i===GB.sel?'▶':' '} ${t}</div>`).join('');
+  } else if(GB.screen==='type'||GB.screen==='say'){
+    lcd.innerHTML=`<div style="margin-bottom:6px">${GB.screen==='say'?'📢 MESSAGE EVERYONE:':'✏️ TYPE ANYTHING!'}</div><input id="gb-in" maxlength="80" autocomplete="off" placeholder="${GB.screen==='say'?'Hi everyone!':'freeze them / make me giant'}">
+      <div style="margin-top:8px;font-size:10px;line-height:1.4">${GB.screen==='say'?'ENTER = send · ESC = back':'Try: "freeze them", "skip to 6 am", "bring keevy here", "make me giant", "super speed", "party", "give me money", "night 5", "battle mode"...<br>ENTER = do it · ESC = back'}</div>`;
+    const inp=document.getElementById('gb-in');inp.focus();
+    inp.addEventListener('keydown',e=>{e.stopPropagation();
+      if(e.key==='Enter'){const v=inp.value;inp.value='';
+        if(GB.screen==='say'){gbDo('say',v);return;}
+        const c=gbUnderstand(v);if(!c){gbMsg('🤔 Hmm... try other words!');beep(200,.15,'square',.1);return;}
+        if(c[0]==='snake'){gbSnake();return;}
+        gbDo(c[0],c[1]);}
+      else if(e.key==='Escape'){GB.screen='menu';gbDraw();}});
+  }
+}
+function gbKey(k){
+  if(!GB.open)return;
+  beep(660,.025,'square',.06);
+  if(GB.screen==='snake'){gbSnakeKey(k);return;}
+  if(GB.screen!=='menu'){if(k==='b'){GB.screen='menu';gbDraw();}return;}
+  if(k==='up')GB.sel=(GB.sel+GB_MENU.length-1)%GB_MENU.length;
+  else if(k==='down')GB.sel=(GB.sel+1)%GB_MENU.length;
+  else if(k==='a'||k==='start'){
+    const c=GB_MENU[GB.sel][1];
+    if(c==='type'||c==='say'){GB.screen=c;gbDraw();return;}
+    if(c==='snake'){gbSnake();return;}
+    if(c==='office'){gbDo('office');return;}
+    gbDo(c);
+  }
+  else if(k==='b'){gbToggle(false);return;}
+  gbDraw();
+}
+// 🐍 Snake on the little green screen
+function gbSnake(){
+  GB.screen='snake';
+  const lcd=document.getElementById('gb-lcd');lcd.innerHTML='<canvas id="gb-cv" width="160" height="160" style="width:100%;height:100%;image-rendering:pixelated"></canvas>';
+  GB.snake={body:[[8,8],[7,8],[6,8]],dir:[1,0],next:[1,0],food:[12,8],score:0,over:false,t:0};
+  clearInterval(GB.snakeTimer);GB.snakeTimer=setInterval(gbSnakeStep,130);gbSnakeDraw();
+}
+function gbSnakeKey(k){
+  const s=GB.snake;if(!s)return;
+  const d={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]}[k];
+  if(d&&!(d[0]===-s.dir[0]&&d[1]===-s.dir[1]))s.next=d;
+  if(k==='a'&&s.over)gbSnake();
+  if(k==='b'){clearInterval(GB.snakeTimer);GB.snake=null;GB.screen='menu';gbDraw();}
+}
+function gbSnakeStep(){
+  const s=GB.snake;if(!s||!GB.open){clearInterval(GB.snakeTimer);return;}if(s.over)return;
+  s.dir=s.next;const h=[(s.body[0][0]+s.dir[0]+16)%16,(s.body[0][1]+s.dir[1]+16)%16];
+  if(s.body.some(p=>p[0]===h[0]&&p[1]===h[1])){s.over=true;beep(150,.3,'square',.15);gbSnakeDraw();return;}
+  s.body.unshift(h);
+  if(h[0]===s.food[0]&&h[1]===s.food[1]){s.score++;beep(1200,.05,'square',.1);do{s.food=[(Math.random()*16)|0,(Math.random()*16)|0];}while(s.body.some(p=>p[0]===s.food[0]&&p[1]===s.food[1]));}
+  else s.body.pop();
+  gbSnakeDraw();
+}
+function gbSnakeDraw(){
+  const cv=document.getElementById('gb-cv');if(!cv||!GB.snake)return;const g=cv.getContext('2d'),s=GB.snake;
+  g.fillStyle='#9bbc0f';g.fillRect(0,0,160,160);
+  g.fillStyle='#306230';g.fillRect(s.food[0]*10+2,s.food[1]*10+2,6,6);
+  g.fillStyle='#0f380f';s.body.forEach(([x,y],i)=>g.fillRect(x*10+(i?1:0),y*10+(i?1:0),i?8:10,i?8:10));
+  g.font='bold 10px monospace';g.fillText('SCORE '+s.score,4,10);
+  if(s.over){g.fillStyle='rgba(15,56,15,.85)';g.fillRect(20,60,120,40);g.fillStyle='#9bbc0f';g.fillText('GAME OVER',52,78);g.fillText('A = again  B = back',26,92);}
+}
+setTimeout(function gbSetup(){
+  gbBuild();
+  // only the owner sees the 🎮 button
+  setInterval(()=>{const b=document.getElementById('gb-btn');if(b)b.style.display=isMeOwner()?'block':'none';if(GB.open&&!isMeOwner())gbToggle(false);},1000);
+  addEventListener('keydown',e=>{
+    if(/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||''))return;
+    if((e.code==='Digit4'||e.code==='Numpad4')&&!e.repeat&&isMeOwner()){e.preventDefault();e.stopImmediatePropagation();gbToggle();return;} // 4 pulls out the Keevy Boy
+    if(!GB.open)return;
+    const k={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Enter:'a',KeyX:'a',Space:'a',Backspace:'b',KeyZ:'b',Escape:'b'}[e.code];
+    if(k){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat||GB.screen==='menu')gbKey(k);}
+  },true);
 },0);
 
 // ═══ VOICE CHAT ═══
