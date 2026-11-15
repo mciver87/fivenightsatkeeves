@@ -8610,11 +8610,36 @@ function updateSafeNow(){
     !document.querySelector('.ts-panel.show')&&!document.getElementById('shop-overlay').classList.contains('show');
 }
 function maybeReloadForUpdate(){
-  if(!updatePending||!updateSafeNow())return;
+  if(!updatePending)return;
+  // a friend on someone's server: load the new version and hop right back into the same game
+  // (otherwise they'd be stuck on the old version for as long as they stay on the server)
+  if((MODE==='client'||MODE==='animatronic')&&ROOM&&mpHostConn&&!(updWarnT>performance.now())){
+    if(!updWarnT){updWarnT=performance.now()+3000;toast('🆕 Updating to the new version... you\'ll jump right back into the game!',2800);return;}
+    try{sessionStorage.setItem('keevys_rejoin',JSON.stringify({code:ROOM,name:tsGetName(),anim:MODE==='animatronic',t:Date.now()}));}catch(e){}
+    updatePending=false;location.reload();return;
+  }
+  if(!updateSafeNow())return;
   updatePending=false;toast('🆕 Loading the new version...',1500);
   setTimeout(()=>location.reload(),900);
 }
+let updWarnT=0;
 setTimeout(checkForUpdate,1000);setInterval(checkForUpdate,15000);
+setInterval(()=>{if(updWarnT&&updatePending)maybeReloadForUpdate();},1000);
+// just updated in the middle of a game: rejoin the same server automatically
+(function rejoinAfterUpdate(){
+  let j=null;try{j=JSON.parse(sessionStorage.getItem('keevys_rejoin')||'null');sessionStorage.removeItem('keevys_rejoin');}catch(e){}
+  if(!j||!j.code||Date.now()-j.t>60000)return;
+  let tries=0;
+  const go=()=>{
+    if(!LAN_MODE){if(++tries<40)setTimeout(go,250);return;} // wait until the LAN connection is ready
+    const n=document.getElementById('tsNameInput');if(n&&j.name){n.value=j.name;n.dispatchEvent(new Event('input'));}
+    const ms=document.getElementById('mode-screen');if(ms)ms.style.display='none';
+    try{sessionStorage.setItem('keevys_mode_picked','1');}catch(e){}
+    pendingMode=j.anim?'animatronic':'join';pendingJoinCode=j.code;tsDoJoin();
+    toast('🆕 Updated! Jumping back into the game...',3000);
+  };
+  setTimeout(go,600);
+})();
 
 // ── Performance: frame-rate counter (F2) and a report to the LAN server every 10 seconds ──
 let perfFrames=0,perfStart=0,perfLast=0,perfFps=0,fpsShow=false;
