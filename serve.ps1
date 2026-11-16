@@ -63,15 +63,17 @@ public static class LanServer {
   static void Heartbeat() {
     while (true) {
       Thread.Sleep(5000);
-      List<LanClient> all;
-      lock (L) { all = new List<LanClient>(clients.Values); }
-      long now = DateTime.UtcNow.Ticks;
-      foreach (LanClient c in all) {
-        if (now - Interlocked.Read(ref c.LastSeen) > TimeSpan.FromSeconds(20).Ticks) {
-          Console.WriteLine("  ! " + c.Id + " stopped responding");
-          try { c.Tcp.Close(); } catch { }
-        } else SendFrame(c, 9, new byte[0]);
-      }
+      try { // (a problem with one player must never take the whole server down)
+        List<LanClient> all;
+        lock (L) { all = new List<LanClient>(clients.Values); }
+        long now = DateTime.UtcNow.Ticks;
+        foreach (LanClient c in all) {
+          if (now - Interlocked.Read(ref c.LastSeen) > TimeSpan.FromSeconds(20).Ticks) {
+            Console.WriteLine("  ! " + c.Id + " stopped responding");
+            try { c.Tcp.Close(); } catch { }
+          } else SendFrame(c, 9, new byte[0]);
+        }
+      } catch (Exception e) { Console.WriteLine("  ! heartbeat hiccup: " + e.Message); }
     }
   }
 
@@ -86,10 +88,16 @@ public static class LanServer {
 
   static void AcceptLoop(TcpListener lis, X509Certificate2 cert) {
     while (true) {
-      TcpClient c = lis.AcceptTcpClient();
-      Thread t = new Thread(() => Handle(c, cert));
-      t.IsBackground = true;
-      t.Start();
+      try {
+        TcpClient c = lis.AcceptTcpClient();
+        Thread t = new Thread(() => Handle(c, cert));
+        t.IsBackground = true;
+        t.Start();
+      } catch (Exception e) {
+        // Wi-Fi dropping or the PC waking from sleep used to crash the whole server here: now it just keeps listening
+        Console.WriteLine("  ! connection hiccup: " + e.Message);
+        Thread.Sleep(500);
+      }
     }
   }
 

@@ -7396,6 +7396,8 @@ function win(){
     if(S.gm==='battle'&&BT)toast(`🚁 Battle over! You shot down ${BT.kills} ${BT.kills===1?'enemy':'enemies'}.`,5000);
     if(S.gm==='hat')toast('🎩 Little Keevy is back in the hat! Keevy is so happy!',4000);
     if(S.gm==='crash')toast('🐙 The giant robot octopus is down! You saved the sky!',4000);
+    const nb=document.querySelector('#win-screen button[onclick="nextNight()"]');
+    if(nb)nb.textContent=S.night<5?'NEXT NIGHT ▶':'🏆 ALL 5 NIGHTS DONE! TITLE SCREEN'; // (there's no Night 6)
     document.getElementById('win-screen').style.display='flex';
   }
   if(MODE==='host')mpBroadcast({type:'HOST_WIN',night:S.night,name:MY_NAME,bonus});
@@ -7428,14 +7430,27 @@ function toTitle(){
   const jh=document.getElementById('tsJoinPanel').querySelector('h3');if(jh)jh.textContent='🔗 JOIN SERVER';
   document.getElementById('mp-hud').textContent='';document.getElementById('game').style.display='none';document.getElementById('go-screen').style.display='none';document.getElementById('win-screen').style.display='none';document.getElementById('escape-screen').style.display='none';document.getElementById('key-hud').style.display='none';lobbyHide();document.getElementById('tsMain').style.display='';document.getElementById('tsNightPanel').classList.remove('show');document.getElementById('tsHostPanel').classList.remove('show');document.getElementById('tsJoinPanel').classList.remove('show');pendingJoinCode='';document.getElementById('title-screen').style.display='flex';
 }
+// On a server only the host starts nights: the friends' games follow along (they used to get stuck, or start a night of their own)
+function mpWaitForHost(){
+  if((MODE==='client'||MODE==='animatronic')&&mpHostConn&&mpHostConn.open){toast('⏳ Waiting for the host to start the night...',3000);return true;}
+  return false;
+}
+function mpStartNightForAll(n){if(MODE==='host'&&Object.keys(mpClients).length)mpBroadcast({type:'NIGHT_START',night:n,hostName:MY_NAME});}
 function restartNight(){
+  if(mpWaitForHost())return;
   if(isAnimatronicPlayer){
     isAnimatronicPlayer=false;myAnimatronic=null;
     if(animPosTimer){clearInterval(animPosTimer);animPosTimer=null;}
   }
+  mpStartNightForAll(S.night);
   startGame(S.night);
 }
-function nextNight(){if(S.night<5)startGame(S.night+1,true);else toTitle();}
+function nextNight(){
+  if(S.night>=5){toTitle();return;}
+  if(mpWaitForHost())return;
+  mpStartNightForAll(S.night+1);
+  startGame(S.night+1,true);
+}
 
 // ═══════════ INPUT ═══════════
 document.querySelectorAll('.night-btn').forEach(btn=>{
