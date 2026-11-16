@@ -686,6 +686,21 @@ Write-Host ""
 # Never let git stop and wait for a password while running in the background
 $env:GIT_TERMINAL_PROMPT = '0'
 $env:GCM_INTERACTIVE = 'never'
+# A stray Ctrl+C signal must not stop the server (closing the window still does)
+try { [Console]::TreatControlCAsInput = $true } catch { }
+# Run git in its own hidden window. Checking GitHub for updates used to send a Ctrl+C to this window
+# (from the sign-in helper), which silently closed the whole server a few seconds after it started.
+$script:gitCode = 0
+function Git-Run([string]$gitArgs) {
+  $psi = New-Object System.Diagnostics.ProcessStartInfo
+  $psi.FileName = 'git'; $psi.Arguments = "-C `"$root`" $gitArgs"
+  $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+  $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+  $p = [System.Diagnostics.Process]::Start($psi)
+  $out = $p.StandardOutput.ReadToEnd(); $null = $p.StandardError.ReadToEnd()
+  $p.WaitForExit(); $script:gitCode = $p.ExitCode
+  return $out.Trim()
+}
 $lastCheck = [DateTime]::MinValue
 $warnedDirty = $false
 while ($true) {
@@ -693,21 +708,21 @@ while ($true) {
   if (-not $autoUpdate -or ((Get-Date) - $lastCheck).TotalSeconds -lt 30) { continue }
   $lastCheck = Get-Date
   try {
-    git -C $root fetch -q origin 2>$null
-    if ($LASTEXITCODE -ne 0) { continue }
-    $local = git -C $root rev-parse HEAD
-    $remote = git -C $root rev-parse '@{u}' 2>$null
-    if (-not $remote -or $local -eq $remote) { continue }
+    $null = Git-Run 'fetch -q origin'
+    if ($script:gitCode -ne 0) { continue }
+    $local = Git-Run 'rev-parse HEAD'
+    $remote = Git-Run 'rev-parse "@{u}"'
+    if (-not $remote -or $script:gitCode -ne 0 -or $local -eq $remote) { continue }
     # Only update when this PC has no unsaved edits, so nothing here ever gets overwritten
-    if (git -C $root status --porcelain --untracked-files=no) {
+    if (Git-Run 'status --porcelain --untracked-files=no') {
       if (-not $warnedDirty) { Write-Host "  ! A new version is on GitHub, but this PC has unsaved edits. Commit or undo them to get the update." -ForegroundColor Yellow; $warnedDirty = $true }
       continue
     }
     $warnedDirty = $false
-    $changed = git -C $root diff --name-only $local $remote
-    git -C $root merge --ff-only -q '@{u}' 2>$null
-    if ($LASTEXITCODE -ne 0) { Write-Host "  ! Couldn't update automatically: this PC has its own commits. Run 'git pull' to combine them." -ForegroundColor Yellow; continue }
-    Write-Host ("  OK Updated to the latest version: " + (git -C $root log -1 --format='%h %s')) -ForegroundColor Green
+    $changed = (Git-Run "diff --name-only $local $remote") -split "`n"
+    $null = Git-Run 'merge --ff-only -q "@{u}"'
+    if ($script:gitCode -ne 0) { Write-Host "  ! Couldn't update automatically: this PC has its own commits. Run 'git pull' to combine them." -ForegroundColor Yellow; continue }
+    Write-Host ("  OK Updated to the latest version: " + (Git-Run "log -1 --format=%h_%s")) -ForegroundColor Green
     if ($changed -match '^serve\.ps1$') {
       Write-Host "  The server itself changed, restarting it..." -ForegroundColor Green
       exit 3
