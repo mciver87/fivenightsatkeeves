@@ -10307,14 +10307,44 @@ function huntName(r,rar){
 }
 function huntPickRarity(r){let x=r()*100;for(let i=0;i<RARITY.length;i++){x-=RARITY[i].w;if(x<0)return i;}return 0;}
 // make up a brand-new creature from a seed (same seed = same creature, so the Creature Book can show it again)
+// ✨ realistic creature skins: fur, scales or smooth skin (one set of textures, tinted to each creature's colours)
+const _ctex={};
+function creatureTex(type){
+  if(_ctex[type])return _ctex[type];
+  const draw={
+    fur:(g,W,H)=>{g.fillStyle='#d6d6d6';g.fillRect(0,0,W,H);
+      for(let i=0;i<9000;i++){const v=150+Math.random()*105|0,x=Math.random()*W,y=Math.random()*H,a=Math.PI/2+(Math.random()-.5)*.7,l=3+Math.random()*6;
+        g.strokeStyle=`rgba(${v},${v},${v},.55)`;g.lineWidth=1;g.beginPath();g.moveTo(x,y);g.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);g.stroke();}},
+    scales:(g,W,H)=>{g.fillStyle='#bdbdbd';g.fillRect(0,0,W,H);const s=16;
+      for(let row=0;row<H/s*2+2;row++)for(let col=0;col<W/s+2;col++){const x=col*s+(row%2?s/2:0),y=row*s*.55;
+        const gr=g.createRadialGradient(x,y-s*.2,1,x,y,s*.62);const v=200+Math.random()*40|0;gr.addColorStop(0,`rgb(${v},${v},${v})`);gr.addColorStop(.8,`rgb(${v-60},${v-60},${v-60})`);gr.addColorStop(1,'rgb(90,90,90)');
+        g.fillStyle=gr;g.beginPath();g.arc(x,y,s*.6,0,Math.PI);g.fill();}},
+    smooth:(g,W,H)=>{g.fillStyle='#e2e2e2';g.fillRect(0,0,W,H);
+      for(let i=0;i<60;i++){const x=Math.random()*W,y=Math.random()*H,r=8+Math.random()*30,gr=g.createRadialGradient(x,y,0,x,y,r),v=170+Math.random()*60|0;gr.addColorStop(0,`rgba(${v},${v},${v},.5)`);gr.addColorStop(1,`rgba(${v},${v},${v},0)`);g.fillStyle=gr;g.fillRect(x-r,y-r,r*2,r*2);}
+      for(let i=0;i<2500;i++){const v=150+Math.random()*80|0;g.fillStyle=`rgba(${v},${v},${v},.5)`;g.fillRect(Math.random()*W,Math.random()*H,1,1);}} // pores
+  };
+  const t=canvasTex(256,256,draw[type],2,2);
+  return _ctex[type]=t;
+}
+function creatureSkin(color,type,extra){
+  const t=creatureTex(type);
+  const m=new THREE.MeshPhysicalMaterial(Object.assign({color,map:t,bumpMap:t,bumpScale:type==='scales'?.025:type==='fur'?.018:.008,
+    roughness:type==='fur'?.92:type==='scales'?.42:.55,metalness:0},extra||{}));
+  if(type==='fur')m.sheen=new THREE.Color(color).lerp(new THREE.Color(0xffffff),.35);   // soft fuzzy edges
+  if(type==='scales'){m.clearcoat=.6;m.clearcoatRoughness=.35;}                        // shiny scales
+  if(type==='smooth'){m.clearcoat=.25;m.clearcoatRoughness=.5;}                        // a little bit slimy
+  return m;
+}
 function huntMakeCreature(seed){
   const r=huntRng(seed),rar=huntPickRarity(r),R=RARITY[rar],name=huntName(r,rar);
+  const r3=huntRng((seed^0x2468ace0)>>>0); // (extra dice for the realistic details, so the creature itself stays the same)
   const g=new THREE.Group(),body=new THREE.Group();g.add(body);
   const size=R.s[0]+r()*(R.s[1]-R.s[0]);
   const hue=r(),col=new THREE.Color().setHSL(hue,.55+r()*.4,.45+r()*.2),col2=new THREE.Color().setHSL((hue+.3+r()*.4)%1,.7,.55);
   const glow=rar>=2;
-  const skin=new THREE.MeshStandardMaterial({color:col,roughness:.5,metalness:rar===3?.5:.05,emissive:glow?col:0x000000,emissiveIntensity:glow?.15+rar*.08:0});
-  const skin2=new THREE.MeshStandardMaterial({color:col2,roughness:.45});
+  const skinType=['fur','fur','scales','smooth'][(r3()*4)|0];
+  const skin=creatureSkin(col,skinType,{metalness:rar===3?.4:0,emissive:glow?col:0x000000,emissiveIntensity:glow?.1+rar*.06:0});
+  const skin2=creatureSkin(col2,skinType==='scales'?'scales':'smooth');
   const shape=['blob','tall','long','round','pear'][(r()*5)|0];
   const sc={blob:[1.2,.8,1.1],tall:[.8,1.4,.8],long:[.8,.8,1.5],round:[1,1,1],pear:[1,1.15,.95]}[shape];
   const bm=mesh(G.sph(.5,18),skin,0,.55,0,body);bm.scale.set(...sc);
@@ -10323,10 +10353,26 @@ function huntMakeCreature(seed){
   if(r()<.6)for(let i=0;i<4+((r()*6)|0);i++){const a=r()*Math.PI*2,b=r()*1.2;mesh(G.sph(.07+r()*.06,8),skin2,Math.cos(a)*Math.sin(b)*.5*sc[0],.55+Math.cos(b)*.5*sc[1],Math.sin(a)*Math.sin(b)*.5*sc[2],body);}
   // eyes (more eyes on rarer creatures, sometimes)
   const ne=1+((r()*(2+rar))|0),eyeW=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.1}),pupil=new THREE.MeshStandardMaterial({color:rar===4?0xff0044:0x111111,emissive:rar===4?0xff0044:0x000000,emissiveIntensity:rar===4?2:0});
-  for(let i=0;i<ne;i++){const x=(ne===1?0:(i/(ne-1)-.5)*.5*sc[0]),y=.62+.18*sc[1]+(i%2)*.06,es=.09+r()*.06;
-    mesh(G.sph(es,12),eyeW,x,y,front*.9,body);mesh(G.sph(es*.5,10),pupil,x,y,front*.9+es*.75,body);}
-  // a mouth
-  if(r()<.7){const m=mesh(G.sph(.08,10),new THREE.MeshStandardMaterial({color:0x2a0a0a}),0,.42+.1*sc[1],front*.95,body);m.scale.set(1.6,.5,.5);}
+  // realistic eyes: a wet glossy eyeball, a coloured iris, a dark pupil, a little shine, and eyelids
+  const irisC=new THREE.Color().setHSL(r3(),.6+r3()*.3,.35+r3()*.2);
+  const sclera=new THREE.MeshPhysicalMaterial({color:0xf3efe6,roughness:.08,clearcoat:1,clearcoatRoughness:.02});
+  const irisM=new THREE.MeshStandardMaterial({color:irisC,roughness:.3,emissive:rar>=2?irisC:0x000000,emissiveIntensity:rar>=2?.25:0});
+  const shine=new THREE.MeshBasicMaterial({color:0xffffff});
+  for(let i=0;i<ne;i++){const x=(ne===1?0:(i/(ne-1)-.5)*.5*sc[0]),y=.62+.18*sc[1]+(i%2)*.06,es=.09+r()*.06,z=front*.9;
+    const eye=new THREE.Group();eye.position.set(x,y,z);body.add(eye);
+    mesh(G.sph(es,16),sclera,0,0,0,eye);
+    const ir=mesh(new THREE.CircleGeometry(es*.62,20),irisM,0,0,es*.97,eye);
+    mesh(new THREE.CircleGeometry(es*.3,16),pupil,0,0,es*.99,eye);
+    mesh(G.sph(es*.13,8),shine,es*.3,es*.32,es*.92,eye);                                                 // the little glint of light
+    const lid=mesh(new THREE.SphereGeometry(es*1.06,16,8,0,Math.PI*2,0,Math.PI*.42),skin,0,0,0,eye);lid.rotation.x=-.35; // eyelid
+  }
+  // a mouth (some have little teeth), and nostrils
+  if(r()<.7){
+    const my=.42+.1*sc[1],mz=front*.95;
+    const m=mesh(G.sph(.08,12),new THREE.MeshStandardMaterial({color:0x2a0a0a,roughness:.6}),0,my,mz,body);m.scale.set(1.6,.5,.5);
+    if(r3()<.55)[-1,1].forEach(s=>{const tth=mesh(G.cone(.018,.05,6),new THREE.MeshStandardMaterial({color:0xf2ead8,roughness:.3}),s*.05,my-.005,mz+.03,body);tth.rotation.x=Math.PI;});
+  }
+  [-1,1].forEach(s=>mesh(G.sph(.016,8),new THREE.MeshStandardMaterial({color:0x1a0a0a,roughness:.8}),s*.045,.5+.16*sc[1],front*.99,body));
   // ears, horns or antennae
   const head=r();
   [-1,1].forEach(s=>{
@@ -10354,7 +10400,14 @@ function huntMakeCreature(seed){
   if(r()<.55){const t=mesh(G.cone(.08,.6,8),skin,0,.5,-front-.15,body);t.rotation.x=-1.2;if(r()<.5)mesh(G.sph(.1,8),skin2,0,.75,-front-.4,body);}
   // legs (or it floats)
   const legs=wings?0:[0,2,4,6][(r()*4)|0],ll=[];
-  for(let i=0;i<legs;i++){const s=i%2?1:-1,z=legs<=2?0:((i>>1)/(legs/2-1||1)-.5)*.5*sc[2];const l=mesh(G.cyl(.05,.05,.3,6),skin2,s*.28*sc[0],.12,z,body);ll.push(l);}
+  const clawM=new THREE.MeshStandardMaterial({color:0x2a2420,roughness:.35});
+  for(let i=0;i<legs;i++){const s=i%2?1:-1,z=legs<=2?0:((i>>1)/(legs/2-1||1)-.5)*.5*sc[2];
+    // a real leg: swings from the hip, with a padded foot and little claws
+    const l=new THREE.Group();l.position.set(s*.28*sc[0],.27,z);body.add(l);
+    mesh(G.cyl(.06,.045,.26,10),skin,0,-.13,0,l);
+    const foot=mesh(G.sph(.065,12),skin,0,-.26,.02,l);foot.scale.set(1,.6,1.3);
+    for(let c=-1;c<=1;c++){const cl=mesh(G.cone(.012,.05,6),clawM,c*.03,-.27,.09,l);cl.rotation.x=Math.PI/2;}
+    ll.push(l);}
   // epic and up glow; mythic sparkles
   if(rar>=2){const a=new THREE.Sprite(new THREE.SpriteMaterial({map:sparkTex(),color:new THREE.Color(R.c),transparent:true,opacity:.45,depthWrite:false,blending:THREE.AdditiveBlending}));a.scale.set(2.4,2.4,1);a.position.y=.6;g.add(a);g.userData.aura=a;}
   // ✨ Legendaries and Mythics get the really cool stuff
@@ -10398,6 +10451,7 @@ function huntMakeCreature(seed){
   const lab=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:false}));lab.scale.set(1.9,.6,1);lab.position.y=top+.9;lab.renderOrder=10;g.add(lab);
   g.scale.setScalar(size);
   g.userData={body,wings:wl,legs:ll,floaty:wings,hop:!wings&&r()<.5,label:lab,fx};
+  body.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}}); // real shadows on the grass
   return {seed,name,rar,g,size};
 }
 // animate the cool Legendary / Mythic extras
@@ -10413,13 +10467,16 @@ function huntBook(){try{return JSON.parse(localStorage.getItem('keevys_creatures
 function huntSave(list){try{localStorage.setItem('keevys_creatures_'+tsGetName().toLowerCase(),JSON.stringify(list.slice(-500)));}catch(e){}}
 function huntBuildWorld(){
   const sc=HUNT.scene=new THREE.Scene();sc.background=new THREE.Color(0x8fd3ff);sc.fog=new THREE.Fog(0x8fd3ff,18,55);
-  sc.add(new THREE.HemisphereLight(0xffffff,0x4a7a3a,.9));const sun=new THREE.DirectionalLight(0xfff2d6,1);sun.position.set(10,20,8);sc.add(sun);
+  sc.add(new THREE.HemisphereLight(0xffffff,0x4a7a3a,.75));const sun=new THREE.DirectionalLight(0xfff2d6,1.25);sun.position.set(10,20,8);sc.add(sun,sun.target);
+  // soft sunlight shadows (the sun follows you around, so they stay sharp wherever you walk)
+  sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);const scam=sun.shadow.camera;scam.left=scam.bottom=-16;scam.right=scam.top=16;scam.near=1;scam.far=60;scam.updateProjectionMatrix();sun.shadow.bias=-.0008;sun.shadow.normalBias=.03;
+  HUNT.sun=sun;
   const grass=canvasTex(128,128,(g,W,H)=>{g.fillStyle='#4f9a3a';g.fillRect(0,0,W,H);for(let i=0;i<900;i++){g.fillStyle=`rgba(${40+Math.random()*60|0},${120+Math.random()*80|0},${30+Math.random()*40|0},.6)`;g.fillRect(Math.random()*W,Math.random()*H,1,2+Math.random()*3);}},30,30);
-  const gr=mesh(new THREE.PlaneGeometry(120,120),new THREE.MeshStandardMaterial({map:grass,roughness:1}),0,0,0,sc);gr.rotation.x=-Math.PI/2;
+  const gr=mesh(new THREE.PlaneGeometry(120,120),new THREE.MeshStandardMaterial({map:grass,roughness:1}),0,0,0,sc);gr.rotation.x=-Math.PI/2;gr.receiveShadow=true;
   const trunk=new THREE.MeshStandardMaterial({color:0x6b4423,roughness:.9}),leaf=new THREE.MeshStandardMaterial({color:0x2f7d32,roughness:.8}),leaf2=new THREE.MeshStandardMaterial({color:0x3f9a3a,roughness:.8}),rock=new THREE.MeshStandardMaterial({color:0x8a8a8a,roughness:.9});
   HUNT.trees=[];
   for(let i=0;i<55;i++){const a=Math.random()*Math.PI*2,d=5+Math.random()*40,x=Math.cos(a)*d,z=Math.sin(a)*d,h=2+Math.random()*2;
-    mesh(G.cyl(.15,.22,h,7),trunk,x,h/2,z,sc);
+    mesh(G.cyl(.15,.22,h,7),trunk,x,h/2,z,sc).castShadow=true;
     if(Math.random()<.5)mesh(G.cone(1.2,2.6,8),leaf,x,h+1,z,sc);else{mesh(G.sph(1.2,10),leaf2,x,h+.6,z,sc);mesh(G.sph(.9,10),leaf,x+.5,h+1.2,z-.3,sc);}
     HUNT.trees.push([x,z]);}
   for(let i=0;i<25;i++){const r=mesh(G.sph(.4+Math.random()*.6,7),rock,(Math.random()-.5)*80,.15,(Math.random()-.5)*80,sc);r.scale.y=.6;}
@@ -10437,7 +10494,7 @@ function huntStart(){
   const lcd=document.getElementById('gb-lcd');
   lcd.innerHTML='<div id="hunt-wrap" style="position:absolute;inset:0;cursor:crosshair"><button onclick="cbMenu()" onmousedown="event.stopPropagation()" style="position:absolute;right:3px;top:3px;z-index:2;padding:2px 6px;border:2px solid #fff;border-radius:6px;background:#c8102e;color:#fff;font:bold 10px \'Courier New\',monospace;cursor:pointer;box-shadow:0 2px 0 #600">⚔️ BATTLE</button><button onclick="huntBookShow(true)" onmousedown="event.stopPropagation()" style="position:absolute;left:3px;top:3px;z-index:2;padding:2px 6px;border:2px solid #fff;border-radius:6px;background:#1f5fbf;color:#fff;font:bold 10px \'Courier New\',monospace;cursor:pointer;box-shadow:0 2px 0 #0a2a60">📖 MY CREATURES</button><button id="hunt-fight" onclick="huntBossFight()" onmousedown="event.stopPropagation()" style="display:none;position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:2;padding:4px 12px;border:2px solid #fff;border-radius:8px;background:linear-gradient(#d14dff,#7a1fbf);color:#fff;font:bold 12px \'Courier New\',monospace;cursor:pointer;box-shadow:0 0 12px #b84dff;animation:blink 1s infinite">⚔️ FIGHT IT!</button><div id="hunt-hud" style="position:absolute;left:4px;top:24px;right:4px;font-size:10px;color:#fff;text-shadow:0 0 3px #000;pointer-events:none"></div><div id="hunt-msg" style="position:absolute;left:4px;right:4px;bottom:4px;text-align:center;font-size:11px;color:#fff;text-shadow:0 0 3px #000;pointer-events:none"></div><div style="position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border:2px solid rgba(255,255,255,.8);border-radius:50%;pointer-events:none"></div></div>';
   lcd.style.padding='0';
-  if(!HUNT.r){HUNT.r=new THREE.WebGLRenderer({antialias:true});HUNT.r.setPixelRatio(Math.min(2,devicePixelRatio||1));}
+  if(!HUNT.r){HUNT.r=new THREE.WebGLRenderer({antialias:true});HUNT.r.setPixelRatio(Math.min(2,devicePixelRatio||1));HUNT.r.shadowMap.enabled=true;HUNT.r.shadowMap.type=THREE.PCFSoftShadowMap;}
   if(!HUNT.scene)huntBuildWorld();
   const w=lcd.clientWidth,h=lcd.clientHeight;HUNT.r.setSize(w,h);HUNT.cam.aspect=w/h;HUNT.cam.updateProjectionMatrix();
   const cv=HUNT.r.domElement;cv.style.cssText='position:absolute;inset:0;width:100%;height:100%';document.getElementById('hunt-wrap').prepend(cv);
@@ -10478,6 +10535,7 @@ function huntLoop(now){
   const f=(k.up?1:0)-(k.down?1:0);
   if(f){HUNT.x+=-Math.sin(HUNT.yaw)*f*5*dt;HUNT.z+=-Math.cos(HUNT.yaw)*f*5*dt;const d=Math.hypot(HUNT.x,HUNT.z);if(d>44){HUNT.x*=44/d;HUNT.z*=44/d;}}
   const cam=HUNT.cam;cam.position.set(HUNT.x,1.6+(f?Math.sin(t*10)*.04:0),HUNT.z);cam.rotation.order='YXZ';cam.rotation.set(HUNT.pitch,HUNT.yaw,0);
+  if(HUNT.sun){const fx=-Math.sin(HUNT.yaw)*8,fz=-Math.cos(HUNT.yaw)*8;HUNT.sun.target.position.set(HUNT.x+fx,0,HUNT.z+fz);HUNT.sun.position.set(HUNT.x+fx+10,20,HUNT.z+fz+8);}
   // the creatures wander, hop, flap and float
   for(const c of HUNT.creatures){
     const u=c.g.userData;c.t+=dt;c.turnT-=dt;
