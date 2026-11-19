@@ -7270,20 +7270,24 @@ function gsUi(v,me){
   // 🟡 picking who plays
   const pk=document.getElementById('gs-pick')||(()=>{const d=document.createElement('div');d.id='gs-pick';d.style.cssText='position:fixed;inset:0;z-index:960;background:#000;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:"Courier New",monospace;color:#fff;padding:16px;box-sizing:border-box';document.body.appendChild(d);return d;})();
   const picking=v.ph==='pick'&&v.pick&&me&&v.pick.by===me[0];
+  let html='';
   if(picking&&v.pick.n===1){ // a one-player game: just you!
     if(pk.style.display!=='flex')unlockMouse();pk.style.display='flex';
-    pk.innerHTML=`<div style="font-size:clamp(1.3rem,4vw,2.2rem);color:#ffcc33;text-shadow:0 0 14px #fa0">🟡 YOU CAUGHT A GOLDEN KIVO!</div><div style="font-size:1.1rem">Mini game: <b>${v.pick.name}</b></div><div style="opacity:.8;max-width:600px;text-align:center">${v.pick.rules}</div>
+    html=`<div style="font-size:clamp(1.3rem,4vw,2.2rem);color:#ffcc33;text-shadow:0 0 14px #fa0">🟡 YOU CAUGHT A GOLDEN KIVO!</div><div style="font-size:1.1rem">Mini game: <b>${v.pick.name}</b></div><div style="opacity:.8;max-width:600px;text-align:center">${v.pick.rules}</div>
       <div style="font-size:1.05rem;color:#9cf">This one is just for YOU! Everyone else watches from the cages.</div>
-      <button onclick="gsPickClick(null)" style="padding:14px 30px;border-radius:14px;border:3px solid #ffcc33;background:#3a2a00;color:#fff;font:bold 18px 'Courier New',monospace;cursor:pointer">▶ LET'S GO! (${Math.max(0,Math.ceil(4-v.pick.t))})</button>`;
+      <button onmousedown="event.stopPropagation();gsPickClick(null)" ontouchstart="event.preventDefault();event.stopPropagation();gsPickClick(null)" style="padding:14px 30px;border-radius:14px;border:3px solid #ffcc33;background:#3a2a00;color:#fff;font:bold 18px 'Courier New',monospace;cursor:pointer">▶ LET'S GO! (<span class="gs-pt"></span>)</button>`;
   } else if(picking){
     if(pk.style.display!=='flex'){GS.myPicks=[];unlockMouse();}
     pk.style.display='flex';
     const need=v.pick.n-1,others=v.cont.filter(c=>c[0]!==me[0]);
-    pk.innerHTML=`<div style="font-size:clamp(1.3rem,4vw,2.2rem);color:#ffcc33;text-shadow:0 0 14px #fa0">🟡 YOU CAUGHT A GOLDEN KIVO!</div><div style="font-size:1.1rem">Mini game: <b>${v.pick.name}</b></div><div style="opacity:.8;max-width:600px;text-align:center">${v.pick.rules}</div>
-      <div style="font-size:1.05rem;color:#9cf">Click ${need} ${need===1?'person':'people'} to play against you (${Math.max(0,Math.ceil(14-v.pick.t))}s)</div>
-      <div style="display:flex;gap:14px;flex-wrap:wrap;justify-content:center">${others.map(c=>{const on=GS.myPicks.includes(c[0]);return `<button onclick="gsPickClick('${c[0]}')" style="width:150px;padding:16px 8px;border-radius:14px;border:3px solid ${on?'#ffcc33':'#555'};background:${on?'#3a2a00':'#111'};color:#fff;font:bold 14px 'Courier New',monospace;cursor:pointer"><div style="font-size:2.4rem">${c[2]?'🤖':'🙂'}</div>${c[1]}${on?'<br>✔ PICKED':''}</button>`;}).join('')}</div>
+    // (the buttons are only rebuilt when your picks change, not every frame, so every click counts)
+    html=`<div style="font-size:clamp(1.3rem,4vw,2.2rem);color:#ffcc33;text-shadow:0 0 14px #fa0">🟡 YOU CAUGHT A GOLDEN KIVO!</div><div style="font-size:1.1rem">Mini game: <b>${v.pick.name}</b></div><div style="opacity:.8;max-width:600px;text-align:center">${v.pick.rules}</div>
+      <div style="font-size:1.05rem;color:#9cf">Click ${need} ${need===1?'person':'people'} to play against you (<span class="gs-pt"></span>s) · ${GS.myPicks.length}/${need} picked</div>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;justify-content:center">${others.map(c=>{const on=GS.myPicks.includes(c[0]);return `<button onmousedown="event.stopPropagation();gsPickClick('${c[0]}')" ontouchstart="event.preventDefault();event.stopPropagation();gsPickClick('${c[0]}')" style="width:150px;padding:16px 8px;border-radius:14px;border:3px solid ${on?'#ffcc33':'#555'};background:${on?'#3a2a00':'#111'};color:#fff;font:bold 14px 'Courier New',monospace;cursor:pointer"><div style="font-size:2.4rem">${c[2]?'🤖':'🙂'}</div>${c[1]}${on?'<br>✔ PICKED':''}</button>`;}).join('')}</div>
       <div style="opacity:.6;font-size:.8rem">Everyone you don't pick watches from the cage!</div>`;
-  } else if(pk.style.display==='flex'){pk.style.display='none';if(S.running)lockMouse();}
+  } else if(pk.style.display==='flex'){pk.style.display='none';pk._h='';if(S.running)lockMouse();}
+  if(picking){if(pk._h!==html){pk._h=html;pk.innerHTML=html;}
+    const left=Math.max(0,Math.ceil((v.pick.n===1?4:14)-v.pick.t));pk.querySelectorAll('.gs-pt').forEach(s=>{if(s.textContent!==''+left)s.textContent=left;});}
   if(v.ph==='pick'&&v.pick&&!picking&&GS.lastPickMsg!==v.pick.by+v.minis){GS.lastPickMsg=v.pick.by+v.minis;const c=v.cont.find(c=>c[0]===v.pick.by);gsBanner(`🟡 ${c?c[1]:'Someone'} caught a Golden Kivo!`,'#ffcc33',3000);}
   // 🕹️ picking a lever
   const lv=document.getElementById('gs-lever')||(()=>{const d=document.createElement('div');d.id='gs-lever';d.style.cssText='position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:955;display:none;gap:10px;padding:10px 14px;border-radius:14px;background:rgba(0,0,0,.75);border:2px solid #ffcc33;font-family:"Courier New",monospace;color:#fff;align-items:center';document.body.appendChild(d);return d;})();
