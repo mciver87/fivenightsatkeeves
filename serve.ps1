@@ -148,6 +148,7 @@ public static class LanServer {
       if (path == "/lan-friends") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(FriendsRequest(parts[1]))); tcp.Close(); return; }
       if (path == "/lan-prizes") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(PrizesRequest(parts[1]))); tcp.Close(); return; }
       if (path == "/lan-statues") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(StatuesRequest(parts[1]))); tcp.Close(); return; }
+      if (path == "/woods-save") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(WoodsSave(parts[1]))); tcp.Close(); return; }
       if (path == "/lan-update") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(UpdateRequest(parts[1]))); tcp.Close(); return; }
       if (path == "/") path = "/index.html";
       string full = Path.GetFullPath(Path.Combine(Root, path.TrimStart('/').Replace('/', '\\')));
@@ -242,6 +243,28 @@ public static class LanServer {
     foreach (char ch in (n ?? "").Trim()) if (ch >= 32 && ch != '|' && ch != '"' && ch != '\\' && ch != '<' && ch != '>') sb.Append(ch);
     string r = sb.ToString().Trim();
     return r.Length > 16 ? r.Substring(0, 16) : r;
+  }
+
+  // Woods Tycoon progress, kept on this PC so it follows the player to every computer on the Wi-Fi.
+  // Saved to woods-save.txt next to the game (an older copy, up to 10 minutes behind, stays in woods-save-old.txt just in case).
+  static readonly object WSL = new object();
+  static string WoodsSave(string target) {
+    Dictionary<string, string> q = Query(target);
+    string file = Path.Combine(Root, "woods-save.txt");
+    string put;
+    lock (WSL) {
+      try {
+        if (q.TryGetValue("put", out put)) {
+          if (!put.StartsWith("{") || put.Length > 20000) return "{\"ok\":false}";
+          string old = Path.Combine(Root, "woods-save-old.txt");
+          if (File.Exists(file) && (!File.Exists(old) || (DateTime.UtcNow - File.GetLastWriteTimeUtc(old)).TotalMinutes > 10)) File.Copy(file, old, true);
+          File.WriteAllText(file, put, new UTF8Encoding(false));
+          return "{\"ok\":true}";
+        }
+        if (File.Exists(file)) return File.ReadAllText(file, Encoding.UTF8);
+      } catch (Exception e) { Console.WriteLine("  ! couldn't use the Woods Tycoon save: " + e.Message); }
+      return "null";
+    }
   }
 
   static Dictionary<string, string> Query(string target) {

@@ -17,6 +17,8 @@
   #sayAgain { font-size: 30px; background: #ffd34d; border: 0; border-radius: 50%; width: 54px; height: 54px; cursor: pointer; flex: none; box-shadow: 0 4px 0 #a07a10; }
   #sayAgain:active { transform: translateY(3px); box-shadow: 0 1px 0 #a07a10; }
   #voiceBtn { background: #2a5a8a !important; }
+  #viewBtn { background: #2a7a3a !important; }
+  #crosshair { position: fixed; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border: 3px solid rgba(255,255,255,0.9); border-radius: 50%; box-shadow: 0 0 3px #000; pointer-events: none; display: none; }
   #hpwrap { bottom: 18px; left: 50%; transform: translateX(-50%); width: 320px; padding: 6px; }
   #hpbar { height: 18px; border-radius: 9px; background: linear-gradient(#ff6b5b, #c7261a); width: 100%; transition: width 0.15s; }
   #hptext { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: bold; color: #fff; text-shadow: 0 1px 2px #000; }
@@ -34,6 +36,21 @@
   #intro button:active { transform: translateY(4px); box-shadow: 0 1px 0 #2a7a24; }
   #win { display: none; background: transparent; pointer-events: none; }
   #win div { font-size: 54px; font-weight: bold; color: #ffd700; text-shadow: 0 4px 0 #7a4a00, 0 0 30px #fff3a0; animation: pop 7s forwards; }
+  /* the price sign you can draw on */
+  #signUI { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(5, 12, 5, 0.78); z-index: 20; }
+  #signWrap { position: relative; width: 900px; height: 700px; transform-origin: center center; }
+  #signBoard { position: absolute; left: 0; top: 0; width: 900px; height: 560px; border-radius: 18px; box-shadow: 0 0 0 16px #8a5a2a, 0 0 0 22px #5a3a1a, 0 20px 60px #000; overflow: hidden; touch-action: none; }
+  #signBoard canvas { position: absolute; left: 0; top: 0; }
+  #signDraw { cursor: crosshair; }
+  .pbtn { position: absolute; width: 74px; height: 54px; border: 0; border-radius: 14px; font-size: 40px; font-weight: bold; cursor: pointer; color: #fff; box-shadow: 0 4px 0 rgba(0,0,0,0.5); line-height: 1; }
+  .pbtn.minus { background: #d8443a; } .pbtn.plus { background: #2fae3a; }
+  .pbtn:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,0.5); }
+  #signTools { position: absolute; left: 0; right: 0; top: 590px; display: flex; gap: 10px; justify-content: center; align-items: center; }
+  .chalk { width: 58px; height: 58px; border-radius: 50%; border: 4px solid #333; cursor: pointer; font-size: 28px; }
+  .chalk.on { border-color: #fff; transform: scale(1.15); box-shadow: 0 0 14px #fff; }
+  #signDone { font-size: 30px; font-weight: bold; padding: 10px 26px; border-radius: 14px; border: 0; background: #ffd34d; color: #3a2a00; cursor: pointer; box-shadow: 0 5px 0 #a07a10; margin-left: 18px; }
+  #signHelp { position: absolute; left: 0; right: 0; top: 664px; text-align: center; color: #fffbe0; font-size: 18px; }
+  #crayon { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 6px #000; pointer-events: none; display: none; }
 </style>
 </head>
 <body>
@@ -45,15 +62,23 @@
   <b>WASD</b> move &nbsp; <b>Click / Space</b> chop &amp; fight<br>
   <b>Right-drag</b> or <b>← →</b> turn camera &nbsp; <b>Wheel</b> zoom<br>
   🎮 <b>Controller:</b> left stick move, right stick look, <b>A</b>/<b>RT</b> chop &amp; fight, <b>LB</b>/<b>RB</b> zoom<br>
-  <button id="voiceBtn">🔊 Voice: ON</button> <button id="reset">Start over</button>
+  🎥 <b>V</b> or <b>View button</b> or <b>press right stick</b>: switch view<br>
+  <button id="viewBtn">👀 Eyes view</button> <button id="voiceBtn">🔊 Voice: ON</button> <button id="reset">Start over</button>
 </div>
+<div id="crosshair"></div>
 <div id="toasts"></div>
 <div id="flash"></div>
 <div id="win"><div>🏆 YOU ARE THE WOODS TYCOON! 🏆</div></div>
+<div id="signUI"><div id="signWrap">
+  <div id="signBoard"><canvas id="signBase" width="900" height="560"></canvas><canvas id="signDraw" width="900" height="560"></canvas><div id="crayon"></div></div>
+  <div id="signTools"></div>
+  <div id="signHelp">✏️ Draw on the sign! &nbsp; <b>−</b> cheaper &nbsp; <b>+</b> more money &nbsp;·&nbsp; 🎮 stick + hold <b>A</b> draws, d-pad picks and changes prices, <b>X</b> new color, <b>B</b> done</div>
+</div></div>
 <div id="intro"><div class="box">
   <h1>🌲 Woods Tycoon 🌲</h1>
   <p>You live in a little cabin in the middle of the woods.</p>
-  <p>🪓 <b>Chop trees</b> for wood and 🐻🦇🦌 <b>fight forest monsters</b> for meat.<br>
+  <p>🪓 <b>Chop trees</b> for wood and 🐻🦇🦌🕷️ <b>fight forest monsters</b> for meat.<br>
+     🫐🍄🪨💎 Pick berries, mushrooms, stones and gems too!<br>
      🏪 Put it in your stand — <b>customers walk up the road</b> and buy it!<br>
      💵 Collect the cash, then stand on the <b>GIVE IT MONEY</b> pads to upgrade.</p>
   <p>Can you turn your cabin into a <b>Golden Mansion</b>?</p>
@@ -75,7 +100,7 @@ document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xa6d8f2);
 scene.fog = new THREE.Fog(0xa6d8f2, 70, 200);
-const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 600);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 240);
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
 scene.add(new THREE.HemisphereLight(0xe4f4ff, 0x3a5a2a, 0.78));
@@ -151,14 +176,30 @@ const AXES = [
 const WEAPONS = [
   { n: 'Pocket Knife', d: 5 }, { n: 'Spear', d: 12 }, { n: 'Sword', d: 26 }, { n: 'Battle Axe', d: 55 }, { n: 'Thunder Hammer', d: 120 },
 ];
-const S = { money: 0, cash: 0, stock: { wood: 0, meat: 0 }, bag: { wood: 0, meat: 0 }, bought: new Set(), meatKnown: false };
-const stats = { axe: 0, weapon: 0, bagCap: 10, maxHp: 100, speed: 7.5, spawnEvery: 9, extraBuy: 0, woodMult: 1, meatMult: 1, houseMult: 1, larry: false, hannah: false, crew: 1, won: false, belt: 0, fire: false, fireMeat: 1, fireWood: 1 };
-const woodPrice = () => Math.round(4 * stats.woodMult * stats.houseMult * stats.fireWood);
-const meatPrice = () => Math.round(15 * stats.meatMult * stats.houseMult * stats.fireMeat);
-const bagCount = () => S.bag.wood + S.bag.meat;
+// everything you can collect and sell at your stand
+const ITEMS = {
+  wood:     { name: 'wood',      one: 'log',      icon: '🪵', base: 4,  want: [2, 5] },
+  meat:     { name: 'meat',      one: 'meat',     icon: '🍖', base: 15, want: [1, 3] },
+  berry:    { name: 'berries',   one: 'berry',    icon: '🫐', base: 3,  want: [3, 6] },
+  mushroom: { name: 'mushrooms', one: 'mushroom', icon: '🍄', base: 7,  want: [2, 4] },
+  stone:    { name: 'stones',    one: 'stone',    icon: '🪨', base: 6,  want: [2, 4] },
+  feather:  { name: 'feathers',  one: 'feather',  icon: '🪶', base: 10, want: [1, 3] },
+  gem:      { name: 'gems',      one: 'gem',      icon: '💎', base: 50, want: [1, 2] },
+};
+const KINDS = Object.keys(ITEMS);
+const blankItems = () => Object.fromEntries(KINDS.map(k => [k, 0]));
+const S = { money: 0, cash: 0, stock: blankItems(), bag: blankItems(), bought: new Set(), meatKnown: false, known: new Set(['wood']), markup: Object.fromEntries(KINDS.map(k => [k, 1])), signSeen: false };
+const stats = { axe: 0, weapon: 0, bagCap: 10, maxHp: 100, speed: 7.5, spawnEvery: 9, extraBuy: 0, woodMult: 1, meatMult: 1, houseMult: 1, larry: false, hannah: false, crew: 1, won: false, wand: 0, belt: 0, fire: false, fireMeat: 1, fireWood: 1 };
+// the normal price (before your price sign changes it)
+const autoPrice = k => ITEMS[k].base * stats.houseMult * (k === 'wood' ? stats.woodMult * stats.fireWood : k === 'meat' ? stats.meatMult * stats.fireMeat : 1);
+const priceOf = k => Math.max(1, Math.round(autoPrice(k) * (S.markup[k] || 1)));
+const woodPrice = () => priceOf('wood');
+const meatPrice = () => priceOf('meat');
+const bagCount = () => KINDS.reduce((n, k) => n + (S.bag[k] || 0), 0);
+const WORLD_R = 290; // how far the forest goes
 
 // ================= ground =================
-const ground = mesh(new THREE.PlaneGeometry(520, 520), 0x4c8a37, false);
+const ground = mesh(new THREE.PlaneGeometry(800, 800), 0x4c8a37, false);
 ground.rotation.x = -Math.PI / 2; scene.add(ground);
 const clearing = mesh(new THREE.CircleGeometry(31, 48), 0x79ad55, false);
 clearing.rotation.x = -Math.PI / 2; clearing.position.y = 0.02; scene.add(clearing);
@@ -167,8 +208,8 @@ road.rotation.x = -Math.PI / 2; road.position.set(0, 0.04, 110); scene.add(road)
 const path2 = mesh(new THREE.PlaneGeometry(14, 4), 0xa88456, false);
 path2.rotation.x = -Math.PI / 2; path2.position.set(7, 0.035, 12); scene.add(path2);
 // grass tufts & rocks
-for (let i = 0; i < 260; i++) {
-  const a = rand(0, Math.PI * 2), r = rand(5, 190);
+for (let i = 0; i < 420; i++) {
+  const a = rand(0, Math.PI * 2), r = rand(5, WORLD_R);
   const x = Math.cos(a) * r, z = Math.sin(a) * r;
   if (Math.abs(x) < 4 && z > 8) continue;
   if (i % 5 === 0) { const rk = sph(rand(0.3, 0.9), 0x8a8c86, 6); rk.scale.y = 0.6; scene.add(at(rk, x, 0.1, z)); }
@@ -225,8 +266,8 @@ function addTree(kind, x, z) {
 }
 {
   let tries = 0;
-  while (trees.length < 230 && tries++ < 6000) {
-    const a = rand(0, Math.PI * 2), r = Math.sqrt(rand(36 * 36, 188 * 188));
+  while (trees.length < 560 && tries++ < 14000) {
+    const a = rand(0, Math.PI * 2), r = Math.sqrt(rand(36 * 36, (WORLD_R - 4) ** 2));
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (Math.abs(x) < 5.5 && z > 20) continue; // keep the road clear
     if (trees.some(t => (t.x - x) ** 2 + (t.z - z) ** 2 < 16)) continue;
@@ -234,9 +275,90 @@ function addTree(kind, x, z) {
     const roll = Math.random();
     if (r > 75 && roll < 0.45) kind = 'oak';
     if (r > 120 && roll < 0.3) kind = 'redwood';
+    if (r > 200 && roll < 0.5) kind = 'redwood';
     if (r < 75 && roll < 0.15) kind = 'oak';
     addTree(kind, x, z);
   }
+}
+
+// ================= berry bushes, rocks, crystal rocks and wild mushrooms =================
+// Walk up and press A (like chopping) to pick berries or break rocks. Mushrooms you just walk over.
+const NODE_KINDS = {
+  bush:    { hp: 1,  r: 0.9, give: 'berry', n: [3, 5], regrow: 30 },
+  rock:    { hp: 5,  r: 1.0, give: 'stone', n: [2, 4], regrow: 45, solid: true },
+  crystal: { hp: 20, r: 1.1, give: 'gem',   n: [1, 2], regrow: 90, solid: true },
+};
+const nodes = [];
+function addNode(type, x, z) {
+  const k = NODE_KINDS[type], g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
+  const fruit = new THREE.Group(); g.add(fruit);
+  if (type === 'bush') {
+    for (const [bx, by, bz, r] of [[0, 0.6, 0, 0.85], [0.55, 0.45, 0.2, 0.6], [-0.5, 0.5, -0.1, 0.65]]) g.add(at(sph(r, 0x2f7a2a, 8), bx, by, bz));
+    for (let i = 0; i < 9; i++) { const a = rand(0, 6.28), h = rand(0.3, 1.2); fruit.add(at(sph(0.12, 0x3a4ad8, 6), Math.cos(a) * 0.8, h, Math.sin(a) * 0.75)); }
+  } else if (type === 'rock') {
+    const s = sph(1, 0x8a8c86, 6); s.scale.set(1.1, 0.75, 1); fruit.add(at(s, 0, 0.5, 0));
+    const s2 = sph(0.55, 0x9a9c96, 5); fruit.add(at(s2, 0.7, 0.35, 0.4));
+  } else {
+    const base = sph(0.9, 0x5a5a66, 6); base.scale.y = 0.6; fruit.add(at(base, 0, 0.4, 0));
+    for (const [cx, cz, h, tilt] of [[0, 0, 1.8, 0], [0.45, 0.2, 1.2, 0.4], [-0.4, 0.25, 1.1, -0.45], [0.1, -0.45, 1.0, 0.3]]) {
+      const c = mesh(G('crys' + h, () => new THREE.ConeGeometry(0.28, h, 6)), glow(0x9a6aff)); c.rotation.set(tilt * 0.6, 0, tilt); fruit.add(at(c, cx, 0.6 + h / 2, cz));
+    }
+  }
+  nodes.push({ type, kind: type, k: { hp: k.hp }, nk: k, g, fruit, x, z, r: k.r, hp: k.hp, alive: true, t: 0, wob: 0 });
+}
+{
+  let tries = 0;
+  const free = (x, z, gap) => !(Math.abs(x) < 6 && z > 18) && !trees.some(t => (t.x - x) ** 2 + (t.z - z) ** 2 < gap * gap) && !nodes.some(n => (n.x - x) ** 2 + (n.z - z) ** 2 < 9);
+  const place = (type, count, r0, r1) => { let made = 0; while (made < count && tries++ < 20000) { const a = rand(0, 6.28), r = rand(r0, r1), x = Math.cos(a) * r, z = Math.sin(a) * r; if (free(x, z, 2.6)) { addNode(type, x, z); made++; } } };
+  place('bush', 26, 33, 120); place('bush', 34, 120, WORLD_R - 6);
+  place('rock', 22, 40, 170); place('rock', 14, 170, WORLD_R - 6);
+  place('crystal', 14, 180, WORLD_R - 6);
+}
+function hitNode(n) {
+  n.hp -= n.type === 'bush' ? 1 : AXES[stats.axe].d; n.wob = 1;
+  if (n.type === 'bush') { tone(700, 0.06, 'triangle', 0.06, 1000); burst(n.x, 1, n.z, 0x3a4ad8, 6, 2); }
+  else { tone(n.type === 'crystal' ? 1400 : 300, 0.08, 'square', 0.06, n.type === 'crystal' ? 900 : 150); burst(n.x, 1, n.z, n.type === 'crystal' ? 0x9a6aff : 0x9a9a9a, 6, 3); showHp(n); }
+  if (n.hp <= 0) {
+    n.alive = false; n.t = 0; n.fruit.visible = false; hpTimer = 0.4;
+    const c = randInt(n.nk.n[0], n.nk.n[1]);
+    for (let i = 0; i < c; i++) spawnDrop(n.nk.give, n.x + rand(-1.5, 1.5), n.z + rand(-1.5, 1.5));
+    popup(`+${c} ${ITEMS[n.nk.give].icon}`, n.x, 3, n.z, '#bfe0ff');
+    if (n.type !== 'bush') SFX.fall();
+  }
+}
+function updateNodes(dt) {
+  for (const n of nodes) {
+    if (n.wob > 0) { n.wob = Math.max(0, n.wob - dt * 3); n.fruit.rotation.z = Math.sin(n.wob * 30) * 0.06 * n.wob; }
+    if (!n.alive) {
+      n.t += dt;
+      if (n.t > n.nk.regrow && Math.hypot(player.x - n.x, player.z - n.z) > 5) { n.alive = true; n.hp = n.nk.hp; n.fruit.visible = true; n.fruit.scale.setScalar(0.1); }
+    } else if (n.fruit.scale.x < 1) n.fruit.scale.setScalar(Math.min(1, n.fruit.scale.x + dt));
+  }
+}
+// wild mushrooms grow on the forest floor; when you pick one, another pops up somewhere else
+let wildMushrooms = 0;
+function growMushroom() {
+  for (let i = 0; i < 30; i++) {
+    const a = rand(0, 6.28), r = rand(36, WORLD_R - 6), x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (Math.abs(x) < 6 && z > 18) continue;
+    if (trees.some(t => t.alive && (t.x - x) ** 2 + (t.z - z) ** 2 < 4)) continue;
+    spawnDrop('mushroom', x, z, 0, true); wildMushrooms++; return;
+  }
+}
+function wildPicked(d) { wildMushrooms--; setTimeout(growMushroom, rand(8, 20) * 1000); }
+// first time you find something new, the voice tells you about it
+// once something is in your stand, customers start asking for it
+function knowItem(k) {
+  if (S.known.has(k)) return; S.known.add(k);
+  if (k === 'meat') S.meatKnown = true;
+  if (k !== 'wood') toast(`${ITEMS[k].icon} Customers will start asking for ${ITEMS[k].name} now!`);
+  drawPriceSign();
+}
+const foundBefore = new Set(['wood', 'meat']);
+function foundItem(k) {
+  if (foundBefore.has(k)) return; foundBefore.add(k);
+  toast(`${ITEMS[k].icon} You found ${ITEMS[k].name}! Sell them at your stand!`);
+  say(`You found ${ITEMS[k].name}! Bring them to your stand to sell them!`);
 }
 
 // ================= little people =================
@@ -285,12 +407,28 @@ const hero = makeHuman({ shirt: 0xc0392b, stripe: 0x7b1f17, pants: 0x2c4a7a, ski
 scene.add(hero.g);
 const backpack = at(box(0.6, 0.7, 0.3, 0x7a5a2a), 0, 1.45, -0.38); hero.g.add(backpack);
 const player = { x: 0, z: 2, face: 0, hp: 100, cd: 0, swing: 0, swingArm: null, phase: 0, invul: 0, alive: true };
-let axeMesh = null, weaponMesh = null;
+let axeMesh = null, weaponMesh = null, wandMesh = null;
+// magic wands: shoot sparkly magic at monsters that are far away
+const WANDS = [null,
+  { n: 'Magic Wand',   d: 15,  range: 16, c: 0xff60ff },
+  { n: 'Super Wand',   d: 40,  range: 20, c: 0x60c8ff },
+  { n: 'Rainbow Wand', d: 110, range: 24, c: 0xffffff, rainbow: true }];
+function makeWand(tier) {
+  const g = new THREE.Group(), w = WANDS[tier];
+  g.add(at(box(0.07, 0.07, 1.0, tier === 3 ? 0xf2f2f2 : 0x3a2a4a), 0, 0, 0.4));
+  g.add(at(box(0.1, 0.1, 0.12, 0xffd34d), 0, 0, 0.82));
+  const star = mesh(G('wandstar', () => starGeo(0.22, 0.1, 0.06).rotateX(Math.PI / 2)), glow(w.c), false);
+  g.add(at(star, 0, 0, 0.98)); g.userData.star = star;
+  return g;
+}
 function refreshTools() {
   if (axeMesh) hero.armR.hand.remove(axeMesh);
   if (weaponMesh) hero.armL.hand.remove(weaponMesh);
+  if (wandMesh) hero.armL.hand.remove(wandMesh);
   axeMesh = makeAxe(stats.axe); hero.armR.hand.add(axeMesh);
   weaponMesh = makeWeapon(stats.weapon); hero.armL.hand.add(weaponMesh);
+  wandMesh = stats.wand ? makeWand(stats.wand) : null;
+  if (wandMesh) { hero.armL.hand.add(wandMesh); holdWand(true); }
   const s = 1 + Math.min(stats.bagCap, 150) / 150; backpack.scale.set(s, s, s);
 }
 refreshTools();
@@ -336,20 +474,83 @@ stand.add(at(box(1.8, 0.12, 4.2, 0x7a4f22), 0, 1.25, 0));
 for (const z of [-1.95, 1.95]) for (const x of [-0.75, 0.75]) stand.add(at(box(0.15, 3.2, 0.15, 0x6b4220), x, 1.6, z));
 const awning = new THREE.Group(); awning.position.y = 3.25; stand.add(awning);
 for (let i = 0; i < 6; i++) awning.add(at(box(2.2, 0.15, 0.72, i % 2 ? 0xffffff : 0xd83a2a), 0, 0, -1.8 + i * 0.72));
-const standSign = makeSprite(512, 128, 1.1, (c, w, h) => { c.fillStyle = '#ffe7b0'; roundRect(c, 4, 4, w - 8, h - 8, 20); c.fill(); c.fillStyle = '#6a3a10'; c.font = 'bold 64px Trebuchet MS'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('WOOD & MEAT', w / 2, h / 2 + 4); });
+const standSign = makeSprite(512, 128, 1.1, (c, w, h) => { c.fillStyle = '#ffe7b0'; roundRect(c, 4, 4, w - 8, h - 8, 20); c.fill(); c.fillStyle = '#6a3a10'; c.font = 'bold 64px Trebuchet MS'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('WOODS STORE', w / 2, h / 2 + 4); });
 stand.add(at(standSign, 0, 3.9, 0));
 const stockLogs = [], stockMeat = [];
 for (let i = 0; i < 24; i++) { const l = cyl(0.12, 0.12, 0.7, 0x8a5a2a, 7); l.rotation.x = Math.PI / 2; l.visible = false; const row = Math.floor(i / 8), col = i % 8; stand.add(at(l, -0.55 + (col % 4) * 0.26 + (row % 2) * 0.1, 1.42 + row * 0.22, -1.6 + Math.floor(col / 4) * 0.9)); stockLogs.push(l); }
 for (let i = 0; i < 12; i++) { const m = sph(0.18, 0xc0473a, 7); m.scale.set(1.3, 0.8, 1); m.visible = false; stand.add(at(m, -0.5 + (i % 4) * 0.33, 1.42 + Math.floor(i / 8) * 0.25, 0.6 + Math.floor((i % 8) / 4) * 0.5)); stockMeat.push(m); }
 const register = at(box(0.6, 0.45, 0.5, 0x4a4a52), -0.3, 1.5, 1.6); stand.add(register);
 register.add(at(box(0.5, 0.1, 0.3, glow(0x7dff6b)), 0, 0.2, 0.05));
+// a little side table for berries, mushrooms, stones, feathers and gems
+stand.add(at(box(1.6, 1.0, 2.0, 0xa0703a), 0, 0.5, 3.15));
+stand.add(at(box(1.8, 0.12, 2.2, 0x7a4f22), 0, 1.05, 3.15));
+const EXTRA_KINDS = ['berry', 'mushroom', 'stone', 'feather', 'gem'];
+const stockExtra = {};
+EXTRA_KINDS.forEach((k, row) => { stockExtra[k] = []; for (let i = 0; i < 4; i++) { const m = itemModel(k); m.scale.setScalar(0.7); m.visible = false; stand.add(at(m, -0.55 + i * 0.37, 1.25, 2.35 + row * 0.4)); stockExtra[k].push(m); } });
+colliders.push({ x0: 10.2, x1: 11.8, z0: 4.1, z1: 6.25 });
 let lastStock = '';
 function updateStandVisual() {
-  const key = S.stock.wood + ',' + S.stock.meat;
+  const key = KINDS.map(k => S.stock[k]).join(',');
   if (key === lastStock) return; lastStock = key;
   stockLogs.forEach((l, i) => l.visible = i < S.stock.wood);
   stockMeat.forEach((m, i) => m.visible = i < S.stock.meat);
+  for (const k of EXTRA_KINDS) stockExtra[k].forEach((m, i) => m.visible = i < (S.stock[k] || 0));
+  drawPriceSign();
 }
+
+// ================= the price sign you can draw on =================
+// It stands in front of your stand. Walk up, press A, pick your prices and draw on it!
+const SIGN_W = 900, SIGN_H = 560;
+const signBase = document.getElementById('signBase'), signDraw = document.getElementById('signDraw');
+const sbx = signBase.getContext('2d'), sdx = signDraw.getContext('2d');
+try { const art = localStorage.getItem('woodsTycoonSignArt1'); if (art) { const im = new Image(); im.onload = () => { sdx.drawImage(im, 0, 0); drawPriceSign(); }; im.src = art; } } catch (e) {}
+const signItems = () => KINDS.filter(k => S.known.has(k) || S.stock[k] > 0);
+let signSel = 0;
+function signRows() {
+  const list = signItems(), rh = Math.min(84, 440 / Math.max(1, list.length));
+  return list.map((k, i) => ({ k, y: 100 + i * rh + rh / 2, h: rh }));
+}
+// draws the chalkboard with the prices (the kid's drawing goes on top)
+function drawBoard(c, showSel) {
+  c.fillStyle = '#1f3a2a'; c.fillRect(0, 0, SIGN_W, SIGN_H);
+  c.fillStyle = 'rgba(255,255,255,0.04)'; for (let i = 0; i < 40; i++) c.fillRect((i * 97) % SIGN_W, (i * 53) % SIGN_H, 140, 3);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = '#fff6c0'; c.font = 'bold 58px "Comic Sans MS", Trebuchet MS'; c.fillText('⭐ PRICES ⭐', SIGN_W / 2 - 120, 52);
+  for (const [i, r] of signRows().entries()) {
+    const k = r.k, fs = Math.min(56, r.h * 0.7);
+    if (showSel && i === signSel) { c.fillStyle = 'rgba(255,230,80,0.18)'; roundRect(c, 14, r.y - r.h / 2 + 3, 600, r.h - 6, 16); c.fill(); }
+    c.textAlign = 'left'; c.font = `${fs}px "Segoe UI Emoji", sans-serif`; c.fillText(ITEMS[k].icon, 34, r.y + 3);
+    c.fillStyle = '#ffffff'; c.font = `bold ${fs * 0.8}px "Comic Sans MS", Trebuchet MS`; c.fillText(ITEMS[k].name, 34 + fs * 1.3, r.y + 2);
+    c.textAlign = 'right'; c.fillStyle = (S.markup[k] || 1) > 1.01 ? '#ff9a7a' : (S.markup[k] || 1) < 0.99 ? '#9aff8a' : '#ffe14a';
+    c.font = `bold ${fs}px "Comic Sans MS", Trebuchet MS`; c.fillText(fmt(priceOf(k)), 440, r.y + 3);
+    c.fillStyle = '#fff';
+  }
+  c.strokeStyle = 'rgba(255,255,255,0.25)'; c.setLineDash([12, 10]); c.lineWidth = 3; roundRect(c, 630, 90, 250, 450, 20); c.stroke(); c.setLineDash([]);
+  c.fillStyle = 'rgba(255,255,255,0.35)'; c.textAlign = 'center'; c.font = '26px "Comic Sans MS", Trebuchet MS'; c.fillText('✏️ draw here!', 755, 520);
+}
+// the sign in the 3D world
+const priceSign = { x: 8.6, z: 8.4, near: false, key: "" };
+const signTex = canvasTex(SIGN_W, SIGN_H, () => {});
+{
+  const g = new THREE.Group(); g.position.set(priceSign.x, 0, priceSign.z); scene.add(g);
+  for (const x of [-1.3, 1.3]) g.add(at(box(0.18, 2.9, 0.18, 0x6b4220), x, 1.45, -0.05));
+  g.add(at(box(2.9, 1.86, 0.12, 0x8a5a2a), 0, 2.0, -0.08));
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6 * SIGN_H / SIGN_W), new THREE.MeshBasicMaterial({ map: signTex.tex }));
+  g.add(at(board, 0, 2.0, 0.0));
+  priceSign.prompt = makeSprite(256, 300, 1.9, () => {}); priceSign.prompt.visible = false; scene.add(priceSign.prompt);
+}
+let signDirty = true;
+function drawPriceSign() { signDirty = true; }
+function flushPriceSign() {
+  if (!signDirty) return; signDirty = false;
+  drawBoard(signTex.ctx, false); signTex.ctx.drawImage(signDraw, 0, 0); signTex.tex.needsUpdate = true;
+  if (signOpen) drawBoard(sbx, true);
+}
+// customers think about the price: cheap = they buy more, too expensive = some walk away
+function willPay(k) { const m = S.markup[k] || 1; return m <= 1.01 ? 1 : m <= 1.5 ? 0.85 : m <= 2 ? 0.6 : m <= 2.5 ? 0.4 : 0.25; }
+const MARKUPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
+let signOpen = false;
+colliders.push({ x0: priceSign.x - 1.45, x1: priceSign.x + 1.45, z0: priceSign.z - 0.3, z1: priceSign.z + 0.15 });
 
 // ================= particles & popups =================
 const particles = [];
@@ -411,16 +612,30 @@ function showHp(target) { hpTarget = target; hpTimer = 2.5; }
 
 // ================= drops (logs, meat, coins on the ground) =================
 const drops = [];
-function spawnDrop(kind, x, z, value = 0) {
-  let m;
-  if (kind === 'wood') { m = new THREE.Group(); const l = cyl(0.18, 0.18, 0.9, 0x8a5a2a, 8); l.rotation.z = Math.PI / 2; m.add(l); const e1 = cyl(0.17, 0.17, 0.02, 0xd9b27a, 8); e1.rotation.z = Math.PI / 2; m.add(at(e1, 0.46, 0, 0)); }
-  else if (kind === 'meat') { m = new THREE.Group(); const b = sph(0.28, 0xc0473a, 8); b.scale.set(1.3, 0.8, 1); m.add(b); m.add(at(box(0.5, 0.08, 0.08, 0xf2ead8), 0.35, 0, 0)); }
-  else { m = new THREE.Group(); const c = cyl(0.25, 0.25, 0.06, glow(0xffd34d), 14); c.rotation.x = Math.PI / 2; m.add(c); }
+// a little 3D model of each thing you can carry
+function itemModel(kind) {
+  const m = new THREE.Group();
+  if (kind === 'wood') { const l = cyl(0.18, 0.18, 0.9, 0x8a5a2a, 8); l.rotation.z = Math.PI / 2; m.add(l); const e1 = cyl(0.17, 0.17, 0.02, 0xd9b27a, 8); e1.rotation.z = Math.PI / 2; m.add(at(e1, 0.46, 0, 0)); }
+  else if (kind === 'meat') { const b = sph(0.28, 0xc0473a, 8); b.scale.set(1.3, 0.8, 1); m.add(b); m.add(at(box(0.5, 0.08, 0.08, 0xf2ead8), 0.35, 0, 0)); }
+  else if (kind === 'berry') { for (const [x, y, z] of [[0, 0, 0], [0.18, 0.05, 0.1], [-0.15, 0.04, 0.12], [0.03, 0.16, -0.08]]) m.add(at(sph(0.14, 0x3a4ad8, 7), x, y, z)); m.add(at(box(0.05, 0.12, 0.05, 0x3a8a2a), 0, 0.3, 0)); }
+  else if (kind === 'mushroom') { m.add(at(cyl(0.09, 0.12, 0.3, 0xf2ead8, 7), 0, -0.05, 0)); const cap = sph(0.27, 0xd83a2a, 9); cap.scale.y = 0.6; m.add(at(cap, 0, 0.12, 0)); for (const [x, z] of [[0.1, 0.12], [-0.13, 0.02], [0.05, -0.15]]) m.add(at(sph(0.05, 0xffffff, 5), x, 0.25, z)); }
+  else if (kind === 'stone') { const s = sph(0.3, 0x9a9a9a, 5); s.scale.set(1.2, 0.8, 1); m.add(s); }
+  else if (kind === 'feather') { const f = sph(0.3, 0xf2f2f2, 7); f.scale.set(0.35, 0.12, 1.2); m.add(f); m.add(at(box(0.04, 0.04, 0.8, 0x8a6a4a), 0, 0.02, 0)); }
+  else if (kind === 'gem') { const gm = mesh(G('gem', () => new THREE.OctahedronGeometry(0.3)), glow(0x60e8ff)); gm.scale.y = 1.4; m.add(gm); }
+  else { const c = cyl(0.25, 0.25, 0.06, glow(0xffd34d), 14); c.rotation.x = Math.PI / 2; m.add(c); }
+  return m;
+}
+function spawnDrop(kind, x, z, value = 0, still = false) {
+  const m = itemModel(kind);
   m.position.set(x, 0.6, z); m.rotation.y = rand(0, 6);
   scene.add(m);
-  drops.push({ kind, m, x, z, y: 0.6, vy: rand(3, 6), vx: rand(-2, 2), vz: rand(-2, 2), life: 120, value, magnet: false });
+  const d = { kind, m, x, z, y: 0.6, vy: rand(3, 6), vx: rand(-2, 2), vz: rand(-2, 2), life: 120, value, magnet: false };
+  if (still) { d.y = 0.25; d.vy = d.vx = d.vz = 0; d.life = Infinity; d.wild = true; }
+  drops.push(d);
+  return d;
 }
 let fullWarn = 0;
+for (let i = 0; i < 45; i++) growMushroom();
 function updateDrops(dt, time) {
   for (let i = drops.length - 1; i >= 0; i--) {
     const d = drops[i]; d.life -= dt;
@@ -431,7 +646,8 @@ function updateDrops(dt, time) {
       d.x += dx / (dist + 0.01) * 14 * dt; d.z += dz / (dist + 0.01) * 14 * dt; d.y = lerp(d.y, 1.4, dt * 8);
       if (dist < 0.7) {
         if (d.kind === 'coin') { S.money += d.value; SFX.coin(); popup('+' + fmt(d.value), player.x, 3, player.z, '#ffd34d'); }
-        else { S.bag[d.kind]++; SFX.pickup(); }
+        else { S.bag[d.kind] = (S.bag[d.kind] || 0) + 1; SFX.pickup(); foundItem(d.kind); }
+        if (d.wild) wildPicked(d);
         scene.remove(d.m); drops.splice(i, 1); continue;
       }
     } else {
@@ -447,16 +663,19 @@ function updateDrops(dt, time) {
 
 // ================= bears =================
 const BEAR_KINDS = {
-  brown:   { name: 'Brown Bear',   color: 0x7b4a24, s: 0.85, hp: 30,  dmg: 6,  speed: 5.2, meat: [1, 2],   zone: [42, 95],   count: 9, respawn: 25 },
-  black:   { name: 'Black Bear',   color: 0x2b2421, s: 1.05, hp: 85,  dmg: 12, speed: 5.6, meat: [2, 3],   zone: [85, 140],  count: 7, respawn: 30 },
-  grizzly: { name: 'Grizzly',      color: 0x8c6c46, s: 1.45, hp: 240, dmg: 22, speed: 6.0, meat: [4, 6],   zone: [128, 178], count: 5, respawn: 40 },
-  golden:  { name: 'Golden Bear',  color: 0xf0c02a, s: 1.8,  hp: 700, dmg: 34, speed: 6.4, meat: [10, 12], zone: [160, 185], count: 1, respawn: 150, coins: 6 },
+  brown:   { name: 'Brown Bear',   color: 0x7b4a24, s: 0.85, hp: 30,  dmg: 6,  speed: 5.2, meat: [1, 2],   zone: [42, 110],  count: 10, respawn: 25 },
+  black:   { name: 'Black Bear',   color: 0x2b2421, s: 1.05, hp: 85,  dmg: 12, speed: 5.6, meat: [2, 3],   zone: [90, 175],  count: 8, respawn: 30 },
+  grizzly: { name: 'Grizzly',      color: 0x8c6c46, s: 1.45, hp: 240, dmg: 22, speed: 6.0, meat: [4, 6],   zone: [150, 250], count: 6, respawn: 40 },
+  golden:  { name: 'Golden Bear',  color: 0xf0c02a, s: 1.8,  hp: 700, dmg: 34, speed: 6.4, meat: [10, 12], zone: [240, 284], count: 1, respawn: 150, coins: 6, loot: { gem: [2, 3] } },
   // other forest monsters
-  bat:     { name: 'Bat Monster',  model: 'bat',   icon: '🦇', color: 0x3a1f4a, s: 0.9, hp: 18,  dmg: 4,  speed: 7.5, meat: [0, 1], zone: [36, 110],  count: 8, respawn: 20, coins: 1, coinVal: 15, fly: true },
-  wolf:    { name: 'Wolf',         model: 'wolf',  icon: '🐺', color: 0x6a6a72, s: 0.95, hp: 45, dmg: 8,  speed: 7.2, meat: [1, 2], zone: [55, 130],  count: 6, respawn: 25 },
-  deer:    { name: 'Deer Monster', model: 'deer',  icon: '🦌', color: 0x4a3020, s: 1.1, hp: 70,  dmg: 11, speed: 7.8, meat: [2, 4], zone: [70, 150],  count: 6, respawn: 30 },
-  owl:     { name: 'Owl Monster',  model: 'owl',   icon: '🦉', color: 0x7a5a36, s: 1.3, hp: 55,  dmg: 9,  speed: 6.8, meat: [1, 2], zone: [60, 160],  count: 6, respawn: 30, coins: 2, coinVal: 25, fly: true, hoot: true },
-  troll:   { name: 'Forest Troll', model: 'troll', icon: '👹', color: 0x5a8a3a, s: 1.5, hp: 420, dmg: 28, speed: 4.6, meat: [3, 5], zone: [140, 185], count: 3, respawn: 60, coins: 4, coinVal: 80 },
+  bat:     { name: 'Bat Monster',  model: 'bat',   icon: '🦇', color: 0x3a1f4a, s: 0.9, hp: 18,  dmg: 4,  speed: 7.5, meat: [0, 1], zone: [36, 140],  count: 9, respawn: 20, coins: 1, coinVal: 15, fly: true, loot: { feather: [1, 2] } },
+  wolf:    { name: 'Wolf',         model: 'wolf',  icon: '🐺', color: 0x6a6a72, s: 0.95, hp: 45, dmg: 8,  speed: 7.2, meat: [1, 2], zone: [55, 170],  count: 7, respawn: 25 },
+  boar:    { name: 'Wild Boar',    model: 'boar',  icon: '🐗', color: 0x5a3a26, s: 1.0, hp: 38,  dmg: 7,  speed: 6.6, meat: [2, 3], zone: [45, 150],  count: 7, respawn: 25 },
+  deer:    { name: 'Deer Monster', model: 'deer',  icon: '🦌', color: 0x4a3020, s: 1.1, hp: 70,  dmg: 11, speed: 7.8, meat: [2, 4], zone: [70, 190],  count: 7, respawn: 30 },
+  owl:     { name: 'Owl Monster',  model: 'owl',   icon: '🦉', color: 0x7a5a36, s: 1.3, hp: 55,  dmg: 9,  speed: 6.8, meat: [1, 2], zone: [60, 220],  count: 7, respawn: 30, coins: 2, coinVal: 25, fly: true, hoot: true, loot: { feather: [2, 3] } },
+  spider:  { name: 'Giant Spider', model: 'spider', icon: '🕷️', color: 0x1e1a22, s: 1.2, hp: 110, dmg: 14, speed: 7.0, meat: [1, 2], zone: [100, 230], count: 6, respawn: 30, coins: 2, coinVal: 40 },
+  troll:   { name: 'Forest Troll', model: 'troll', icon: '👹', color: 0x5a8a3a, s: 1.5, hp: 420, dmg: 28, speed: 4.6, meat: [3, 5], zone: [170, 284], count: 4, respawn: 60, coins: 4, coinVal: 80, loot: { gem: [1, 1] } },
+  yeti:    { name: 'Snow Yeti',    model: 'troll', icon: '❄️', color: 0xe8eef5, s: 1.7, hp: 600, dmg: 32, speed: 5.0, meat: [4, 6], zone: [210, 284], count: 3, respawn: 70, coins: 5, coinVal: 100, loot: { gem: [1, 2] } },
 };
 function makeMonsterModel(k) {
   const g = new THREE.Group(), s = k.s, c = k.color, fur = mat(c), legs = [];
@@ -477,11 +696,26 @@ function makeMonsterModel(k) {
       w.add(at(box(0.1 * s, 0.08 * s, 1.0 * s, 0x1a0a22), sx * 1.4 * s, 0, 0));
       wings.push(w);
     }
-  } else if (k.model === 'wolf') {
-    body = sph(1, c, 10); body.scale.set(0.55 * s, 0.55 * s, 1.15 * s); body.position.y = 1.05 * s; g.add(body);
-    head = new THREE.Group(); headZ = 1.15 * s; head.position.set(0, 1.4 * s, headZ); g.add(head);
+  } else if (k.model === 'spider') {
+    body = sph(1, c, 12); body.scale.set(0.9 * s, 0.7 * s, 1.0 * s); body.position.set(0, 1.0 * s, -0.5 * s); g.add(body);
+    g.add(at(box(0.3 * s, 0.1 * s, 0.5 * s, glow(0xd02020)), 0, 1.68 * s, -0.5 * s)); // red mark on its back
+    head = new THREE.Group(); headZ = 0.55 * s; head.position.set(0, 0.95 * s, headZ); g.add(head);
+    head.add(sph(0.45 * s, c, 10));
+    for (const [x, y] of [[-0.15, 0.15], [0.15, 0.15], [-0.28, 0.02], [0.28, 0.02]]) head.add(at(box(0.1 * s, 0.1 * s, 0.05 * s, glow(0xff2020)), x * s, y * s, 0.42 * s));
+    for (const x of [-0.12, 0.12]) head.add(at(box(0.06 * s, 0.25 * s, 0.06 * s, 0x3a3a3a), x * s, -0.3 * s, 0.38 * s));
+    for (let i = 0; i < 8; i++) {
+      const sx = i < 4 ? -1 : 1, z = (i % 4 - 1.5) * 0.35;
+      const p = new THREE.Group(); p.position.set(sx * 0.6 * s, 1.1 * s, z * s); g.add(p); legs.push(p);
+      const up = box(1.0 * s, 0.1 * s, 0.1 * s, c); up.rotation.z = sx * 0.6; p.add(at(up, sx * 0.4 * s, 0.25 * s, 0));
+      const dn = box(0.1 * s, 1.2 * s, 0.1 * s, c); p.add(at(dn, sx * 0.85 * s, -0.25 * s, 0));
+    }
+  } else if (k.model === 'wolf' || k.model === 'boar') {
+    const boar = k.model === 'boar';
+    body = sph(1, c, 10); body.scale.set((boar ? 0.75 : 0.55) * s, (boar ? 0.7 : 0.55) * s, 1.15 * s); body.position.y = 1.05 * s; g.add(body);
+    head = new THREE.Group(); headZ = 1.15 * s; head.position.set(0, (boar ? 1.15 : 1.4) * s, headZ); g.add(head);
     head.add(box(0.5 * s, 0.45 * s, 0.5 * s, c));
-    head.add(at(box(0.28 * s, 0.22 * s, 0.4 * s, 0x8a8a92), 0, -0.1 * s, 0.4 * s));
+    if (boar) { head.add(at(box(0.32 * s, 0.26 * s, 0.12 * s, 0xc08a7a), 0, -0.05 * s, 0.3 * s)); for (const sx of [-1, 1]) { const t = cone(0.05 * s, 0.3 * s, 0xf2ead8, 5); t.rotation.z = -sx * 0.4; head.add(at(t, sx * 0.2 * s, -0.05 * s, 0.32 * s)); } }
+    else head.add(at(box(0.28 * s, 0.22 * s, 0.4 * s, 0x8a8a92), 0, -0.1 * s, 0.4 * s));
     head.add(at(box(0.1 * s, 0.08 * s, 0.06 * s, 0x111111), 0, -0.02 * s, 0.6 * s));
     for (const x of [-0.16, 0.16]) head.add(at(cone(0.09 * s, 0.3 * s, c, 4), x * s, 0.36 * s, -0.05 * s));
     eyes(head, 0.08, 0.26, 0.13, 0xffd020);
@@ -574,14 +808,30 @@ for (const key in BEAR_KINDS) {
   }
 }
 // Only a few monsters are out in the woods at a time; the rest wait their turn.
-const MAX_MONSTERS = 8;
+const MAX_MONSTERS = 14;
+// When you beat a monster, a new one shows up a little way off (not too far, so you can find it).
+const pendingSpawns = [];
+function spawnNear() {
+  for (let tries = 0; tries < 20; tries++) {
+    const a = rand(0, Math.PI * 2), dist = rand(30, 55);
+    let x = player.x + Math.cos(a) * dist, z = player.z + Math.sin(a) * dist;
+    const r = Math.hypot(x, z);
+    if (r < 38 || r > WORLD_R - 4) continue;
+    // pick a sleeping monster that belongs around here (tough ones stay deeper in the woods)
+    const fits = bears.filter(b => !b.alive && !b.m.g.visible && b.key !== 'golden' && r > b.k.zone[0] - 25 && r < b.k.zone[1] + 25);
+    if (!fits.length) continue;
+    const b = fits[randInt(0, fits.length - 1)];
+    placeBear(b); b.x = b.hx = b.wx = x; b.z = b.hz = b.wz = z; b.m.g.position.set(x, 0, z);
+    return true;
+  }
+  return false;
+}
 function sleepMonster(b, wait) { b.alive = false; b.dieT = 1; b.m.g.visible = false; b.respawnT = wait; }
 bears.forEach(b => sleepMonster(b, rand(5, 40)));
 // start with a few easy-ish ones of different kinds, including at least one bear
-[...bears].sort(() => Math.random() - 0.5).filter(b => b.key !== 'golden' && b.key !== 'troll').slice(0, 5).forEach(placeBear);
+[...bears].sort(() => Math.random() - 0.5).filter(b => b.key !== 'golden' && b.key !== 'troll' && b.key !== 'yeti').slice(0, 9).forEach(placeBear);
 if (!bears.some(b => b.alive && b.key === 'brown')) placeBear(bears.find(b => b.key === 'brown'));
-function hitBear(b) {
-  const dmg = WEAPONS[stats.weapon].d;
+function hitBear(b, dmg = WEAPONS[stats.weapon].d) {
   b.hp -= dmg; b.chasing = true; b.state = 'chase';
   const dx = b.x - player.x, dz = b.z - player.z, d = Math.hypot(dx, dz) + 0.01;
   b.x += dx / d * 0.5; b.z += dz / d * 0.5;
@@ -590,10 +840,13 @@ function hitBear(b) {
   showHp(b);
   if (b.hp <= 0) {
     b.alive = false; b.dieT = 0.0; b.respawnT = b.k.respawn;
+    pendingSpawns.push(rand(2, 4)); // a new bad guy is on the way!
     const n = randInt(b.k.meat[0], b.k.meat[1]);
     for (let i = 0; i < n; i++) spawnDrop('meat', b.x + rand(-1, 1), b.z + rand(-1, 1));
     if (b.k.coins) for (let i = 0; i < b.k.coins; i++) spawnDrop('coin', b.x + rand(-1.5, 1.5), b.z + rand(-1.5, 1.5), b.k.coinVal || 150);
-    toast(`You beat the ${b.k.name}! +${n} 🍖`); say(n ? `You beat the ${b.k.name}! Pick up the meat.` : `You beat the ${b.k.name}!`, true);
+    let extra = '';
+    for (const lk in b.k.loot || {}) { const c = randInt(b.k.loot[lk][0], b.k.loot[lk][1]); for (let i = 0; i < c; i++) spawnDrop(lk, b.x + rand(-1.2, 1.2), b.z + rand(-1.2, 1.2)); extra += ` +${c} ${ITEMS[lk].icon}`; }
+    toast(`You beat the ${b.k.name}! +${n} 🍖${extra}`); say(n ? `You beat the ${b.k.name}! Pick up the ${extra ? 'stuff it dropped' : 'meat'}.` : `You beat the ${b.k.name}!`, true);
     tone(300, 0.4, 'sawtooth', 0.08, 80);
     hpTimer = 0.6;
   }
@@ -605,7 +858,7 @@ function hurtPlayer(dmg) {
   if (player.hp <= 0) {
     player.hp = 0; player.alive = false;
     const lost = bagCount();
-    S.bag.wood = 0; S.bag.meat = 0;
+    S.bag = blankItems();
     toast(lost ? `🐻 A bear got you! You dropped ${lost} things from your backpack.` : '🐻 A bear got you!');
     setTimeout(() => { player.x = 0; player.z = 2; player.hp = stats.maxHp; player.alive = true; player.invul = 2; hero.g.visible = true; }, 1800);
   }
@@ -613,6 +866,10 @@ function hurtPlayer(dmg) {
 function updateBears(dt) {
   const pr = Math.hypot(player.x, player.z);
   let aliveCount = bears.reduce((n, b) => n + (b.alive ? 1 : 0), 0);
+  for (let i = pendingSpawns.length - 1; i >= 0; i--) {
+    pendingSpawns[i] -= dt;
+    if (pendingSpawns[i] <= 0) { pendingSpawns.splice(i, 1); if (aliveCount < MAX_MONSTERS && spawnNear()) aliveCount++; }
+  }
   for (const b of bears) {
     const g = b.m.g;
     if (!b.alive) {
@@ -653,7 +910,7 @@ function updateBears(dt) {
     // bears never come into the clearing around your cabin
     const br = Math.hypot(b.x, b.z);
     if (br < 34) { b.x *= 34 / br; b.z *= 34 / br; }
-    if (br > 192) { b.x *= 192 / br; b.z *= 192 / br; }
+    if (br > WORLD_R + 2) { b.x *= (WORLD_R + 2) / br; b.z *= (WORLD_R + 2) / br; }
     b.phase += dt * (moving ? spd * 1.6 : 0);
     b.m.legs.forEach((l, i) => l.rotation.x = Math.sin(b.phase + (i === 0 || i === 3 ? 0 : Math.PI)) * (moving ? 0.6 : 0));
     b.lunge = Math.max(0, b.lunge - dt * 3);
@@ -715,15 +972,18 @@ function updateTrees(dt) {
 const SHIRTS = [0x3a7bd5, 0x2eb872, 0xf0a020, 0x9b59d0, 0xe0507a, 0x20b0b0, 0xf2f2f2, 0x6a8a2a];
 const SKINS = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac];
 const customers = [];
-let custId = 0, spawnT = 3;
+let custId = 0, spawnT = 3, tooMuchSaidAt = -1e9;
 function bubbleDraw(text) { return (c, w, h) => { c.fillStyle = '#fff'; roundRect(c, 6, 6, w - 12, h - 30, 26); c.fill(); c.beginPath(); c.moveTo(w / 2 - 14, h - 26); c.lineTo(w / 2 + 14, h - 26); c.lineTo(w / 2, h - 4); c.fill(); c.fillStyle = '#222'; c.font = 'bold 50px Trebuchet MS'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, w / 2, (h - 24) / 2 + 4); }; }
 function spawnCustomer() {
   const h = makeHuman({ shirt: SHIRTS[randInt(0, SHIRTS.length - 1)], pants: [0x2c3e50, 0x4a3a2a, 0x2c4a7a][randInt(0, 2)], skin: SKINS[randInt(0, SKINS.length - 1)], hair: [0x2a1a0a, 0x5a3a1a, 0xd8b04a, 0x111111][randInt(0, 3)], hat: Math.random() < 0.3 ? SHIRTS[randInt(0, 7)] : null, beard: Math.random() < 0.2 ? 0x4a2a12 : null });
-  const type = S.meatKnown && Math.random() < 0.4 ? 'meat' : 'wood';
-  const want = type === 'wood' ? randInt(2, 5) + stats.extraBuy : randInt(1, 3) + Math.ceil(stats.extraBuy / 2);
-  const bub = makeSprite(256, 128, 1.1, bubbleDraw((type === 'wood' ? '🪵' : '🍖') + ' x' + want));
+  // customers ask for things they know you sell, mostly things you have right now
+  const known = KINDS.filter(k => S.known.has(k)), inStock = known.filter(k => S.stock[k] > 0);
+  const pool = inStock.length && Math.random() < 0.75 ? inStock : known;
+  const type = pool[randInt(0, pool.length - 1)], m = S.markup[type] || 1;
+  const want = randInt(ITEMS[type].want[0], ITEMS[type].want[1]) + (type === 'wood' ? stats.extraBuy : Math.ceil(stats.extraBuy / 2)) + (m < 0.6 ? 2 : m < 0.99 ? 1 : 0);
+  const bub = makeSprite(256, 128, 1.1, bubbleDraw(ITEMS[type].icon + ' x' + want));
   bub.position.y = 3.3; h.g.add(bub);
-  const c = { id: custId++, h, bub, type, want, x: rand(-1.5, 1.5), z: 195, state: 'arrive', wait: 0, buyT: 0, face: Math.PI, phase: 0 };
+  const c = { id: custId++, h, bub, type, want, pays: Math.random() < willPay(type), x: rand(-1.5, 1.5), z: 195, state: 'arrive', wait: 0, buyT: 0, face: Math.PI, phase: 0 };
   h.g.position.set(c.x, 0, c.z); scene.add(h.g); customers.push(c);
 }
 function updateCustomers(dt) {
@@ -747,10 +1007,15 @@ function updateCustomers(dt) {
       c.wait += dt;
       if (S.stock[c.type] > 0) {
         c.buyT += dt;
-        if (c.buyT > 0.8) {
+        if (c.buyT > 0.8 && !c.pays) {
+          // your price sign says it costs too much for this customer
+          c.bub.userData.ct.redraw(bubbleDraw('😠 💲💲💲')); c.state = 'leave'; SFX.nope();
+          popup('Too much!', 13.8, 4, 2, '#ff8a7a', 0.9);
+          if (performance.now() - tooMuchSaidAt > 20000) { tooMuchSaidAt = performance.now(); say(`Oh no! That customer said the ${ITEMS[c.type].name} cost too much money. You can change your prices on the price sign.`); }
+        } else if (c.buyT > 0.8) {
           const n = Math.min(c.want, S.stock[c.type]);
           S.stock[c.type] -= n;
-          const pay = n * (c.type === 'wood' ? woodPrice() : meatPrice());
+          const pay = n * priceOf(c.type);
           S.cash += pay;
           SFX.coin();
           popup('+' + fmt(pay), 11, 4.4, 2, '#7dff6b', 1);
@@ -951,6 +1216,19 @@ const BUILD = {
     g.add(at(cyl(0.4, 0.4, 1.4, 0x555555), mx - 1.5, 3.9, mz));
     smokeSources.push({ x: mx - 1.5, y: 4.8, z: mz, t: 0, every: 0.8, color: 0x999999 });
     colliders.push({ x0: mx - 3, x1: mx, z0: mz - 1.5, z1: mz + 1.5 });
+    // a furnace door on the front: walk up, press A, and your logs go in and ride the belt
+    const cx = mx - 1.5, fz = mz + 1.5;
+    g.add(at(box(1.7, 2.1, 0.08, 0x2a2a2a), cx, 1.05, fz + 0.04));
+    const fireGlow = at(box(1.3, 1.7, 0.05, glow(0xff7a20)), cx, 1.0, fz + 0.1); g.add(fireGlow);
+    const door = new THREE.Group(); door.position.set(cx - 0.7, 0, fz + 0.16); g.add(door);
+    door.add(at(box(1.4, 1.8, 0.1, 0x6b4220), 0.7, 1.0, 0));
+    for (const y of [0.4, 1.0, 1.6]) door.add(at(box(1.42, 0.12, 0.12, 0x3a3a3a), 0.7, y, 0.02));
+    door.add(at(box(0.14, 0.14, 0.12, 0xffd34d), 1.2, 1.0, 0.1));
+    const sign = makeSprite(256, 64, 0.55, nameDraw('🪵 LOGS IN HERE')); sign.position.set(cx, 2.6, fz + 0.3); g.add(sign);
+    const prompt = makeSprite(256, 300, 1.9, () => {}); prompt.visible = false; g.add(prompt);
+    beltDoor = { door, fireGlow, prompt, x: cx, z: fz + 1.8, open: 0, near: false, key: '' };
+    // clear the trees out of the way so you can walk up to the door
+    for (const t of trees) if (Math.hypot(t.x - cx, t.z - (fz + 2)) < 6.5) { t.alive = false; t.state = 'removed'; t.g.visible = false; t.stump.visible = false; }
     stats.belt = 1;
   },
 };
@@ -966,23 +1244,62 @@ function beltPoint(dist) {
   const [x, z] = BELT[BELT.length - 1]; return [x, z, 0, 1];
 }
 const beltItems = [];
-let beltWoodT = 0, beltMeatT = 2;
+let beltWoodT = 0, beltMeatT = 2, beltDoor = null, beltFeedT = 0;
+const beltFeed = []; // logs and meat you put in the door, waiting to go on the belt
+function addBeltItem(kind) {
+  let m;
+  m = itemModel(kind); m.scale.setScalar(1.15);
+  const g = new THREE.Group(); g.add(m); scene.add(g); beltItems.push({ g, d: 0, kind });
+}
+function aDraw(letter, words = '🪵 Put logs in') {
+  return (c, w, h) => {
+    c.fillStyle = '#2fae3a'; c.beginPath(); c.arc(w / 2, 110, 96, 0, Math.PI * 2); c.fill();
+    c.lineWidth = 12; c.strokeStyle = '#fff'; c.stroke();
+    c.fillStyle = '#fff'; c.font = 'bold 130px Trebuchet MS'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(letter, w / 2, 118);
+    c.fillStyle = 'rgba(0,0,0,0.7)'; roundRect(c, 10, 222, w - 20, 70, 20); c.fill();
+    c.fillStyle = '#ffe14a'; c.font = 'bold 40px Trebuchet MS'; c.fillText(words, w / 2, 258);
+  };
+}
+function loadBelt() {
+  const n = bagCount(); if (!n) return;
+  for (const k of KINDS) for (let i = 0; i < (S.bag[k] || 0); i++) beltFeed.push(k);
+  S.bag = blankItems();
+  player.cd = 0.6;
+  player.face = Math.atan2(beltDoor.x - player.x, (beltDoor.z - 1.8) - player.z);
+  burst(beltDoor.x, 1.2, beltDoor.z - 1.5, 0xff8a30, 18, 4);
+  popup(`+${n} on the belt!`, beltDoor.x, 3.4, beltDoor.z - 1, '#ffe08a', 1);
+  tone(180, 0.4, 'sawtooth', 0.08, 90); SFX.buy();
+  say('Great job! Your logs are riding the conveyor belt to your stand!', true);
+}
 function updateBelt(dt) {
   if (!stats.belt) return;
   const speed = stats.belt >= 3 ? 9 : 5;
   beltWoodT -= dt; beltMeatT -= dt;
-  const add = kind => {
-    let m;
-    if (kind === 'wood') { m = cyl(0.2, 0.2, 1, 0x8a5a2a, 8); m.rotation.z = Math.PI / 2; }
-    else { m = sph(0.3, 0xc0473a, 8); m.scale.set(1.3, 0.8, 1); }
-    const g = new THREE.Group(); g.add(m); scene.add(g); beltItems.push({ g, d: 0, kind });
-  };
+  const add = addBeltItem;
+  // the door: opens when you walk up, and shows a big A button
+  if (beltDoor) {
+    const d = Math.hypot(player.x - beltDoor.x, player.z - beltDoor.z);
+    beltDoor.near = player.alive && d < 3.4;
+    const has = bagCount() > 0;
+    beltDoor.open = lerp(beltDoor.open, beltDoor.near ? 1 : 0, dt * 6);
+    beltDoor.door.rotation.y = -beltDoor.open * 1.7;
+    beltDoor.fireGlow.material = glow(Math.random() < 0.5 ? 0xff7a20 : 0xff9a30);
+    const p = beltDoor.prompt;
+    p.visible = beltDoor.near && has;
+    if (p.visible) {
+      const key = pad.connected ? 'A' : 'E';
+      if (key !== beltDoor.key) { beltDoor.key = key; p.userData.ct.redraw(aDraw(key)); }
+      p.position.set(beltDoor.x, 3.6 + Math.sin(performance.now() / 200) * 0.15, beltDoor.z - 0.6);
+    }
+  }
+  beltFeedT -= dt;
+  if (beltFeed.length && beltFeedT <= 0) { beltFeedT = 0.3; add(beltFeed.shift()); }
   if (beltWoodT <= 0) { beltWoodT = stats.belt >= 3 ? 0.6 : 1.2; add('wood'); }
   if (stats.belt >= 2 && beltMeatT <= 0) { beltMeatT = stats.belt >= 3 ? 2 : 4; add('meat'); }
   for (let i = beltItems.length - 1; i >= 0; i--) {
     const it = beltItems[i]; it.d += speed * dt;
     if (it.d >= BELT_LEN) {
-      S.stock[it.kind]++; if (it.kind === 'meat') S.meatKnown = true;
+      S.stock[it.kind]++; knowItem(it.kind);
       scene.remove(it.g); beltItems.splice(i, 1); continue;
     }
     const [x, z, dx, dz] = beltPoint(it.d); it.g.position.set(x, 0.55, z); it.g.rotation.y = Math.atan2(dx, dz) + Math.PI / 2;
@@ -1002,7 +1319,7 @@ function updateBelt(dt) {
 function nameDraw(t) { return (c, w, h) => { c.fillStyle = 'rgba(0,0,0,0.55)'; roundRect(c, 4, 4, w - 8, h - 8, 16); c.fill(); c.fillStyle = '#fff'; c.font = 'bold 30px Trebuchet MS'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, w / 2, h / 2 + 2); }; }
 
 // ================= upgrade list ("GIVE IT MONEY" pads) =================
-const SLOTS = { A: [-8, 6], B: [-13.5, 6], C: [-19, 6], D: [-8, 12.5], E: [-13.5, 12.5], J: [-19.5, 13], F: [21, -2], G: [26.5, -2], H: [21, 4], I: [26.5, 4], K: [-3.4, -5.4], M: [3.3, -9.6], L: [-8, 18.5] };
+const SLOTS = { A: [-8, 6], B: [-13.5, 6], C: [-19, 6], D: [-8, 12.5], E: [-13.5, 12.5], J: [-19.5, 13], F: [21, -2], G: [26.5, -2], H: [21, 4], I: [26.5, 4], K: [-3.4, -5.4], M: [3.3, -9.6], L: [-8, 18.5], N: [-13.5, 18.5] };
 const INSIDE_SLOTS = new Set(['K', 'M']);
 const FIRE = 0xff6a20;
 const PINK = 0xff7ab8;
@@ -1020,6 +1337,9 @@ const UPGRADES = [
   { id: 'wpn2', req: 'wpn1', slot: 'C', shape: 'round', color: RED, name: 'Sword', desc: 'Hit bears way harder', cost: 550, apply() { stats.weapon = 2; refreshTools(); } },
   { id: 'wpn3', req: 'wpn2', slot: 'C', shape: 'round', color: RED, name: 'Battle Axe', desc: 'Grizzlies beware!', cost: 2400, apply() { stats.weapon = 3; refreshTools(); } },
   { id: 'wpn4', req: 'wpn3', slot: 'C', shape: 'round', color: RED, name: 'Thunder Hammer', desc: 'Beat the Golden Bear!', cost: 9000, apply() { stats.weapon = 4; refreshTools(); } },
+  { id: 'wand1', slot: 'N', shape: 'star', color: 0xc060ff, name: 'Magic Wand', desc: 'Shoot magic at far monsters!', cost: 300, apply() { stats.wand = 1; refreshTools(); } },
+  { id: 'wand2', req: 'wand1', slot: 'N', shape: 'star', color: 0xc060ff, name: 'Super Wand', desc: 'Stronger magic, shoots farther', cost: 1600, apply() { stats.wand = 2; refreshTools(); } },
+  { id: 'wand3', req: 'wand2', slot: 'N', shape: 'star', color: 0xc060ff, name: 'Rainbow Wand', desc: 'SUPER rainbow magic!', cost: 7000, apply() { stats.wand = 3; refreshTools(); } },
   { id: 'arm1', slot: 'D', shape: 'round', color: RED, name: 'Leather Armor', desc: '150 health', cost: 150, apply() { stats.maxHp = 150; } },
   { id: 'arm2', req: 'arm1', slot: 'D', shape: 'round', color: RED, name: 'Iron Armor', desc: '230 health', cost: 850, apply() { stats.maxHp = 230; } },
   { id: 'arm3', req: 'arm2', slot: 'D', shape: 'round', color: RED, name: 'Bear-Proof Armor', desc: '380 health', cost: 3800, apply() { stats.maxHp = 380; } },
@@ -1034,7 +1354,7 @@ const UPGRADES = [
   { id: 'mp1', slot: 'H', shape: 'square', color: ORANGE, name: 'Meat Smoker', desc: 'Meat sells for 2x', cost: 400, apply() { stats.meatMult = 2; BUILD.smoker(); } },
   { id: 'mp2', req: 'mp1', slot: 'H', shape: 'square', color: ORANGE, name: 'BBQ Grill', desc: 'Meat sells for 4x', cost: 2800, apply() { stats.meatMult = 4; BUILD.grill(); } },
   { id: 'help1', slot: 'I', shape: 'hex', color: PURPLE, name: 'Lumberjack Larry', desc: 'Puts wood in your stand', cost: 1000, apply() { stats.larry = true; BUILD.larry(); } },
-  { id: 'help2', req: 'help1', slot: 'I', shape: 'hex', color: PURPLE, name: 'Hunter Hannah', desc: 'Puts meat in your stand', cost: 3200, apply() { stats.hannah = true; S.meatKnown = true; BUILD.hannah(); } },
+  { id: 'help2', req: 'help1', slot: 'I', shape: 'hex', color: PURPLE, name: 'Hunter Hannah', desc: 'Puts meat in your stand', cost: 3200, apply() { stats.hannah = true; knowItem('meat'); BUILD.hannah(); } },
   { id: 'help3', req: 'help2', slot: 'I', shape: 'hex', color: PURPLE, name: 'Worker Crew', desc: 'Helpers work 3x', cost: 10000, apply() { stats.crew = 3; BUILD.crew(); } },
   { id: 'h1', slot: 'J', shape: 'star', color: GOLD, name: 'Front Porch', desc: 'Everything sells +10%', cost: 150, apply() { stats.houseMult = 1.1; BUILD.porch(); } },
   { id: 'h2', req: 'h1', slot: 'J', shape: 'star', color: GOLD, name: 'Stone Chimney', desc: 'Everything sells +25%', cost: 650, apply() { stats.houseMult = 1.25; BUILD.chimney(); } },
@@ -1053,7 +1373,7 @@ const UPGRADES = [
 ];
 const ICONS = { axe1: '🪓', axe2: '🪓', axe3: '🪓', axe4: '💎', bag1: '🎒', bag2: '🎒', bag3: '🎒', bag4: '🎒', wpn1: '🔱', wpn2: '⚔️', wpn3: '⚒️', wpn4: '⚡',
   arm1: '🦺', arm2: '🛡️', arm3: '💪', boots1: '👟', boots2: '🚀', biz1: '🪧', biz2: '🏮', biz3: '📢', biz4: '🎁', wp1: '🪚', wp2: '🔨', mp1: '💨', mp2: '🍖',
-  help1: '🧔', help2: '🏹', help3: '👷', h1: '🏡', h2: '🧱', h3: '🌷', h4: '🏠', h5: '🏰', belt1: '⚙️', belt2: '🥩', belt3: '⏩', fire: '🔥', fire2: '🔥', fire3: '🍲', fire4: '💙', bed: '🛏️', trophy: '🐻' };
+  help1: '🧔', help2: '🏹', help3: '👷', h1: '🏡', h2: '🧱', h3: '🌷', h4: '🏠', h5: '🏰', belt1: '⚙️', belt2: '🥩', belt3: '⏩', fire: '🔥', fire2: '🔥', fire3: '🍲', fire4: '💙', bed: '🛏️', trophy: '🐻', wand1: '🪄', wand2: '🪄', wand3: '🌈' };
 for (const u of UPGRADES) u.icon = ICONS[u.id] || '⭐';
 
 // ================= pads =================
@@ -1118,7 +1438,7 @@ for (const u of UPGRADES) {
   u.pad.upgrade = u; u.pad.afford = false;
   u.pad.g.visible = false;
 }
-const sellPad = makePad({ x: 8, z: 3, shape: 'round', color: 0xf2c418, radius: 1.6, label: (c, w, h) => { c.fillStyle = 'rgba(15,20,12,0.82)'; roundRect(c, 6, 6, w - 12, h - 12, 28); c.fill(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffe14a'; c.font = 'bold 56px Trebuchet MS'; c.fillText('STAND PAD', w / 2, 70); c.fillStyle = '#fff'; c.font = '36px Trebuchet MS'; c.fillText('Sell your wood & meat', w / 2, 122); c.fillText('and get your money!', w / 2, 160); },
+const sellPad = makePad({ x: 8, z: 3, shape: 'round', color: 0xf2c418, radius: 1.6, label: (c, w, h) => { c.fillStyle = 'rgba(15,20,12,0.82)'; roundRect(c, 6, 6, w - 12, h - 12, 28); c.fill(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffe14a'; c.font = 'bold 56px Trebuchet MS'; c.fillText('STAND PAD', w / 2, 70); c.fillStyle = '#fff'; c.font = '36px Trebuchet MS'; c.fillText('Sell all your stuff', w / 2, 122); c.fillText('and get your money!', w / 2, 160); },
   top: topDraw([['🪵 SELL 💵', 50, 128]]) });
 const cashPad = makePad({ x: 8, z: -1, shape: 'round', color: 0x2fae3a, radius: 1.4, label: null, top: topDraw([['💵 CASH', 54, 128]]) });
 cashPad.g.visible = false; // money is collected on the yellow stand pad now
@@ -1137,6 +1457,7 @@ function buy(u) {
   S.money -= u.cost; S.bought.add(u.id);
   u.apply(true);
   SFX.buy(); toast(`✨ ${u.name}! ${u.desc}`); say(`Yay! You got the ${u.name}!`, true);
+  if (u.id === 'wand1') say(`When a monster is far away, ${actWord()} to shoot magic at it!`);
   burst(u.pad.x, 1, u.pad.z, u.color, 20, 5);
   refreshPads(); save();
 }
@@ -1160,9 +1481,9 @@ function updatePads(dt, time) {
       sellTick -= dt;
       while (sellTick <= 0 && bagCount() > 0) {
         sellTick += 0.06;
-        const k = S.bag.wood > 0 ? 'wood' : 'meat';
+        const k = KINDS.find(q => S.bag[q] > 0);
         S.bag[k]--; S.stock[k]++;
-        if (k === 'meat' && !S.meatKnown) { S.meatKnown = true; toast('🍖 Customers will start asking for meat now!'); }
+        knowItem(k);
         tone(500 + Math.random() * 200, 0.04, 'triangle', 0.05);
       }
       if (bagCount() === 0) sellTick = 0;
@@ -1219,7 +1540,7 @@ function win() {
 
 // ================= input =================
 const keys = {};
-let yaw = 0, pitch = 0.5, camDist = 14;
+let yaw = 0, pitch = 0.42, camDist = 18;
 let mouseL = false, dragging = false, mdx = 0, rdown = false, lastMX = 0, lastMY = 0;
 addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Space') e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
@@ -1251,6 +1572,7 @@ function pollPad(dt) {
   if (!gp) { pad.lx = pad.ly = 0; pad.attack = false; return; }
   const btn = i => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.4));
   const tapped = i => btn(i) && !padPrev[i];
+  if (signOpen) { signPadInput(gp, btn, tapped, dt); padPrev = gp.buttons.map((b, i) => btn(i)); return; }
   pad.lx = deadzone(gp.axes[0] || 0); pad.ly = deadzone(gp.axes[1] || 0);
   // right stick turns the camera
   yaw -= deadzone(gp.axes[2] || 0) * dt * 2.6;
@@ -1261,12 +1583,47 @@ function pollPad(dt) {
   // A, X, or right trigger = chop / fight
   pad.attack = btn(0) || btn(2) || btn(7);
   if (running && tapped(3)) sayGoal(true); // Y = say it again
+  if (running && (tapped(8) || tapped(11))) setFirstPerson(!firstPerson); // View button or press right stick = switch view
   // LB / RB (or d-pad up/down) zoom
   if (btn(4) || btn(12)) camDist = Math.max(6, camDist - dt * 14);
   if (btn(5) || btn(13)) camDist = Math.min(30, camDist + dt * 14);
   // A or Start on the title screen = PLAY
   if (!running && (tapped(0) || tapped(9))) document.getElementById('play').click();
   padPrev = gp.buttons.map((b, i) => btn(i));
+}
+// show the wand or the fighting weapon in your left hand
+function holdWand(on) { if (wandMesh) { wandMesh.visible = on; weaponMesh.visible = !on; } }
+const bolts = [];
+function castWand(b) {
+  const w = WANDS[stats.wand];
+  player.cd = 0.45; player.swingArm = hero.armL; player.swing = 0.3;
+  player.face = Math.atan2(b.x - player.x, b.z - player.z);
+  holdWand(true);
+  const m = new THREE.Mesh(G('bolt', () => new THREE.SphereGeometry(0.3, 10, 8)), glow(w.c));
+  const x = player.x + Math.sin(player.face) * 1.2, z = player.z + Math.cos(player.face) * 1.2;
+  m.position.set(x, 1.8, z); scene.add(m);
+  bolts.push({ m, b, dmg: w.d, color: w.c, rainbow: w.rainbow, life: 3 });
+  tone(900, 0.25, 'triangle', 0.08, 1800); tone(1300, 0.2, 'sine', 0.05, 2400, 0.05);
+}
+const RAINBOW = [0xff4d4d, 0xffa64d, 0xffe14d, 0x4dff88, 0x4dc3ff, 0xb44dff];
+function updateBolts(dt, time) {
+  if (wandMesh && wandMesh.userData.star) wandMesh.userData.star.rotation.z += dt * 4;
+  for (let i = bolts.length - 1; i >= 0; i--) {
+    const bo = bolts[i]; bo.life -= dt;
+    const tgt = bo.b, ty = tgt.m.g.position.y + 1.2 * tgt.k.s;
+    const p = bo.m.position, dx = tgt.x - p.x, dy = ty - p.y, dz = tgt.z - p.z, d = Math.hypot(dx, dy, dz);
+    const step = 28 * dt;
+    if (!tgt.alive || bo.life <= 0) { burst(p.x, p.y, p.z, bo.color, 6, 2); scene.remove(bo.m); bolts.splice(i, 1); continue; }
+    if (d <= step + 0.6) {
+      burst(tgt.x, ty, tgt.z, bo.rainbow ? RAINBOW[randInt(0, 5)] : bo.color, 14, 4);
+      hitBear(tgt, bo.dmg);
+      scene.remove(bo.m); bolts.splice(i, 1); continue;
+    }
+    p.x += dx / d * step; p.y += dy / d * step; p.z += dz / d * step;
+    if (bo.rainbow) bo.m.material = glow(RAINBOW[Math.floor(time * 12) % 6]);
+    // sparkle trail
+    if (Math.random() < 0.8) { const s = new THREE.Mesh(partGeo, glow(bo.rainbow ? RAINBOW[randInt(0, 5)] : bo.color)); s.position.copy(p); scene.add(s); particles.push({ m: s, vx: rand(-1, 1), vy: rand(-1, 1), vz: rand(-1, 1), life: 0.4, grav: 0 }); }
+  }
 }
 function attack() {
   if (player.cd > 0 || !player.alive) return;
@@ -1275,10 +1632,21 @@ function attack() {
   if (best) {
     player.cd = 0.5; player.swingArm = hero.armL; player.swing = 0;
     player.face = Math.atan2(best.x - player.x, best.z - player.z);
+    holdWand(false);
     hitBear(best); return;
   }
   let tb = null; bd = 1e9;
   for (const t of trees) { if (!t.alive || t.state !== 'up') continue; const d = Math.hypot(t.x - player.x, t.z - player.z) - t.r; if (d < 1.9 && d < bd) { bd = d; tb = t; } }
+  // berry bushes and rocks right next to you
+  let nb = null;
+  for (const n of nodes) { if (!n.alive) continue; const d = Math.hypot(n.x - player.x, n.z - player.z) - n.r; if (d < 1.9 && d < bd) { bd = d; nb = n; } }
+  if (nb) { player.swingArm = hero.armR; player.swing = 0; player.cd = 0.42; player.face = Math.atan2(nb.x - player.x, nb.z - player.z); hitNode(nb); return; }
+  // no tree right here, but a monster is far away? zap it with your wand!
+  if (!tb && stats.wand) {
+    let far = null, fd = WANDS[stats.wand].range;
+    for (const b of bears) { if (!b.alive) continue; const d = Math.hypot(b.x - player.x, b.z - player.z); if (d < fd) { fd = d; far = b; } }
+    if (far) { castWand(far); return; }
+  }
   player.swingArm = hero.armR; player.swing = 0;
   if (tb) { player.cd = 0.42; player.face = Math.atan2(tb.x - player.x, tb.z - player.z); hitTree(tb); }
   else { player.cd = 0.35; SFX.whoosh(); }
@@ -1293,6 +1661,13 @@ function resolve(p, r) {
     const d2 = dx * dx + dz * dz;
     if (d2 < min * min && d2 > 1e-6) { const d = Math.sqrt(d2); p.x = t.x + dx / d * min; p.z = t.z + dz / d * min; }
   }
+  for (const t of nodes) {
+    if (!t.alive || !t.nk.solid) continue;
+    const dx = p.x - t.x, dz = p.z - t.z, min = r + t.r;
+    if (Math.abs(dx) > min || Math.abs(dz) > min) continue;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < min * min && d2 > 1e-6) { const d = Math.sqrt(d2); p.x = t.x + dx / d * min; p.z = t.z + dz / d * min; }
+  }
   for (const b of colliders) {
     const cx = Math.max(b.x0, Math.min(p.x, b.x1)), cz = Math.max(b.z0, Math.min(p.z, b.z1));
     const dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
@@ -1301,7 +1676,7 @@ function resolve(p, r) {
       else { const opts = [[p.x - b.x0, b.x0 - r, null], [b.x1 - p.x, b.x1 + r, null], [p.z - b.z0, null, b.z0 - r], [b.z1 - p.z, null, b.z1 + r]].sort((a, c) => a[0] - c[0]); if (opts[0][1] !== null) p.x = opts[0][1]; else p.z = opts[0][2]; }
     }
   }
-  const R = Math.hypot(p.x, p.z); if (R > 192) { p.x *= 192 / R; p.z *= 192 / R; }
+  const R = Math.hypot(p.x, p.z); if (R > WORLD_R + 2) { p.x *= (WORLD_R + 2) / R; p.z *= (WORLD_R + 2) / R; }
 }
 const isInside = () => Math.abs(player.x) < 5.6 && player.z > -12.6 && player.z < -3.2;
 function updateInside(dt, time) {
@@ -1338,10 +1713,24 @@ function updatePlayer(dt) {
     const amt = Math.min(1, l);
     dx /= l; dz /= l;
     player.x += dx * stats.speed * amt * dt; player.z += dz * stats.speed * amt * dt;
-    if (player.cd < 0.1) player.face = lerpAngle(player.face, Math.atan2(dx, dz), dt * 12);
+    if (player.cd < 0.1 && !firstPerson) player.face = lerpAngle(player.face, Math.atan2(dx, dz), dt * 12);
   }
+  if (firstPerson && player.cd < 0.1) player.face = yaw + Math.PI; // in eyes view you face where you look
   resolve(player, 0.5);
-  if (keys.Space || keys.KeyE || (mouseL && !dragging) || pad.attack) attack();
+  // the price sign: walk up and a big A pops up
+  priceSign.near = Math.hypot(player.x - priceSign.x, player.z - (priceSign.z + 1.3)) < 2.1;
+  const sp = priceSign.prompt; sp.visible = priceSign.near;
+  if (sp.visible) {
+    const key = pad.connected ? 'A' : 'E';
+    if (key !== priceSign.key) { priceSign.key = key; sp.userData.ct.redraw(aDraw(key, '✏️ Draw prices')); }
+    sp.position.set(priceSign.x, 4.4 + Math.sin(performance.now() / 200) * 0.15, priceSign.z + 0.3);
+  }
+  const act = keys.Space || keys.KeyE || (mouseL && !dragging) || pad.attack;
+  if (act && priceSign.near) { if (!actPrev) openSign(); }
+  else if (act) {
+    if (beltDoor && beltDoor.near && bagCount() > 0 && player.cd <= 0) loadBelt(); else attack();
+  }
+  actPrev = act;
   player.phase += dt * (moving ? stats.speed * 1.4 : 0);
   animWalk(hero, player.phase, moving ? 1 : 0);
   hero.armL.rotation.x = hero.armR.rotation.x = 0;
@@ -1412,18 +1801,26 @@ function currentGoal() {
   if (!player.alive) return { id: 'dead', icon: '🐻💥', text: 'Ouch! Going home…', say: 'Oh no! The bear got you. Going back home.' };
   const bear = bears.find(b => b.alive && b.state === 'chase' && Math.hypot(b.x - player.x, b.z - player.z) < 12);
   if (player.hp < stats.maxHp * 0.35 && pr > 31) return { id: 'lowhp', icon: '❤️🏠', text: 'Run home to get better!', say: 'Watch out, you are hurt! Follow the arrow and run home to get better.', target: [0, 4], urgent: true };
-  if (bear) return { id: 'bear', icon: (bear.k.icon || '🐻') + '⚔️', text: `${bear.k.name}! Fight it or run home!`, say: `Look out, a ${bear.k.name}! ${act[0].toUpperCase() + act.slice(1)} to fight it, or run home!`, urgent: true };
+  if (bear) return { id: 'bear', icon: (bear.k.icon || '🐻') + '⚔️', text: `${bear.k.name}! Fight it or run home!`, say: `Look out, ${/^[AEIOU]/.test(bear.k.name) ? "an" : "a"} ${bear.k.name}! ${act[0].toUpperCase() + act.slice(1)} to fight it, or run home!`, urgent: true };
+  if (priceSign.near) return { id: 'signA', icon: '🪧🅰️✏️', text: `Press ${pad.connected ? 'A' : 'E'} to draw on your sign!`, say: `Press the ${pad.connected ? 'A button' : 'E key'} to draw on your price sign!`, target: null };
+  // the conveyor door is closer than the stand? send the logs that way
+  if (beltDoor && bagCount() > 0) {
+    const dd = Math.hypot(player.x - beltDoor.x, player.z - beltDoor.z), ds = Math.hypot(player.x - sellPad.x, player.z - sellPad.z);
+    if (beltDoor.near) return { id: 'beltA', icon: '🪵➡️🅰️', text: `Press ${pad.connected ? 'A' : 'E'} to put your logs in!`, say: `Press the ${pad.connected ? 'A button' : 'E key'} to put your logs in the door!`, target: null };
+    if (dd < ds && (bagCount() >= Math.min(6, stats.bagCap) || dd < 12)) return { id: 'belt', icon: '🪵➡️⚙️', text: 'Put your logs in the conveyor door!', say: 'Follow the arrow to the conveyor belt door, and put your logs in!', target: [beltDoor.x, beltDoor.z] };
+  }
   if (bagCount() >= stats.bagCap) return { id: 'full', icon: '🎒➡️🟡', text: 'Backpack full! Go to the yellow pad', say: 'Your backpack is full! Follow the yellow arrow to the yellow pad. Stand on it to put your stuff in the stand.', target: [sellPad.x, sellPad.z] };
   if (S.cash >= 10) return { id: 'cash', icon: '💵➡️🟡', text: 'Get your money on the yellow pad!', say: 'Someone bought your stuff and paid you! Follow the arrow to the yellow pad by the stand, and stand on it to get your money.', target: [sellPad.x, sellPad.z] };
   const aff = UPGRADES.filter(u => u.pad.g.visible && S.money >= u.cost).sort((a, b) => a.cost - b.cost)[0];
   if (aff && INSIDE_SLOTS.has(aff.slot)) return { id: 'buy-' + aff.id, icon: '🏠' + aff.icon + '✨', text: `Go in your house! ${aff.name}`, say: `You have enough money! Go inside your house, and stand on the ${aff.name} pad to buy it.`, target: [aff.pad.x, aff.pad.z] };
   if (aff) return { id: 'buy-' + aff.id, icon: aff.icon + '✨', text: `Buy the ${aff.name}!`, say: `You have enough money! Follow the arrow and stand on the ${aff.name} pad to buy it.`, target: [aff.pad.x, aff.pad.z] };
   const drop = nearestDrop(18);
-  if (drop) return { id: 'pick', icon: drop.kind === 'meat' ? '🍖' : drop.kind === 'coin' ? '🪙' : '🪵', text: 'Walk over it to pick it up!', say: drop.kind === 'meat' ? 'Walk over the meat to pick it up!' : drop.kind === 'coin' ? 'Grab the gold coins!' : 'Walk over the logs to pick them up!', target: [drop.x, drop.z], quiet: true };
+  if (drop) return { id: 'pick', icon: drop.kind === 'coin' ? '🪙' : ITEMS[drop.kind].icon, text: 'Walk over it to pick it up!', say: drop.kind === 'coin' ? 'Grab the gold coins!' : drop.kind === 'wood' ? 'Walk over the logs to pick them up!' : `Walk over the ${ITEMS[drop.kind].name} to pick ${drop.kind === 'meat' ? 'it' : 'them'} up!`, target: [drop.x, drop.z], quiet: true };
   if (bagCount() >= Math.min(6, stats.bagCap) || (bagCount() > 0 && pr < 31)) return { id: 'sell', icon: '🪵➡️🟡', text: 'Bring it to the yellow pad!', say: 'Great job! Now follow the arrow and bring your wood to the yellow pad by the stand.', target: [sellPad.x, sellPad.z] };
   const next = UPGRADES.filter(u => u.pad.g.visible).sort((a, b) => a.cost - b.cost)[0];
   const t = nearestTree();
-  if (S.stock.wood + S.stock.meat > 0 && S.money < 10 && S.bought.size === 0) return { id: 'wait', icon: '🧍🏪', text: 'A customer is coming! Chop more trees!', say: `Your wood is in the stand. A customer will walk up and buy it. Chop more trees while you wait! Walk to a tree and ${act}.`, target: t ? [t.x, t.z] : null };
+  if (!S.signSeen && S.bought.size > 0 && bagCount() === 0 && Math.hypot(player.x - priceSign.x, player.z - priceSign.z) < 14) return { id: 'signhint', icon: '🪧✏️', text: 'Draw on your price sign!', say: `Look! There is a price sign by your stand. Walk up to it and ${pad.connected ? 'press the A button' : 'press E'} to draw on it and pick your prices!`, target: [priceSign.x, priceSign.z + 1.2] };
+  if (KINDS.some(k => S.stock[k] > 0) && S.money < 10 && S.bought.size === 0) return { id: 'wait', icon: '🧍🏪', text: 'A customer is coming! Chop more trees!', say: `Your wood is in the stand. A customer will walk up and buy it. Chop more trees while you wait! Walk to a tree and ${act}.`, target: t ? [t.x, t.z] : null };
   return { id: 'chop', icon: '🌲🪓', text: 'Chop a tree!', say: `Follow the yellow arrow. Walk up to the tree. Then ${act} to chop it down.` + (next ? ` You are saving up for the ${next.name}.` : ''), target: t ? [t.x, t.z] : null, quiet: true };
 }
 // the big yellow arrow floating over where to go, and a pointer by your feet
@@ -1449,7 +1846,19 @@ function sayNope(u) {
 $('sayAgain').onclick = () => sayGoal(true);
 $('voiceBtn').onclick = () => setVoice(!voiceOn);
 $('voiceBtn').textContent = voiceOn ? '🔊 Voice: ON' : '🔇 Voice: OFF';
-addEventListener('keydown', e => { if (e.code === 'KeyR' && running) sayGoal(true); });
+addEventListener('keydown', e => { if (e.code === 'KeyR' && running) sayGoal(true); if (e.code === 'KeyV' && running) setFirstPerson(!firstPerson); });
+// first-person "eyes view" (on by default) or see-yourself view
+let firstPerson = false; // start by seeing your character run around
+try { firstPerson = localStorage.getItem('woodsTycoonView2') === 'eyes'; } catch (e) {}
+function setFirstPerson(on, quiet) {
+  firstPerson = on;
+  try { localStorage.setItem('woodsTycoonView2', on ? 'eyes' : 'behind'); } catch (e) {}
+  $('viewBtn').textContent = on ? '👀 Eyes view' : '🧍 See yourself';
+  $('crosshair').style.display = on ? 'block' : 'none';
+  if (!quiet) say(on ? 'Now you see through your eyes!' : 'Now you can see yourself!', true);
+}
+$('viewBtn').onclick = () => setFirstPerson(!firstPerson);
+setFirstPerson(firstPerson, true);
 let goal = null, goalSaidAt = -1e9, lastSaidById = {}, guideT = 0;
 function sayGoal(force) {
   if (!goal) return;
@@ -1487,30 +1896,241 @@ function updateHud(dt) {
   moneyEl.firstChild.nodeValue = fmt(S.money);
   moneyEl.lastChild.textContent = S.cash > 0 ? `💵 ${fmt(S.cash)} waiting at the stand` : '';
   infoEl.innerHTML =
-    `🎒 <b>Backpack ${bagCount()}/${stats.bagCap}</b> &nbsp;🪵 ${S.bag.wood} &nbsp;🍖 ${S.bag.meat}<br>` +
-    `🏪 <b>Stand</b> &nbsp;🪵 ${S.stock.wood} &nbsp;🍖 ${S.stock.meat} &nbsp;·&nbsp; 🧍 ${customers.length} customers<br>` +
-    `💲 Wood ${fmt(woodPrice())} each &nbsp;·&nbsp; Meat ${fmt(meatPrice())} each<br>` +
-    `🪓 ${AXES[stats.axe].n} &nbsp;·&nbsp; 🗡️ ${WEAPONS[stats.weapon].n}`;
+    `🎒 <b>Backpack ${bagCount()}/${stats.bagCap}</b> &nbsp;${KINDS.filter(k => k === 'wood' || k === 'meat' || S.bag[k] > 0).map(k => `${ITEMS[k].icon} ${S.bag[k]}`).join(' &nbsp;')}<br>` +
+    `🏪 <b>Stand</b> &nbsp;${KINDS.filter(k => k === 'wood' || k === 'meat' || S.stock[k] > 0).map(k => `${ITEMS[k].icon} ${S.stock[k]}`).join(' &nbsp;')} &nbsp;·&nbsp; 🧍 ${customers.length}<br>` +
+    `💲 ${signItems().map(k => `${ITEMS[k].icon} ${fmt(priceOf(k))}`).join(' &nbsp;')}<br>` +
+    `🪓 ${AXES[stats.axe].n} &nbsp;·&nbsp; 🗡️ ${WEAPONS[stats.weapon].n}${stats.wand ? ' &nbsp;·&nbsp; 🪄 ' + WANDS[stats.wand].n : ''}`;
   hpBarEl.style.width = (player.hp / stats.maxHp * 100) + '%';
   hpTextEl.textContent = `❤️ ${Math.ceil(player.hp)} / ${stats.maxHp}`;
 }
 
 // ================= save / load =================
-const SAVE_KEY = 'woodsTycoonSave1';
-function save() {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ money: S.money, cash: S.cash, stock: S.stock, bag: S.bag, bought: [...S.bought], meatKnown: S.meatKnown })); } catch (e) {}
+// Progress is kept in this browser. It is saved every second and whenever you leave,
+// and a game tab left open in the background can never overwrite newer progress.
+const SAVE_KEY = 'woodsTycoonSave1', BACKUP_KEY = 'woodsTycoonBackup1';
+const COST = Object.fromEntries(UPGRADES.map(u => [u.id, u.cost]));
+// how far along a save is (money + everything bought), to keep the best one
+const progressOf = d => !d ? -1 : (d.money || 0) + (d.cash || 0) + (d.bought || []).reduce((n, id) => n + (COST[id] || 0), 0);
+const readSave = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } };
+let storageOK = true;
+try { localStorage.setItem('__wt', '1'); localStorage.removeItem('__wt'); } catch (e) { storageOK = false; }
+let myRev = 0, staleTab = false, resetting = false;
+// ---- progress that follows you to every computer ----
+// The game server on the main PC keeps a copy of your progress. When the game opens, it grabs that copy
+// if it is newer, and while you play it sends your progress back every few seconds.
+const SYNC_URL = '/woods-save', SYNCED_KEY = 'woodsTycoonSynced1';
+const canSync = /^https?:$/.test(location.protocol);
+let syncReady = !canSync, lastPushed = '';
+const sameProgress = d => JSON.stringify({ ...d, rev: 0, t: 0 });
+function pushSave(leaving) {
+  if (!canSync || !syncReady || staleTab || resetting) return;
+  const d = readSave(SAVE_KEY); if (!d) return;
+  const key = sameProgress(d); if (key === lastPushed) return;
+  lastPushed = key;
+  fetch(SYNC_URL + '?put=' + encodeURIComponent(JSON.stringify(d)), { cache: 'no-store', keepalive: !!leaving }).catch(() => { lastPushed = ''; });
 }
-function load() {
-  let d = null;
-  try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) {}
-  if (!d) return;
-  S.money = d.money || 0; S.cash = d.cash || 0; S.stock = d.stock || S.stock; S.bag = d.bag || S.bag; S.meatKnown = !!d.meatKnown;
+// a save's time (t) only changes when something really changed, so "newest" means "played most recently"
+function syncFromServer(atStart) {
+  if (!canSync || staleTab || resetting) return;
+  const giveUp = atStart && setTimeout(() => { syncReady = true; }, 3000); // no server? just play with this computer's save
+  fetch(SYNC_URL + '?get=1', { cache: 'no-store' }).then(r => r.json()).then(srv => {
+    clearTimeout(giveUp);
+    if (staleTab || resetting) return;
+    const local = readSave(SAVE_KEY);
+    let firstTime = false; try { firstTime = !localStorage.getItem(SYNCED_KEY); localStorage.setItem(SYNCED_KEY, '1'); } catch (e) {}
+    // the first time a computer syncs, keep whichever save has more progress; after that, the newest one wins
+    const srvBetter = srv && srv.t && (!local || (firstTime ? progressOf(srv) > progressOf(local) : srv.t > (local.t || 0)));
+    if (srvBetter && storageOK && (!atStart || !syncReady)) {
+      // you played on another computer since this one last saved: pick up that progress
+      srv.rev = ((local && local.rev) || 0) + 1;
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(srv)); } catch (e) {}
+      staleTab = true; location.reload(); return;
+    }
+    if (!syncReady) { syncReady = true; save(); }
+    pushSave();
+  }).catch(() => { clearTimeout(giveUp); syncReady = true; });
+}
+syncFromServer(true);
+function snapshot() {
+  // logs still riding the belt count as in your stand, so nothing is lost if you leave
+  const stock = { ...S.stock };
+  for (const k of beltFeed) stock[k]++;
+  for (const it of beltItems) stock[it.kind]++;
+  return { money: S.money, cash: S.cash, stock, bag: S.bag, bought: [...S.bought], meatKnown: S.meatKnown, known: [...S.known], markup: S.markup, signSeen: S.signSeen, rev: myRev + 1, t: Date.now() }; }
+function save() {
+  if (!storageOK || staleTab || resetting || !syncReady) return;
+  const cur = readSave(SAVE_KEY);
+  if (cur && (cur.rev || 0) > myRev) { staleTab = true; return; } // another tab played more since we loaded
+  const d = snapshot();
+  if (cur && (cur.rev || 0) === myRev && sameProgress(cur) === sameProgress(d)) return; // nothing new to save
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); myRev = d.rev; } catch (e) {}
+  // keep a backup of the best progress ever, just in case
+  if (progressOf(d) >= progressOf(readSave(BACKUP_KEY))) { try { localStorage.setItem(BACKUP_KEY, JSON.stringify(d)); } catch (e) {} }
+}
+function applySave(d) {
+  S.money = d.money || 0; S.cash = d.cash || 0; S.meatKnown = !!d.meatKnown;
+  S.stock = Object.assign(blankItems(), d.stock); S.bag = Object.assign(blankItems(), d.bag);
+  S.known = new Set(d.known || ['wood', ...(d.meatKnown ? ['meat'] : [])]);
+  Object.assign(S.markup, d.markup || {}); S.signSeen = !!d.signSeen;
   for (const u of UPGRADES) if ((d.bought || []).includes(u.id)) { S.bought.add(u.id); u.apply(false); }
 }
+function load() {
+  let d = readSave(SAVE_KEY);
+  // progress carried over from opening the game a different way (see the redirect below)
+  const m = location.hash.match(/^#import=(.+)$/);
+  if (m) {
+    try { const imp = JSON.parse(decodeURIComponent(m[1])); if (progressOf(imp) > progressOf(d)) { imp.rev = (d && d.rev) || 0; d = imp; } } catch (e) {}
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+  if (!d) return;
+  myRev = d.rev || 0;
+  applySave(d);
+  if (m) save();
+}
 load(); refreshPads(); player.hp = stats.maxHp;
-$('reset').onclick = () => { if (confirm('Start over from the beginning? All your money and upgrades will be gone.')) { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} location.reload(); } };
-setInterval(save, 3000);
+$('reset').onclick = () => {
+  if (confirm('Start over from the beginning? All your money and upgrades will be gone.')) {
+    resetting = true;
+    try { const cur = readSave(SAVE_KEY); if (cur && progressOf(cur) >= progressOf(readSave(BACKUP_KEY))) localStorage.setItem(BACKUP_KEY, JSON.stringify(cur)); localStorage.removeItem(SAVE_KEY); localStorage.removeItem('woodsTycoonSignArt1'); } catch (e) {}
+    // starting over counts on every computer too
+    if (!canSync) { location.reload(); return; }
+    const fresh = { money: 0, cash: 0, stock: {}, bag: {}, bought: [], t: Date.now() };
+    fetch(SYNC_URL + '?put=' + encodeURIComponent(JSON.stringify(fresh)), { cache: 'no-store' }).catch(() => {}).finally(() => location.reload());
+  }
+};
+setInterval(save, 1000);
+let pushT = 0; setInterval(() => { if (++pushT % 5 === 0) pushSave(); }, 1000);
 addEventListener('beforeunload', save);
+addEventListener('pagehide', () => { save(); pushSave(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); pushSave(true); } else if (staleTab) location.reload(); else syncFromServer(false); });
+addEventListener('focus', () => { if (!staleTab) syncFromServer(false); });
+// another tab saved newer progress: this one stops saving, and picks it up when you come back to it
+addEventListener('storage', e => { if (e.key === SAVE_KEY && !resetting) { const d = readSave(SAVE_KEY); if (d && (d.rev || 0) > myRev) { staleTab = true; if (document.hidden) location.reload(); } } });
+// The game only remembers progress at one address. If it was opened some other way (double-clicked
+// file, or a preview that can't save) and the game server is running, hop over to the server address
+// and bring any progress along.
+const HOME_URL = 'http://localhost:8080/woods-tycoon/index.html';
+if (!/^https?:$/.test(location.protocol)) {
+  fetch('http://localhost:8080/lan-version', { mode: 'no-cors', cache: 'no-store' }).then(() => {
+    save();
+    const d = storageOK ? readSave(SAVE_KEY) : snapshot();
+    staleTab = true;
+    location.replace(HOME_URL + (d && progressOf(d) > 0 ? '#import=' + encodeURIComponent(JSON.stringify(d)) : ''));
+  }).catch(() => {
+    if (!storageOK) toast('⚠️ This window cannot save. Open the game from the Woods Tycoon link instead.');
+  });
+}
+if (!storageOK) {
+  // big warning on the title screen for grown-ups: this window forgets everything
+  const w = document.createElement('div');
+  w.style.cssText = 'margin-top:14px;padding:10px 14px;background:#7a1a1a;border-radius:12px;font-size:16px;line-height:1.4';
+  w.innerHTML = '⚠️ <b>This window can\'t save the game.</b> Progress will be lost when it closes.<br>Play at <a style="color:#ffe27a" href="' + HOME_URL + '" target="_blank">' + HOME_URL + '</a> instead.';
+  document.querySelector('#intro .box').appendChild(w);
+}
+
+// ================= drawing on the price sign =================
+let actPrev = false;
+const CHALKS = ['#ffffff', '#ffe14a', '#ff7ab8', '#5ad8ff', '#7dff6b', '#ff9a3a', 'erase'];
+let chalk = 0, crayonX = 755, crayonY = 300, lastPt = null, signArmed = false, mouseDrawing = false;
+const signUI = $('signUI'), signWrap = $('signWrap'), crayonEl = $('crayon'), signTools = $('signTools');
+CHALKS.forEach((c, i) => {
+  const b = document.createElement('button'); b.className = 'chalk';
+  if (c === 'erase') { b.textContent = '🧽'; b.style.background = '#d8d8d8'; b.title = 'Eraser'; } else b.style.background = c;
+  b.onclick = () => pickChalk(i); signTools.appendChild(b);
+});
+{ const d = document.createElement('button'); d.id = 'signDone'; d.textContent = '✅ Done'; d.onclick = () => closeSign(); signTools.appendChild(d); }
+function pickChalk(i, talk) {
+  chalk = i; [...signTools.querySelectorAll('.chalk')].forEach((b, j) => b.classList.toggle('on', j === i));
+  crayonEl.style.background = CHALKS[i] === 'erase' ? '#d8d8d8' : CHALKS[i];
+  if (talk) say(CHALKS[i] === 'erase' ? 'Eraser!' : ['White', 'Yellow', 'Pink', 'Blue', 'Green', 'Orange'][i] + '!', true);
+}
+pickChalk(0);
+function fitSign() { const s = Math.min(innerWidth / 960, innerHeight / 740, 1.4); signWrap.style.transform = `scale(${s})`; }
+addEventListener('resize', fitSign);
+function placePriceButtons() {
+  signWrap.querySelectorAll('.pbtn').forEach(b => b.remove());
+  const board = $('signBoard');
+  signRows().forEach((r, i) => {
+    for (const [cls, txt, dir, x] of [['minus', '−', -1, 462], ['plus', '+', 1, 546]]) {
+      const b = document.createElement('button'); b.className = 'pbtn ' + cls; b.textContent = txt;
+      b.style.left = x + 'px'; b.style.top = (r.y - 27) + 'px';
+      b.onclick = () => changePrice(i, dir); board.appendChild(b);
+    }
+  });
+}
+function changePrice(i, dir) {
+  const rows = signRows(); if (!rows[i]) return;
+  const k = rows[i].k, cur = S.markup[k] || 1;
+  let idx = MARKUPS.reduce((best, m, j) => Math.abs(m - cur) < Math.abs(MARKUPS[best] - cur) ? j : best, 0);
+  const n = Math.max(0, Math.min(MARKUPS.length - 1, idx + dir));
+  signSel = i;
+  if (n === idx) { SFX.nope(); say(dir > 0 ? 'That is the most money it can cost!' : 'That is as cheap as it can go!', true); drawBoard(sbx, true); return; }
+  S.markup[k] = MARKUPS[n];
+  (dir > 0 ? SFX.coin : SFX.pickup)();
+  const m = MARKUPS[n], p = priceOf(k);
+  say(`${ITEMS[k].name[0].toUpperCase() + ITEMS[k].name.slice(1)} cost ${p} dollar${p === 1 ? '' : 's'}.` + (m >= 2 ? ' That is a lot! Some people might not buy it.' : m < 1 ? ' That is cheap! People will buy more.' : ''), true);
+  drawPriceSign(); drawBoard(sbx, true); save();
+}
+function openSign() {
+  signOpen = true; S.signSeen = true; signArmed = false; lastPt = null;
+  if (signSel >= signRows().length) signSel = 0;
+  signUI.style.display = 'flex'; fitSign(); placePriceButtons(); drawBoard(sbx, true);
+  crayonEl.style.display = pad.connected ? 'block' : 'none'; moveCrayon(0, 0);
+  for (const k in keys) keys[k] = false; mouseL = false;
+  say(pad.connected
+    ? 'This is your price sign! Push the stick and hold A to draw. Push up and down to pick a thing, and push right or left to make it cost more or less. Press B when you are done.'
+    : 'This is your price sign! Draw on it with the mouse. Press the green plus to make things cost more money, and the red minus to make them cheaper. Press Done when you are finished.', true);
+}
+function closeSign() {
+  if (!signOpen) return;
+  signOpen = false; signUI.style.display = 'none'; mouseDrawing = false;
+  try { localStorage.setItem('woodsTycoonSignArt1', signDraw.toDataURL()); } catch (e) {}
+  drawPriceSign(); save(); player.cd = 0.5; actPrev = true;
+  say('Your sign looks great!', true);
+}
+function chalkLine(x0, y0, x1, y1) {
+  const er = CHALKS[chalk] === 'erase';
+  sdx.save(); sdx.globalCompositeOperation = er ? 'destination-out' : 'source-over';
+  sdx.strokeStyle = er ? '#000' : CHALKS[chalk]; sdx.lineWidth = er ? 44 : 11; sdx.lineCap = sdx.lineJoin = 'round';
+  sdx.beginPath(); sdx.moveTo(x0, y0); sdx.lineTo(x1, y1); sdx.stroke(); sdx.restore();
+  drawPriceSign();
+}
+function signPoint(e) { const r = signDraw.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * SIGN_W, (e.clientY - r.top) / r.height * SIGN_H]; }
+signDraw.addEventListener('pointerdown', e => { mouseDrawing = true; signDraw.setPointerCapture(e.pointerId); const [x, y] = signPoint(e); chalkLine(x, y, x + 0.1, y); lastPt = [x, y]; });
+signDraw.addEventListener('pointermove', e => { if (!mouseDrawing) return; const [x, y] = signPoint(e); if (lastPt) chalkLine(lastPt[0], lastPt[1], x, y); lastPt = [x, y]; });
+addEventListener('pointerup', () => { if (mouseDrawing) { mouseDrawing = false; lastPt = null; } });
+function moveCrayon(dx, dy) {
+  crayonX = Math.max(4, Math.min(SIGN_W - 4, crayonX + dx)); crayonY = Math.max(4, Math.min(SIGN_H - 4, crayonY + dy));
+  crayonEl.style.left = crayonX + 'px'; crayonEl.style.top = crayonY + 'px';
+}
+// the controller while the sign is open
+function signPadInput(gp, btn, tapped, dt) {
+  crayonEl.style.display = 'block';
+  const sx = deadzone(gp.axes[0] || 0) + deadzone(gp.axes[2] || 0), sy = deadzone(gp.axes[1] || 0) + deadzone(gp.axes[3] || 0);
+  const px = crayonX, py = crayonY;
+  moveCrayon(sx * 520 * dt, sy * 520 * dt);
+  if (!btn(0)) { signArmed = true; lastPt = null; }
+  else if (signArmed) { chalkLine(lastPt ? lastPt[0] : px, lastPt ? lastPt[1] : py, crayonX, crayonY); lastPt = [crayonX, crayonY]; }
+  const n = signRows().length;
+  if (tapped(12)) { signSel = (signSel + n - 1) % n; drawBoard(sbx, true); const k = signRows()[signSel].k; say(`${ITEMS[k].name}, ${priceOf(k)} dollars`, true); }
+  if (tapped(13)) { signSel = (signSel + 1) % n; drawBoard(sbx, true); const k = signRows()[signSel].k; say(`${ITEMS[k].name}, ${priceOf(k)} dollars`, true); }
+  if (tapped(15) || tapped(5)) changePrice(signSel, 1);
+  if (tapped(14) || tapped(4)) changePrice(signSel, -1);
+  if (tapped(2)) pickChalk((chalk + 1) % CHALKS.length, true);
+  if (tapped(3)) openSign();
+  if (tapped(1) || tapped(9)) closeSign();
+}
+addEventListener('keydown', e => {
+  if (!signOpen || e.repeat) return;
+  const n = signRows().length;
+  if (e.code === 'Escape' || e.code === 'KeyE' || e.code === 'Enter') closeSign();
+  else if (e.code === 'ArrowUp') { signSel = (signSel + n - 1) % n; drawBoard(sbx, true); }
+  else if (e.code === 'ArrowDown') { signSel = (signSel + 1) % n; drawBoard(sbx, true); }
+  else if (e.code === 'ArrowRight') changePrice(signSel, 1);
+  else if (e.code === 'ArrowLeft') changePrice(signSel, -1);
+  else return;
+  e.preventDefault();
+});
 
 // ================= main loop =================
 let running = false;
@@ -1521,17 +2141,17 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const time = now / 1000;
   pollPad(dt);
-  if (running) {
-    updatePlayer(dt); updateBears(dt); updateTrees(dt); updateDrops(dt, time);
-    updateCustomers(dt); updatePads(dt, time); updateHelpers(dt, time); updateBelt(dt); updateInside(dt, time); updateGuide(dt, time);
+  if (running && !signOpen) {
+    updatePlayer(dt); updateBears(dt); updateTrees(dt); updateNodes(dt); updateDrops(dt, time);
+    updateCustomers(dt); updatePads(dt, time); updateHelpers(dt, time); updateBelt(dt); updateInside(dt, time); updateGuide(dt, time); updateBolts(dt, time);
     fullWarn -= dt;
     afT -= dt; if (afT <= 0) { afT = 0.3; refreshAfford(); drawCashLabel(); }
     if (fireworksT > 0) { fireworksT -= dt; if (Math.random() < dt * 4) firework(rand(-15, 15), rand(14, 22), rand(-20, 5)); }
     updateHud(dt);
-  } else {
+  } else if (!running) {
     yaw += dt * 0.08; // slow spin behind the title screen
   }
-  updateFx(dt); updateStandVisual();
+  updateFx(dt); updateStandVisual(); flushPriceSign();
   // health bar over target
   hpTimer -= dt;
   if (hpTarget && hpTimer > 0) {
@@ -1546,8 +2166,19 @@ function frame(now) {
   } else hpBar.visible = false;
   // camera
   const tx = player.x, ty = 1.6, tz = player.z;
-  camera.position.set(tx + Math.sin(yaw) * Math.cos(pitch) * camDist, ty + Math.sin(pitch) * camDist, tz + Math.cos(yaw) * Math.cos(pitch) * camDist);
-  camera.lookAt(tx, ty, tz);
+  hero.head.visible = backpack.visible = !(firstPerson && running);
+  if (firstPerson && running) {
+    // eyes view: the camera is your head; up/down on the right stick looks up and down
+    const look = -(pitch - 0.5) * 1.2, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    const ex = player.x + fx * 0.2, ey = 2.2, ez = player.z + fz * 0.2;
+    camera.position.set(ex, ey, ez);
+    camera.lookAt(ex + fx * Math.cos(look), ey + Math.sin(look), ez + fz * Math.cos(look));
+    if (camera.fov !== 72) { camera.fov = 72; camera.updateProjectionMatrix(); }
+  } else {
+    camera.position.set(tx + Math.sin(yaw) * Math.cos(pitch) * camDist, ty + Math.sin(pitch) * camDist, tz + Math.cos(yaw) * Math.cos(pitch) * camDist);
+    camera.lookAt(tx, ty, tz);
+    if (camera.fov !== 60) { camera.fov = 60; camera.updateProjectionMatrix(); }
+  }
   sun.position.set(tx + 30, 70, tz + 25); sun.target.position.set(tx, 0, tz);
   renderer.render(scene, camera);
 }
