@@ -145,6 +145,7 @@ public static class LanServer {
       }
       if (path == "/lan-stats") { LogStats(parts[1], ip); Respond(s, "204 No Content", "text/plain", new byte[0]); tcp.Close(); return; }
       if (path == "/lan-creators") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(CreatorsRequest(parts[1]))); tcp.Close(); return; }
+      if (path == "/lan-friends") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(FriendsRequest(parts[1]))); tcp.Close(); return; }
       if (path == "/lan-prizes") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(PrizesRequest(parts[1]))); tcp.Close(); return; }
       if (path == "/lan-statues") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(StatuesRequest(parts[1]))); tcp.Close(); return; }
       if (path == "/lan-update") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(UpdateRequest(parts[1]))); tcp.Close(); return; }
@@ -447,6 +448,68 @@ public static class LanServer {
     };
     Console.WriteLine("  [perf] " + get("name", 16) + " @ " + ip + ": " + get("fps", 4) + " fps (" + get("where", 8) + ") | " + get("gpu", 60) +
       " | " + get("browser", 16) + " | screen " + get("w", 5) + "x" + get("h", 5) + " dpr " + get("dpr", 4) + " drawn at " + get("pr", 4) + "x | graphics " + get("mode", 5) + " level " + get("level", 2) + " | " + get("cpu", 3) + " cores");
+  }
+
+  // 👥 Friends: invites and friendships, saved in friends.txt ("F|a|b" = friends, "I|from|to" = an invite waiting for an answer)
+  static readonly object FL = new object();
+  static List<string[]> LoadFriends() {
+    List<string[]> l = new List<string[]>();
+    try { foreach (string line in File.ReadAllLines(Path.Combine(Root, "friends.txt"))) { string[] p = line.Split('|'); if (p.Length == 3) l.Add(p); } } catch { }
+    return l;
+  }
+  static void SaveFriends(List<string[]> l) {
+    List<string> lines = new List<string>();foreach (string[] p in l) lines.Add(string.Join("|", p));
+    try { File.WriteAllLines(Path.Combine(Root, "friends.txt"), lines.ToArray()); } catch { }
+  }
+  static bool Same(string a, string b) { return a.Equals(b, StringComparison.OrdinalIgnoreCase); }
+  static string FriendsRequest(string target) {
+    Dictionary<string, string> q = Query(target);
+    string me; if (!q.TryGetValue("name", out me)) return "{}";
+    me = CleanName(me); if (me == "" || Same(me, "Guard")) return "{\"friends\":[],\"incoming\":[],\"outgoing\":[]}";
+    string who; string msg = "";
+    lock (FL) {
+      List<string[]> l = LoadFriends();
+      Func<string, string, bool> areFriends = (a, b) => l.Exists(p => p[0] == "F" && ((Same(p[1], a) && Same(p[2], b)) || (Same(p[1], b) && Same(p[2], a))));
+      bool changed = false;
+      if (q.TryGetValue("invite", out who) && (who = CleanName(who)) != "" && !Same(who, me) && !Same(who, "Guard")) {
+        if (areFriends(me, who)) msg = "already";
+        else if (l.Exists(p => p[0] == "I" && Same(p[1], who) && Same(p[2], me))) { // they already invited me: we're friends now
+          l.RemoveAll(p => p[0] == "I" && ((Same(p[1], who) && Same(p[2], me)) || (Same(p[1], me) && Same(p[2], who)))); l.Add(new string[] { "F", me, who }); changed = true; msg = "friends";
+        } else if (!l.Exists(p => p[0] == "I" && Same(p[1], me) && Same(p[2], who))) { l.Add(new string[] { "I", me, who }); changed = true; msg = "sent"; Console.WriteLine("  * " + me + " sent a friend invite to " + who); }
+        else msg = "sent";
+      }
+      if (q.TryGetValue("accept", out who) && (who = CleanName(who)) != "" && l.Exists(p => p[0] == "I" && Same(p[1], who) && Same(p[2], me))) {
+        l.RemoveAll(p => p[0] == "I" && ((Same(p[1], who) && Same(p[2], me)) || (Same(p[1], me) && Same(p[2], who))));
+        if (!areFriends(me, who)) l.Add(new string[] { "F", who, me });
+        changed = true; msg = "friends"; Console.WriteLine("  * " + me + " and " + who + " are friends now");
+      }
+      if (q.TryGetValue("decline", out who) && (who = CleanName(who)) != "") { if (l.RemoveAll(p => p[0] == "I" && Same(p[1], who) && Same(p[2], me)) > 0) changed = true; }
+      if (q.TryGetValue("remove", out who) && (who = CleanName(who)) != "") { if (l.RemoveAll(p => p[0] == "F" && ((Same(p[1], who) && Same(p[2], me)) || (Same(p[1], me) && Same(p[2], who)))) > 0) changed = true; }
+      if (changed) SaveFriends(l);
+      // my lists, and where my friends are right now
+      List<string> friends = new List<string>(), incoming = new List<string>(), outgoing = new List<string>();
+      foreach (string[] p in l) {
+        if (p[0] == "F") { if (Same(p[1], me)) friends.Add(p[2]); else if (Same(p[2], me)) friends.Add(p[1]); }
+        else if (p[0] == "I") { if (Same(p[2], me)) incoming.Add(p[1]); else if (Same(p[1], me)) outgoing.Add(p[2]); }
+      }
+      StringBuilder sb = new StringBuilder("{\"msg\":\"" + msg + "\",\"friends\":[");
+      lock (L) {
+        for (int i = 0; i < friends.Count; i++) {
+          string f = friends[i], host = "", hostName = "", status = "offline";
+          foreach (LanClient c in clients.Values) {
+            if (c.Id == null || !Same(c.Name, f)) continue;
+            if (status == "offline") status = "online";
+            if (c.Id.StartsWith("keevys-")) { host = c.Id.Substring(7); hostName = c.Name; status = c.Status == "playing" ? "playing" : "hosting"; break; }
+            foreach (string lk in c.Links) { LanClient h; if (lk.StartsWith("keevys-") && clients.TryGetValue(lk, out h)) { host = lk.Substring(7); hostName = h.Name; status = h.Status == "playing" ? "playing" : "in a lobby"; } }
+          }
+          if (i > 0) sb.Append(',');
+          sb.Append("{\"name\":\"" + Esc(f) + "\",\"status\":\"" + status + "\",\"host\":\"" + Esc(host) + "\",\"hostName\":\"" + Esc(hostName) + "\"}");
+        }
+      }
+      sb.Append("],\"incoming\":[");for (int i = 0; i < incoming.Count; i++) { if (i > 0) sb.Append(','); sb.Append("\"" + Esc(incoming[i]) + "\""); }
+      sb.Append("],\"outgoing\":[");for (int i = 0; i < outgoing.Count; i++) { if (i > 0) sb.Append(','); sb.Append("\"" + Esc(outgoing[i]) + "\""); }
+      return sb.Append("]}").ToString();
+    }
   }
 
   static string HostsJson() {

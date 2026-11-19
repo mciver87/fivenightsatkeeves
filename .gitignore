@@ -3,6 +3,7 @@ creators.txt
 update.txt
 statues.txt
 prizes.txt
+friends.txt
 
 # Personal Claude Code settings for this computer
 .claude/settings.local.json
