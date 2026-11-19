@@ -6699,7 +6699,7 @@ function crEnd(){
 // The host (or the solo game) runs the show; everyone else's game shows what the host says.
 let GS=null,GS_WATCH=false;try{GS_WATCH=localStorage.getItem('keevys_gs_watch')==='1';}catch(e){}
 const GS_AX=300,GS_AZ=300,GS_R=12,GS_MAX_MINIS=6,GS_HUNT_MAX=600;
-const GS_SLOTS=[[20.5,5.6],[23.5,5.6],[26.5,5.6],[29.5,5.6]],GS_CHAIR=[31.3,3.2],GS_ARENA_START=[[-6,-6],[6,-6],[-6,6],[6,6]];
+const GS_SLOTS=[[20.5,5.6],[23.5,5.6],[26.5,5.6],[29.5,5.6]],GS_CHAIR=[25,10.2],GS_ARENA_START=[[-6,-6],[6,-6],[-6,6],[6,6]];
 const GS_CAGE={x:GS_AX-19,z:GS_AZ},GS_BLEACH={x:GS_AX,z:GS_AZ+17};
 const gsPk=a=>a[(Math.random()*a.length)|0];
 // the mini games: three classics, and templates the show uses to make up new ones
@@ -6755,7 +6755,7 @@ function gsDecorate(on){
   // the watching chair on the stage
   const chair=new THREE.Group();mesh(G.box(.7,.08,.7),new THREE.MeshStandardMaterial({color:0x8a1a2a,roughness:.7}),0,.5,0,chair);mesh(G.box(.7,.8,.08),new THREE.MeshStandardMaterial({color:0x8a1a2a,roughness:.7}),0,.9,.31,chair);
   [[-.3,-.3],[.3,-.3],[-.3,.3],[.3,.3]].forEach(([x,z])=>mesh(G.cyl(.03,.03,.5,6),new THREE.MeshStandardMaterial({color:0xd4a017,metalness:.8,roughness:.3}),x,.25,z,chair));
-  add(chair,GS_CHAIR[0],.4,GS_CHAIR[1],Math.PI*.8);
+  add(chair,GS_CHAIR[0],floorH(GS_CHAIR[0],GS_CHAIR[1]),GS_CHAIR[1],0); // in the audience, facing the stage
   // gold and purple balloon bunches
   for(let i=0;i<10;i++){const b=new THREE.Group(),[x,z]=gsRandSpot();for(let k=0;k<3;k++){mesh(G.sph(.32,12),new THREE.MeshStandardMaterial({color:k%2?0xffcc33:0x8a2be2,roughness:.25,metalness:.2}),(k-1)*.35,2.5+k*.2,0,b);}add(b,x,0,z);}
 }
@@ -6839,6 +6839,7 @@ function gsHost(dt){
     const P2=H.pick;P2.t+=dt;
     const by=H.cont.find(c=>c.pid===P2.by);
     if(by&&by.cpu&&P2.t>2.2)P2.chosen=gsRandomPick(P2);
+    if(P2.game.n===1&&P2.t>4&&!P2.chosen)P2.chosen=[];  // a one-player game: off they go
     if(P2.t>14&&!P2.chosen)P2.chosen=gsRandomPick(P2); // took too long: random
     if(P2.chosen)gsStartMini(P2.game,[P2.by,...P2.chosen]);
   }
@@ -6878,16 +6879,25 @@ function gsCaught(c,k){
   const H=GS;H.kivos.splice(H.kivos.indexOf(k),1);
   const game=gsMakeGame(),avail=H.cont.length,ok=game.counts.filter(n=>n<=avail);
   game.n=ok[(Math.random()*ok.length)|0]||1;
-  H.ph='pick';H.t=0;H.pick={by:c.pid,game,t:0,chosen:game.n===1?[]:null};
+  H.ph='pick';H.t=0;H.pick={by:c.pid,game,t:0,chosen:null}; // (always the black picking screen first, even for one-player games)
   gsSay(`${c.name} caught a Golden Kivo! The mini game is... ${game.name}! ${game.n===1?'And '+c.name+' plays it alone!':c.name+', pick '+(game.n-1)+' '+(game.n===2?'person':'people')+' to play against you!'}`);
 }
-function gsRandomPick(P2){const others=GS.cont.filter(c=>c.pid!==P2.by).map(c=>c.pid);const out=[];while(out.length<P2.game.n-1&&others.length)out.push(others.splice((Math.random()*others.length)|0,1)[0]);return out;}
+// a CPU (or someone who ran out of time) picks: real players usually get picked first, so CPUs choose YOU too
+function gsRandomPick(P2){
+  const others=GS.cont.filter(c=>c.pid!==P2.by),out=[];
+  const people=others.filter(c=>!c.cpu).map(c=>c.pid),cpus=others.filter(c=>c.cpu).map(c=>c.pid);
+  while(out.length<P2.game.n-1&&(people.length||cpus.length)){
+    const fromPeople=people.length&&(!cpus.length||Math.random()<.8);
+    const list=fromPeople?people:cpus;out.push(list.splice((Math.random()*list.length)|0,1)[0]);
+  }
+  return out;
+}
 function gsStartMini(game,players){
   const H=GS;H.minis++;H.ph='mini';H.t=0;H.holoWhere='arena';H.holo=[GS_AX,GS_AZ-GS_R-1.5];
   const m=H.mini={id:H.minis,type:game.type,name:game.name,rules:game.rules,theme:game.theme||'',players,out:[],ph:'intro',t:0,winners:null,sc:{}};
-  players.forEach((pid,i)=>{const s=gsStartSpot(game.type,i),c=H.cpus[pid];if(c)Object.assign(c,{x:GS_AX+s[0],z:GS_AZ+s[1],path:[]});m.sc[pid]=0;});
+  players.forEach((pid,i)=>{const s=gsStartSpot(game.type,i,players.length),c=H.cpus[pid];if(c)Object.assign(c,{x:GS_AX+s[0],z:GS_AZ+s[1],path:[]});m.sc[pid]=0;});
   H.cont.forEach((c,i)=>{if(!players.includes(c.pid)&&H.cpus[c.pid])Object.assign(H.cpus[c.pid],{x:GS_CAGE.x+(i%2-.5)*2,z:GS_CAGE.z+((i>>1)-.5)*2});});
-  if(m.type==='lever')Object.assign(m,{round:0,levers:0,choices:{},smash:null});
+  if(m.type==='lever')Object.assign(m,{round:0,levers:3,smash:null,pull:null,used:[],order:[],turn:0,turnT:25});
   if(m.type==='lasers')Object.assign(m,{beams:[],spawnT:1});
   if(m.type==='eater')Object.assign(m,{ex:GS_AX,ez:GS_AZ,eyaw:0});
   if(m.type==='collect')Object.assign(m,{items:[],nextItem:0});
@@ -6898,29 +6908,49 @@ function gsStartMini(game,players){
 }
 const gsAlive=m=>m.players.filter(p=>!m.out.includes(p));
 // where each player starts a mini game (racers line up on the far side, so it's a real race)
-function gsStartSpot(type,i){return type==='race'?[(i-1.5)*3,GS_R-1.5]:GS_ARENA_START[i];}
+function gsStartSpot(type,i,n){return type==='race'?[(i-1.5)*3,GS_R-1.5]:type==='lever'?[(i-((n||4)-1)/2)*2.4,6.5]:GS_ARENA_START[i];}
 function gsKnockOut(m,pid){if(m.out.includes(pid))return;m.out.push(pid);const c=GS.cpus[pid];if(c){const i=GS.cont.findIndex(x=>x.pid===pid);Object.assign(c,{x:GS_CAGE.x+(i%2-.5)*2,z:GS_CAGE.z+((i>>1)-.5)*2});}}
 function gsMiniHost(dt){
   const H=GS,m=H.mini;m.t+=dt;
   if(m.ph==='intro'){if(m.t>5){m.ph='go';m.t=0;if(m.type==='lever')gsLeverRound(m);}return;}
-  if(m.ph==='done'){if(m.t>3.5){H.ph='result';H.t=0;}return;}
+  if(m.ph==='done'){ // 🟡 everyone who lost: Golden Keevy comes out and chases them down
+    for(const c of m.chase||[]){
+      if(c.caught)continue;const p=gsWho(c.pid);if(!p)continue;
+      const dx=p.x-c.gx,dz=p.z-c.gz,d=Math.hypot(dx,dz)||1,sp=(4.2+m.t*.35)*dt;c.gx+=dx/d*sp;c.gz+=dz/d*sp;c.yaw=Math.atan2(dx,dz);
+      if(d<1.1){c.caught=true;c.ct=m.t;}
+      const cpu=H.cpus[c.pid];if(cpu&&!c.caught){const fx=cpu.x-c.gx,fz=cpu.z-c.gz,fd=Math.hypot(fx,fz)||1;cpu.x+=fx/fd*3.6*dt;cpu.z+=fz/fd*3.6*dt;cpu.yaw=Math.atan2(-fx,-fz);cpu.moving=true;
+        cpu.x=Math.max(GS_AX-GS_R+.5,Math.min(GS_AX+GS_R-.5,cpu.x));cpu.z=Math.max(GS_AZ-GS_R+.5,Math.min(GS_AZ+GS_R-.5,cpu.z));}
+    }
+    const allCaught=(m.chase||[]).every(c=>c.caught);
+    if(m.t>(m.chase&&m.chase.length?9:3.5)||(allCaught&&m.t>3&&m.chase.every(c=>m.t-c.ct>1.5))){H.ph='result';H.t=0;}
+    return;}
   const alive=gsAlive(m),solo=m.players.length===1;
   const pos=pid=>gsWho(pid)||{x:GS_AX,z:GS_AZ};
   // CPU contestants play too
   for(const pid of alive){const c=H.cpus[pid];if(c)gsCpuMini(c,m,dt,pid);}
   const finish=w=>{m.ph='done';m.t=0;m.winners=w;w.forEach(pid=>{const c=H.cont.find(x=>x.pid===pid);if(c)c.score++;});
+    // the losers go back into the arena... and a Golden Keevy for each of them comes out of the far corner
+    m.chase=m.players.filter(p=>!w.includes(p)).map((pid,i)=>{const s=GS_ARENA_START[i%4],cpu=H.cpus[pid];if(cpu)Object.assign(cpu,{x:GS_AX+s[0]*.5,z:GS_AZ+s[1]*.5});
+      return {pid,gx:GS_AX-s[0]*1.9,gz:GS_AZ-s[1]*1.9,yaw:0,caught:false,ct:0};});
     const names=w.map(pid=>(H.cont.find(x=>x.pid===pid)||{}).name).filter(Boolean);
     gsSay(names.length?`${names.join(' and ')} ${names.length>1?'win':'wins'} ${m.name}!`:`Nobody won ${m.name}! Ouch!`);};
-  if(m.type==='lever'){
-    if(m.smash){m.smash.t+=dt;if(m.smash.t>2.2){m.smash=null;
-      const a=gsAlive(m);if(a.length<=1||m.round>=5||solo){finish(a);return;}gsLeverRound(m);}return;}
-    m.chooseT-=dt;
-    for(const pid of alive)if(m.choices[pid]==null&&(H.cpus[pid]?m.chooseT<8.5-Math.random()*3:m.chooseT<=0))m.choices[pid]=(Math.random()*m.levers)|0;
-    if(alive.every(pid=>m.choices[pid]!=null)){
-      const bad=alive.filter(pid=>m.choices[pid]===m.blast);
-      m.smash={lever:m.blast,victims:bad,t:0};bad.forEach(pid=>gsKnockOut(m,pid));
-      gsSay(bad.length?`Lever ${m.blast+1} was the BLAST lever! Giant Golden Keevy smashes ${bad.map(p=>(H.cont.find(c=>c.pid===p)||{}).name).join(' and ')}!`:`Lever ${m.blast+1} was the blast lever... and nobody picked it! Phew!`);
-    }
+  if(m.type==='lever'){ // 🕹️ everyone waits in a line; on your turn you walk up and pull one lever
+    const nm=pid=>(H.cont.find(c=>c.pid===pid)||{}).name||'Someone';
+    if(m.smash){m.smash.t+=dt;if(m.smash.t>2.4){m.smash=null;
+      const a=gsAlive(m);if(a.length<=1||solo||m.round>=6){finish(a);return;}gsLeverRound(m);gsSay(`New round! ${a.length+1} new levers... and one of them is the BLAST lever! ${nm(m.order[0])}, you're up!`);}return;}
+    if(m.pull){m.pull.t+=dt;
+      if(m.pull.t>1.1){const {pid,lever}=m.pull;m.pull=null;m.used.push(lever);
+        if(lever===m.blast){gsKnockOut(m,pid);m.smash={lever,victims:[pid],t:0};gsSay(`Lever ${lever+1} was the BLAST lever! Giant Golden Keevy smashes ${nm(pid)}!`);}
+        else{
+          m.turn++;
+          if(solo){finish([pid]);gsSay(`Lever ${lever+1} is SAFE! ${nm(pid)} survives the Kivo's Blast!`);return;}
+          if(m.turn>=m.order.length){gsLeverRound(m);gsSay(`Lever ${lever+1} is safe! Everybody survived that round... new levers! ${nm(m.order[0])}, you're up!`);}
+          else gsSay(`Lever ${lever+1} is safe! ${nm(m.order[m.turn])}, your turn! Walk up and pull a lever!`);
+        }}
+      return;}
+    const cur=m.order[m.turn];if(!cur||m.out.includes(cur)){m.turn++;if(m.turn>=m.order.length)gsLeverRound(m);return;}
+    m.turnT-=dt;
+    if(m.turnT<=0){const free=[...Array(m.levers).keys()].filter(i=>!m.used.includes(i));m.pull={pid:cur,lever:gsPk(free),t:0};} // took too long: a random lever
     return;
   }
   const limit={lasers:60,eater:30,collect:25,spotlight:22,falling:25,race:45}[m.type];
@@ -6966,11 +6996,25 @@ function gsMiniHost(dt){
     else finish(a);
   }
 }
-function gsLeverRound(m){m.round++;m.levers=Math.max(3,gsAlive(m).length+1);m.blast=(Math.random()*m.levers)|0;m.choices={};m.chooseT=10;}
+function gsLeverRound(m){
+  m.round++;const a=gsAlive(m);m.levers=Math.max(3,a.length+1);m.blast=(Math.random()*m.levers)|0;m.used=[];m.order=a.slice();m.turn=0;m.turnT=25;m.pull=null;
+}
+// where you wait in line for the levers, and where each lever is
+const gsLineSpot=(m,pid)=>{const i=Math.max(0,m.players.indexOf(pid)),n=m.players.length;return [GS_AX+(i-(n-1)/2)*2.4,GS_AZ+6.5];};
+const gsLeverX=(m,i)=>GS_AX+(i-(m.levers-1)/2)*3;
+const GS_LEVER_Z=GS_AZ-3;
 // CPU contestants in mini games
 function gsCpuMini(c,m,dt,pid){
   let tx=c.x,tz=c.z,sp=3.3;
-  if(m.ph!=='go'||m.type==='lever')return;
+  if(m.ph!=='go')return;
+  if(m.type==='lever'){ // wait in line, and on my turn walk up to a lever and pull it
+    const myTurn=m.order[m.turn]===pid&&!m.pull&&!m.smash;
+    if(myTurn){
+      if(c.leverPick==null||m.used.includes(c.leverPick)||c.leverRound!==m.round+'.'+m.turn){const free=[...Array(m.levers).keys()].filter(i=>!m.used.includes(i));c.leverPick=gsPk(free);c.leverRound=m.round+'.'+m.turn;}
+      tx=gsLeverX(m,c.leverPick);tz=GS_LEVER_Z+1.1;sp=2.6;
+      if(Math.hypot(tx-c.x,tz-c.z)<.5){m.pull={pid,lever:c.leverPick,t:0};c.leverPick=null;return;}
+    } else {const s=gsLineSpot(m,pid);tx=s[0];tz=s[1];sp=2.6;}
+  }
   if(m.type==='lasers'){const b=m.beams.reduce((best,b)=>{const p=b.ax==='x'?c.x-GS_AX:c.z-GS_AZ,dd=(p-b.pos)*b.dir;return dd>0&&(!best||dd<best.dd)?{b,dd}:best;},null);
     if(b){const g=b.b.gap+(Math.sin(pid.length*3+m.t)*.6);if(b.b.ax==='x'){tz=GS_AZ+g;tx=c.x;}else{tx=GS_AX+g;tz=c.z;}sp=4.2;}}
   else if(m.type==='eater'){const dx=c.x-m.ex,dz=c.z-m.ez,d=Math.hypot(dx,dz)||1;tx=c.x+dx/d*5+(GS_AX-c.x)*.15;tz=c.z+dz/d*5+(GS_AZ-c.z)*.15;sp=3.5;}
@@ -6994,7 +7038,9 @@ function gsNetState(){
     holo:[+H.holo[0].toFixed(2),+H.holo[1].toFixed(2)],say:H.say,spawns:H.spawns,minis:H.minis,
     pick:H.pick?{by:H.pick.by,n:H.pick.game.n,name:H.pick.game.name,rules:H.pick.game.rules,t:+H.pick.t.toFixed(1)}:null,
     mini:m?{id:m.id,type:m.type,name:m.name,theme:m.theme,ph:m.ph,t:+m.t.toFixed(1),players:m.players,out:m.out,winners:m.winners,sc:m.sc,
-      levers:m.levers,round:m.round,chosen:m.choices?Object.keys(m.choices):null,smash:m.smash?{lever:m.smash.lever,victims:m.smash.victims,t:+m.smash.t.toFixed(2)}:null,
+      levers:m.levers,round:m.round,cur:m.order?m.order[m.turn]||null:null,used:m.used||null,turnT:m.turnT!=null?Math.ceil(m.turnT):null,
+      pull:m.pull?{pid:m.pull.pid,lever:m.pull.lever,t:+m.pull.t.toFixed(2)}:null,
+      chase:m.chase?m.chase.map(c=>[c.pid,+c.gx.toFixed(2),+c.gz.toFixed(2),+c.yaw.toFixed(2),c.caught?1:0]):null,smash:m.smash?{lever:m.smash.lever,victims:m.smash.victims,t:+m.smash.t.toFixed(2)}:null,
       beams:m.beams?m.beams.map(b=>[b.ax,b.dir,+b.pos.toFixed(2),+b.gap.toFixed(2),b.gw]):null,ex:m.ex,ez:m.ez,eyaw:m.eyaw,
       items:m.items?m.items.map(i=>[i.id,+i.x.toFixed(2),+i.z.toFixed(2)]):null,sx:m.sx,sz:m.sz,drops:m.drops?m.drops.map(d=>[+d.x.toFixed(2),+d.z.toFixed(2),+d.t.toFixed(2)]):null,fx:m.fx,fz:m.fz}:null};
 }
@@ -7004,7 +7050,12 @@ function gsGotPick(pid,list){
   const valid=(Array.isArray(list)?list:[]).filter(p=>p!==pid&&GS.cont.some(c=>c.pid===p));
   if(valid.length===P2.game.n-1)P2.chosen=valid;
 }
-function gsGotLever(pid,i){const m=GS.mini;if(!m||m.type!=='lever'||m.smash||m.ph!=='go'||!gsAlive(m).includes(pid))return;if(m.choices[pid]==null)m.choices[pid]=Math.max(0,Math.min(m.levers-1,i|0));}
+function gsGotLever(pid,i){
+  const m=GS.mini;if(!m||m.type!=='lever'||m.smash||m.pull||m.ph!=='go'||m.order[m.turn]!==pid)return; // only on your turn
+  i=Math.max(0,Math.min(m.levers-1,i|0));if(m.used.includes(i))return;
+  const p=gsWho(pid);if(p&&Math.abs(p.z-GS_LEVER_Z)>4.5)return; // you have to walk up to the levers first
+  m.pull={pid,lever:i,t:0};
+}
 // ── everyone's game: show the show ──
 function gsView(){return worldBrain()?GS.snap:GS.net;}
 function gsMyRole(v){if(GS_WATCH)return null;return v&&v.cont?v.cont.find(c=>c[0]===myPid()):null;}
@@ -7015,8 +7066,11 @@ function gsTick(dt){
   gsHearSay(v.say);
   // send me to the right place when the show moves on
   const m=v.mini,inMini=m&&me&&m.players.includes(me[0]),out=inMini&&m.out.includes(me[0]);
-  const key=v.ph+'|'+(m?m.id:0)+'|'+(out?1:0)+'|'+(GS_WATCH?1:0);
-  if(key!==GS.placed){GS.placed=key;gsPlaceMe(v,me,m,inMini,out);}
+  const chased=!!(m&&me&&m.ph==='done'&&m.chase&&m.chase.some(c=>c[0]===me[0]));
+  const key=v.ph+'|'+(m?m.id:0)+'|'+(out?1:0)+'|'+(GS_WATCH?1:0)+'|'+(chased?'c':'');
+  if(key!==GS.placed){GS.placed=key;
+    if(chased){const i=m.chase.findIndex(c=>c[0]===me[0]),s=GS_ARENA_START[i%4];P.x=GS_AX+s[0]*.5;P.z=GS_AZ+s[1]*.5;P.yaw=Math.atan2(s[0],s[1]);P.pitch=0;} // back into the arena: RUN!
+    else gsPlaceMe(v,me,m,inMini,out);}
   // the hologram host
   const atArena=v.ph==='mini'||v.ph==='result';
   if(GS.holoM){const hx=atArena?GS_AX+Math.sin(t*.4)*4:v.holo[0],hz=atArena?GS_AZ-GS_R-1.5:v.holo[1];
@@ -7042,14 +7096,14 @@ function gsPlaceMe(v,me,m,inMini,out){
   const set=(x,z,yaw)=>{P.x=x;P.z=z;P.yaw=yaw;P.pitch=0;};
   if(GS_WATCH||!me){ // watching: the chair on the stage, or the bleachers at the arena
     GS.drone=false;
-    if(v.ph==='mini'||v.ph==='result')set(GS_BLEACH.x,GS_BLEACH.z+1,0);else set(GS_CHAIR[0],GS_CHAIR[1],Math.atan2(-(25-GS_CHAIR[0]),-(14-GS_CHAIR[1])));
+    if(v.ph==='mini'||v.ph==='result')set(GS_BLEACH.x,GS_BLEACH.z+1,0);else set(GS_CHAIR[0],GS_CHAIR[1],0); // (yaw 0 = looking straight at the stage)
     return;
   }
   const slot=me[4];
   if(v.ph==='intro'||v.ph==='final'||v.ph==='wait'){const s=GS_SLOTS[slot];set(s[0],s[1],0);}
   else if(v.ph==='hunt'&&v.spawns&&v.spawns[slot]){const s=v.spawns[slot];set(s[0],s[1],Math.random()*6.28);}
   else if(v.ph==='mini'){
-    if(inMini&&!out){const i=m.players.indexOf(me[0]),s=gsStartSpot(m.type,i);set(GS_AX+s[0],GS_AZ+s[1],m.type==='race'?0:Math.atan2(s[0],s[1]));}
+    if(inMini&&!out){const i=m.players.indexOf(me[0]),s=gsStartSpot(m.type,i,m.players.length);set(GS_AX+s[0],GS_AZ+s[1],m.type==='race'||m.type==='lever'?0:Math.atan2(s[0],s[1]));}
     else set(GS_CAGE.x+(slot%2-.5)*2,GS_CAGE.z+((slot>>1)-.5)*2,-Math.PI/2); // the cage, facing the arena
   }
 }
@@ -7067,8 +7121,19 @@ function gsMove(dt){
     camera.rotation.set(P.pitch,P.yaw,0);return true;
   }
   if(v.ph==='hunt')return false; // free to run around the pizzeria
-  const frozen=v.ph!=='mini'||!m||m.ph!=='go'||m.type==='lever';
+  // 🟡 you lost: run from Golden Keevy!
+  const myChase=v.ph==='mini'&&m&&m.ph==='done'&&m.chase&&m.chase.find(c=>c[0]===me[0]);
+  if(myChase){
+    if(!myChase[4]){const run=(keys.ShiftLeft||keys.ShiftRight)&&P.stam>0&&(f||s),spd=(run?5.6:3.2)*dt;
+      if(run){P.stam-=dt/4.5;if(P.stam<0)P.stam=0;}else P.stam=Math.min(1,P.stam+dt/6);
+      if(f||s){P.x+=(fx*f+rx*s)/len*spd;P.z+=(fz*f+rz*s)/len*spd;}
+      P.x=Math.max(GS_AX-GS_R+.4,Math.min(GS_AX+GS_R-.4,P.x));P.z=Math.max(GS_AZ-GS_R+.4,Math.min(GS_AZ+GS_R-.4,P.z));}
+    camera.position.set(P.x,myChase[4]?.6:1.6,P.z);camera.rotation.set(P.pitch,P.yaw,myChase[4]?.5:0);return true;
+  }
   const caged=v.ph==='mini'&&m&&(!m.players.includes(me[0])||m.out.includes(me[0]));
+  const lever=v.ph==='mini'&&m&&m.type==='lever'&&m.ph==='go'&&!caged,myTurn=lever&&m.cur===me[0]&&!m.pull&&!m.smash;
+  const frozen=v.ph!=='mini'||!m||m.ph!=='go'||(lever&&!myTurn);
+  if(lever&&!myTurn){const s=gsLineSpot(m,me[0]),k=Math.min(1,dt*3);P.x+=(s[0]-P.x)*k;P.z+=(s[1]-P.z)*k;} // wait your turn in the line
   if(!frozen||caged){
     const run=(keys.ShiftLeft||keys.ShiftRight)&&P.stam>0&&(f||s),spd=(run?5.6:3.2)*dt;
     if(run){P.stam-=dt/4.5;if(P.stam<0)P.stam=0;}else P.stam=Math.min(1,P.stam+dt/6);
@@ -7089,17 +7154,29 @@ function gsMiniView(v,dt,t,me){
   const M2=GS.models.mini;
   if(m.type==='lever'){
     if(!M2.levers||M2.levers.length!==m.levers){(M2.levers||[]).forEach(o=>scene.remove(o));M2.levers=[];
-      for(let i=0;i<m.levers;i++){const g=new THREE.Group(),x=GS_AX+(i-(m.levers-1)/2)*3;g.position.set(x,0,GS_AZ-3);
+      for(let i=0;i<m.levers;i++){const g=new THREE.Group(),x=gsLeverX(m,i);g.position.set(x,0,GS_LEVER_Z);
         mesh(G.box(1.2,1.2,.8),new THREE.MeshStandardMaterial({color:0x3a3a44,metalness:.7,roughness:.3}),0,.6,0,g);
         const arm=new THREE.Group();arm.position.set(0,1.2,0);g.add(arm);mesh(G.cyl(.06,.06,1.1,8),new THREE.MeshStandardMaterial({color:0xcccccc,metalness:.8}),0,.55,0,arm);
         mesh(G.sph(.17,12),new THREE.MeshStandardMaterial({color:[0xff3355,0x33aaff,0x33dd66,0xffcc33,0xcc66ff][i%5],roughness:.3}),0,1.12,0,arm);arm.rotation.x=-.5;g.userData.arm=arm;
         const num=gsSign(String(i+1),1.2,.6);num.position.set(0,1.5,.45);num.scale.set(.5,.8,1);g.add(num);
         scene.add(g);M2.levers.push(g);}}
-    M2.levers.forEach((g,i)=>{g.userData.arm.rotation.x=m.smash&&m.smash.lever===i?.6:-.5;});
+    M2.levers.forEach((g,i)=>{const used=(m.used||[]).includes(i),pulling=m.pull&&m.pull.lever===i;
+      g.userData.arm.rotation.x=used||(m.smash&&m.smash.lever===i)?.6:pulling?-.5+Math.min(1,m.pull.t/.5)*1.1:-.5;
+      const ball=g.userData.arm.children[1];if(ball&&ball.material){if(!ball.userData.c)ball.userData.c=ball.material.color.getHex();ball.material.color.setHex(used?0x555555:ball.userData.c);}});
+    if(m.pull&&GS.lastPull!==m.id+'.'+m.round+'.'+m.pull.lever){GS.lastPull=m.id+'.'+m.round+'.'+m.pull.lever;beep(220,.15,'square',.18);setTimeout(()=>beep(160,.25,'sawtooth',.15),350);}
     if(!M2.giant){M2.giant=buildAnimatronic('golden');M2.giant.scale.setScalar(4.2);M2.giant.visible=false;scene.add(M2.giant);}
-    if(m.smash&&m.smash.victims.length){const k=Math.min(1,m.smash.t/.6);M2.giant.visible=true;M2.giant.position.set(GS_AX,22-k*22,GS_AZ+1);M2.giant.rotation.y=0;
+    if(m.smash&&m.smash.victims.length){const k=Math.min(1,m.smash.t/.6);M2.giant.visible=true;M2.giant.position.set(gsLeverX(m,m.smash.lever),22-k*22,GS_LEVER_Z+1.2);M2.giant.rotation.y=0;
       if(m.smash.t>.6&&!M2.boomed){M2.boomed=m.smash.t;beep(60,.4,'sawtooth',.35);gpRumble(400,1,1);}}
     else{M2.giant.visible=false;M2.boomed=0;}
+  }
+  // 🟡 Golden Keevys chasing everyone who lost
+  if(m.chase&&m.chase.length){
+    M2.goldens=M2.goldens||[];
+    while(M2.goldens.length<m.chase.length){const g=buildAnimatronic('golden');g.scale.setScalar(1.15);scene.add(g);M2.goldens.push(g);}
+    M2.goldens.forEach((g,i)=>{const c=m.chase[i];g.visible=!!c;if(!c)return;
+      const k=Math.min(1,dt*10);if(!g.userData.placed){g.position.set(c[1],0,c[2]);g.userData.placed=1;}
+      g.position.x+=(c[1]-g.position.x)*k;g.position.z+=(c[2]-g.position.z)*k;g.rotation.y=c[3];
+      animModel(g,dt,!c[4],12,!!c[4]);if(g.userData.eyeMat)g.userData.eyeMat.emissiveIntensity=3;});
   }
   if(m.type==='lasers'){
     M2.beams=M2.beams||[];
@@ -7158,8 +7235,13 @@ function gsUi(v,me){
     (GS_WATCH||!me?`<div style="margin-top:6px;color:#9cf;font-size:11px">🎬 WATCHING · F = ${GS.drone?'back to your chair':'fly the drone'}</div>`:'');
   // 🟡 picking who plays
   const pk=document.getElementById('gs-pick')||(()=>{const d=document.createElement('div');d.id='gs-pick';d.style.cssText='position:fixed;inset:0;z-index:960;background:#000;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:"Courier New",monospace;color:#fff;padding:16px;box-sizing:border-box';document.body.appendChild(d);return d;})();
-  const picking=v.ph==='pick'&&v.pick&&me&&v.pick.by===me[0]&&v.pick.n>1;
-  if(picking){
+  const picking=v.ph==='pick'&&v.pick&&me&&v.pick.by===me[0];
+  if(picking&&v.pick.n===1){ // a one-player game: just you!
+    if(pk.style.display!=='flex')unlockMouse();pk.style.display='flex';
+    pk.innerHTML=`<div style="font-size:clamp(1.3rem,4vw,2.2rem);color:#ffcc33;text-shadow:0 0 14px #fa0">🟡 YOU CAUGHT A GOLDEN KIVO!</div><div style="font-size:1.1rem">Mini game: <b>${v.pick.name}</b></div><div style="opacity:.8;max-width:600px;text-align:center">${v.pick.rules}</div>
+      <div style="font-size:1.05rem;color:#9cf">This one is just for YOU! Everyone else watches from the cages.</div>
+      <button onclick="gsPickClick(null)" style="padding:14px 30px;border-radius:14px;border:3px solid #ffcc33;background:#3a2a00;color:#fff;font:bold 18px 'Courier New',monospace;cursor:pointer">▶ LET'S GO! (${Math.max(0,Math.ceil(4-v.pick.t))})</button>`;
+  } else if(picking){
     if(pk.style.display!=='flex'){GS.myPicks=[];unlockMouse();}
     pk.style.display='flex';
     const need=v.pick.n-1,others=v.cont.filter(c=>c[0]!==me[0]);
@@ -7171,24 +7253,47 @@ function gsUi(v,me){
   if(v.ph==='pick'&&v.pick&&!picking&&GS.lastPickMsg!==v.pick.by+v.minis){GS.lastPickMsg=v.pick.by+v.minis;const c=v.cont.find(c=>c[0]===v.pick.by);gsBanner(`🟡 ${c?c[1]:'Someone'} caught a Golden Kivo!`,'#ffcc33',3000);}
   // 🕹️ picking a lever
   const lv=document.getElementById('gs-lever')||(()=>{const d=document.createElement('div');d.id='gs-lever';d.style.cssText='position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:955;display:none;gap:10px;padding:10px 14px;border-radius:14px;background:rgba(0,0,0,.75);border:2px solid #ffcc33;font-family:"Courier New",monospace;color:#fff;align-items:center';document.body.appendChild(d);return d;})();
-  const m=v.mini,canLever=m&&m.type==='lever'&&m.ph==='go'&&!m.smash&&me&&m.players.includes(me[0])&&!m.out.includes(me[0])&&!(m.chosen||[]).includes(me[0])&&GS.myLever!==m.id+'.'+m.round;
-  if(canLever){if(lv.style.display!=='flex')unlockMouse();lv.style.display='flex';
-    lv.innerHTML=`<b style="color:#ffcc33">PICK A LEVER:</b>`+Array.from({length:m.levers},(_,i)=>`<button onclick="gsLeverClick(${i})" style="width:62px;height:62px;border-radius:12px;border:3px solid #fff;background:${['#ff3355','#33aaff','#33dd66','#ffcc33','#cc66ff'][i%5]};color:#fff;font:900 24px Arial;cursor:pointer;text-shadow:0 0 4px #000">${i+1}</button>`).join('');}
+  const m=v.mini,myTurn=m&&m.type==='lever'&&m.ph==='go'&&!m.smash&&!m.pull&&me&&m.cur===me[0];
+  const near=myTurn&&Math.abs(P.z-GS_LEVER_Z)<4.5,turnKey=m&&m.id+'.'+m.round+'.'+(m.used||[]).length;
+  // whose turn is it? (a shout-out when it changes)
+  if(m&&m.type==='lever'&&m.ph==='go'&&m.cur&&GS.lastTurn!==turnKey){GS.lastTurn=turnKey;
+    if(myTurn){gsBanner('🕹️ YOUR TURN!<br><span style="font-size:.5em">Walk up to the levers and click one!</span>','#7dff6a',3500);[660,880].forEach((f,i)=>setTimeout(()=>beep(f,.1,'square',.15),i*120));}
+    else{const c=v.cont.find(c=>c[0]===m.cur);if(c)gsBanner(`🕹️ ${c[1]}'s turn...`,'#ffcc33',2000);}}
+  if(myTurn&&GS.myLever!==turnKey){
+    if(lv.style.display!=='flex')unlockMouse();lv.style.display='flex';
+    lv.innerHTML=near?`<b style="color:#ffcc33">CLICK A LEVER (${m.turnT}s):</b>`+Array.from({length:m.levers},(_,i)=>{const used=(m.used||[]).includes(i);
+        return `<button ${used?'disabled':''} onclick="gsLeverClick(${i})" style="width:62px;height:62px;border-radius:12px;border:3px solid ${used?'#555':'#fff'};background:${used?'#333':['#ff3355','#33aaff','#33dd66','#ffcc33','#cc66ff'][i%5]};color:${used?'#777':'#fff'};font:900 24px Arial;cursor:${used?'default':'pointer'};text-shadow:0 0 4px #000">${used?'✓':i+1}</button>`;}).join('')
+      :`<b style="color:#7dff6a">🕹️ YOUR TURN! Walk up to the levers (W)... (${m.turnT}s)</b>`;
+  }
   else if(lv.style.display==='flex'){lv.style.display='none';if(S.running&&!picking)lockMouse();}
+  // 🎯 picked to play (or off to the cage)
+  if(m&&me&&GS.lastPicked!==m.id){GS.lastPicked=m.id;
+    const by=v.cont.find(c=>c[0]===m.players[0]);
+    if(m.players.includes(me[0])&&m.players[0]!==me[0]){gsBanner(`🎯 ${by?by[1]:'Someone'} picked YOU!`,'#7dff6a',3000);[523,784].forEach((f,i)=>setTimeout(()=>beep(f,.1,'triangle',.18),i*110));}
+    else if(!m.players.includes(me[0]))gsBanner(`🔒 You weren't picked... watch from the cage!`,'#9cf',3000);}
   // results
   if(m&&m.ph==='done'&&GS.lastWin!==m.id){GS.lastWin=m.id;const names=(m.winners||[]).map(p=>(v.cont.find(c=>c[0]===p)||[])[1]).filter(Boolean);
     const iWon=me&&(m.winners||[]).includes(me[0]);gsBanner(names.length?`🏆 ${names.join(' & ')} ${names.length>1?'WIN':'WINS'}!`:'NOBODY WINS!',iWon?'#7dff6a':'#ffcc33',3500);
     if(iWon)[523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.12,'triangle',.2),i*100));}
+  // 🟡 Golden Keevy is coming for you... and got you
+  const myChase=m&&me&&m.ph==='done'&&m.chase&&m.chase.find(c=>c[0]===me[0]);
+  if(myChase&&GS.lastChase!==m.id){GS.lastChase=m.id;setTimeout(()=>gsBanner('🟡 YOU LOST...<br><span style="font-size:.55em">GOLDEN KEEVY IS COMING! RUN!</span>','#ffcc33',3000),1200);beep(110,.5,'sawtooth',.2,70);}
+  if(myChase&&myChase[4]&&GS.lastGot!==m.id){GS.lastGot=m.id;gsBanner('🟡 GOLDEN KEEVY GOT YOU!','#ffcc33',2500);
+    crFlash('rgba(255,204,51,.9)',700);beep(80,.4,'sawtooth',.3);gpRumble(400,1,1);}
   if(m&&me&&m.out.includes(me[0])&&GS.lastOut!==m.id){GS.lastOut=m.id;gsBanner('💥 YOU\'RE OUT! Off to the cage...','#ff5566',2500);beep(150,.3,'sawtooth',.2);}
 }
 function gsPickClick(pid){
   const v=gsView();if(!v||!v.pick)return;const need=v.pick.n-1;
+  if(pid===null){if(worldBrain())gsGotPick(myPid(),[]);else coopToHost({type:'GS_PICK',list:[]});return;} // the one-player LET'S GO button
   const i=GS.myPicks.indexOf(pid);if(i>=0)GS.myPicks.splice(i,1);else{GS.myPicks.push(pid);if(GS.myPicks.length>need)GS.myPicks.shift();}
   beep(700,.05,'square',.1);
   if(GS.myPicks.length===need){if(worldBrain())gsGotPick(myPid(),GS.myPicks.slice());else coopToHost({type:'GS_PICK',list:GS.myPicks.slice()});}
   gsUi(v,gsMyRole(v));
 }
-function gsLeverClick(i){const v=gsView();if(!v||!v.mini)return;GS.myLever=v.mini.id+'.'+v.mini.round;beep(500,.08,'square',.15);
+function gsLeverClick(i){const v=gsView();if(!v||!v.mini)return;
+  if(v.mini.cur!==myPid())return;
+  if(Math.abs(P.z-GS_LEVER_Z)>=4.5){toast('🕹️ Walk up to the levers first!',1800);return;} // (you have to go up to them)
+  GS.myLever=v.mini.id+'.'+v.mini.round+'.'+(v.mini.used||[]).length;beep(500,.08,'square',.15);
   if(worldBrain())gsGotLever(myPid(),i);else coopToHost({type:'GS_LEVER',i});toast(`🕹️ You pulled lever ${i+1}...`,1800);}
 function gsKey(e){if(!GS||e.repeat)return false;const v=gsView();if(e.code==='KeyF'&&(GS_WATCH||!gsMyRole(v))){GS.drone=!GS.drone;GS.droneY=4;toast(GS.drone?'🚁 Drone ON: WASD fly, SPACE up, SHIFT down':'🪑 Back in your chair',2200);return true;}return false;}
 function gsEndScreen(v,me){
