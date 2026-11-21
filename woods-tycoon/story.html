@@ -1,0 +1,720 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Woods Tycoon: Story Mode</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1a0d0d; font-family: "Trebuchet MS", "Segoe UI", sans-serif; user-select: none; }
+  canvas { display: block; }
+  .panel { position: fixed; background: rgba(40, 18, 18, 0.74); color: #fff; border-radius: 14px; padding: 10px 14px; border: 2px solid rgba(255,255,255,0.15); }
+  #money { top: 14px; left: 14px; font-size: 34px; font-weight: bold; color: #7dff6b; text-shadow: 0 2px 0 #1d4a14; }
+  #money small { display: block; font-size: 16px; color: #ffe27a; text-shadow: none; font-weight: normal; margin-top: 2px; }
+  #info { top: 14px; right: 14px; font-size: 16px; line-height: 1.6; min-width: 220px; }
+  #info b { color: #ffd34d; }
+  #tip { top: 14px; left: 50%; transform: translateX(-50%); font-size: 22px; font-weight: bold; max-width: 46vw; color: #fffbe0; display: flex; align-items: center; gap: 12px; border-color: #ffd34d; }
+  #tipIcon { font-size: 44px; line-height: 1; white-space: nowrap; }
+  #sayAgain { font-size: 30px; background: #ffd34d; border: 0; border-radius: 50%; width: 54px; height: 54px; cursor: pointer; flex: none; box-shadow: 0 4px 0 #a07a10; }
+  #controls { bottom: 14px; left: 14px; font-size: 13px; line-height: 1.5; color: #fde; }
+  #controls button { margin-top: 6px; color: #fff; border: 0; border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 13px; }
+  #toasts { position: fixed; top: 34%; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+  .toast { background: rgba(0,0,0,0.75); color: #fff; padding: 8px 16px; border-radius: 10px; font-size: 20px; font-weight: bold; animation: pop 2.4s forwards; }
+  @keyframes pop { 0% { transform: scale(0.6); opacity: 0; } 10% { transform: scale(1.08); opacity: 1; } 20% { transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-20px); } }
+  /* the storybook */
+  #book { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(20, 6, 6, 0.8); z-index: 10; }
+  #bookInner { position: relative; display: flex; width: min(900px, 94vw); height: min(520px, 80vh); filter: drop-shadow(0 20px 40px #000); animation: open 0.6s ease-out; }
+  @keyframes open { from { transform: scale(0.7) rotateY(30deg); opacity: 0; } to { transform: none; opacity: 1; } }
+  #bookInner::before { content: ''; position: absolute; inset: -16px; background: #b8262a; border-radius: 22px; border: 6px solid #7a1418; z-index: -1; box-shadow: inset 0 0 0 4px #e8b830; }
+  @media (max-width: 720px) { #bookInner { flex-direction: column; height: 86vh; } #pagePic { font-size: 80px; } #pageText { font-size: 18px; } #pageTitle { font-size: 28px; } .page.left, .page.right { border-radius: 10px; } }
+  .page { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; background: linear-gradient(90deg, #fff8e6, #f6ecd2); padding: 28px 30px; display: flex; flex-direction: column; justify-content: center; }
+  .page.left { border-radius: 10px 0 0 10px; align-items: center; background: linear-gradient(90deg, #f6ecd2, #fff8e6 85%, #e8dcc0); }
+  .page.right { border-radius: 0 10px 10px 0; background: linear-gradient(90deg, #e8dcc0, #fff8e6 15%, #f6ecd2); color: #3a2410; }
+  #pagePic { font-size: 150px; line-height: 1.1; text-align: center; animation: bob 2.4s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-10px) rotate(-3deg); } }
+  #pageChap { font-size: 20px; color: #b8262a; font-weight: bold; text-align: center; margin-top: 10px; }
+  #pageTitle { font-size: 38px; font-weight: bold; color: #7a1418; margin-bottom: 12px; }
+  #pageText { font-size: 23px; line-height: 1.5; }
+  #pageNext { margin-top: 18px; align-self: flex-end; font-size: 28px; font-weight: bold; padding: 10px 28px; border-radius: 16px; border: 0; background: #d8343a; color: #fff; cursor: pointer; box-shadow: 0 6px 0 #7a1418; outline: 4px solid #fff; outline-offset: 3px; }
+  #pageNext:active { transform: translateY(4px); box-shadow: 0 2px 0 #7a1418; }
+  /* the price sign you draw on */
+  #signUI { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(10, 4, 4, 0.8); z-index: 20; }
+  #signWrap { position: relative; width: 900px; height: 690px; transform-origin: center center; }
+  #signBoard { position: absolute; left: 0; top: 0; width: 900px; height: 560px; border-radius: 18px; box-shadow: 0 0 0 16px #8a5a2a, 0 0 0 22px #5a3a1a, 0 20px 60px #000; overflow: hidden; touch-action: none; }
+  #signBoard canvas { position: absolute; left: 0; top: 0; }
+  #signDraw { cursor: crosshair; }
+  .pbtn { position: absolute; width: 62px; height: 44px; border: 0; border-radius: 12px; font-size: 34px; font-weight: bold; cursor: pointer; color: #fff; box-shadow: 0 4px 0 rgba(0,0,0,0.5); line-height: 1; }
+  .pbtn.minus { background: #d8443a; } .pbtn.plus { background: #2fae3a; } .pbtn.sel { outline: 4px solid #fff; }
+  #signTools { position: absolute; left: 0; right: 0; top: 588px; display: flex; gap: 10px; justify-content: center; align-items: center; }
+  .chalk { width: 56px; height: 56px; border-radius: 50%; border: 4px solid #333; cursor: pointer; font-size: 26px; }
+  .chalk.on { border-color: #fff; transform: scale(1.15); box-shadow: 0 0 14px #fff; }
+  #signDone { font-size: 30px; font-weight: bold; padding: 10px 26px; border-radius: 14px; border: 0; background: #ffd34d; color: #3a2a00; cursor: pointer; box-shadow: 0 5px 0 #a07a10; margin-left: 16px; }
+  #signHelp { position: absolute; left: 0; right: 0; top: 656px; text-align: center; color: #fffbe0; font-size: 17px; }
+  #crayon { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 6px #000; pointer-events: none; display: none; }
+</style>
+</head>
+<body>
+<div id="money" class="panel">$0<small></small></div>
+<div id="tip" class="panel"><span id="tipIcon"></span><span id="tipText"></span><button id="sayAgain" title="Say it again (R key or Y button)">🔊</button></div>
+<div id="info" class="panel"></div>
+<div id="controls" class="panel">
+  <b>WASD</b> move &nbsp; <b>Right-drag</b> or <b>← →</b> turn camera &nbsp; <b>Wheel</b> zoom<br>
+  🎮 left stick move, right stick look, <b>A</b> next page, <b>Y</b> say it again<br>
+  <button id="storyBtn" style="background:#b8262a">📖 Read the story</button> <button id="titleBtn" style="background:#6a4a22">🏠 Title screen</button> <button id="voiceBtn" style="background:#2a5a8a">🔊 Voice: ON</button> <button id="resetBtn" style="background:#5a2a2a">Start the story over</button>
+</div>
+<div id="toasts"></div>
+<div id="signUI"><div id="signWrap">
+  <div id="signBoard"><canvas id="signBase" width="900" height="560"></canvas><canvas id="signDraw" width="900" height="560"></canvas><div id="crayon"></div></div>
+  <div id="signTools"></div>
+  <div id="signHelp">✏️ Draw on your sign! &nbsp; <b>−</b> cheaper &nbsp; <b>+</b> more money &nbsp;·&nbsp; 🎮 stick + hold <b>A</b> draws, d-pad picks and changes prices, <b>X</b> new color, <b>B</b> done</div>
+</div></div>
+<div id="book"><div id="bookInner">
+  <div class="page left"><div id="pagePic">📖</div><div id="pageChap"></div></div>
+  <div class="page right"><div id="pageTitle"></div><div id="pageText"></div><button id="pageNext">▶ START</button></div>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+'use strict';
+// =====================================================================================
+//  WOODS TYCOON: STORY MODE
+//  Once upon a time there was a tiny shop... Fill the shelves with boxes, help your
+//  customers at the register, and grow your shop bigger and bigger into the MEGA MALL!
+// =====================================================================================
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xbfe3f5);
+scene.fog = new THREE.Fog(0xbfe3f5, 80, 220);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 600);
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+scene.add(new THREE.HemisphereLight(0xd8ecff, 0x587a34, 0.75));
+const sun = new THREE.DirectionalLight(0xffe6bf, 0.95); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 160 }); sun.shadow.bias = -0.0008;
+scene.add(sun, sun.target);
+
+// ---------------- little helpers ----------------
+const rand = (a, b) => a + Math.random() * (b - a), randInt = (a, b) => Math.floor(rand(a, b + 1));
+const lerp = (a, b, t) => a + (b - a) * t;
+function lerpAngle(a, b, t) { let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * t; }
+const fmt = n => '$' + Math.floor(n).toLocaleString();
+const $ = id => document.getElementById(id);
+const geoCache = {}, matCache = {};
+const G = (k, make) => geoCache[k] || (geoCache[k] = make());
+const mat = c => matCache[c] || (matCache[c] = new THREE.MeshLambertMaterial({ color: c }));
+const glow = c => matCache['g' + c] || (matCache['g' + c] = new THREE.MeshBasicMaterial({ color: c }));
+function mesh(geo, m, shadow = true) { const o = new THREE.Mesh(geo, typeof m === 'number' ? mat(m) : m); o.castShadow = shadow; o.receiveShadow = true; return o; }
+const box = (w, h, d, c) => mesh(G(`b${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d)), c);
+const cyl = (rt, rb, h, c, s = 14) => mesh(G(`c${rt},${rb},${h},${s}`, () => new THREE.CylinderGeometry(rt, rb, h, s)), c);
+const cone = (r, h, c, s = 10) => mesh(G(`k${r},${h},${s}`, () => new THREE.ConeGeometry(r, h, s)), c);
+const sph = (r, c, s = 14) => mesh(G(`s${r},${s}`, () => new THREE.SphereGeometry(r, s, Math.ceil(s * 0.75))), c);
+const at = (o, x, y, z) => { o.position.set(x, y, z); return o; };
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const ctx = c.getContext('2d'); draw(ctx, w, h);
+  const tex = new THREE.CanvasTexture(c); tex.anisotropy = 4;
+  return { tex, redraw(fn) { ctx.clearRect(0, 0, w, h); fn(ctx, w, h); tex.needsUpdate = true; } };
+}
+function makeSprite(w, h, height, draw) {
+  const ct = canvasTex(w, h, draw);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: ct.tex, transparent: true, depthWrite: false }));
+  sp.scale.set(height * w / h, height, 1); sp.userData.ct = ct; return sp;
+}
+function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+const tagDraw = (t, bg = 'rgba(0,0,0,0.6)') => (c, w, h) => { c.fillStyle = bg; roundRect(c, 4, 4, w - 8, h - 8, 16); c.fill(); c.fillStyle = '#fff'; c.font = 'bold 32px "Segoe UI Emoji", Trebuchet MS'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, w / 2, h / 2 + 2); };
+
+// ---------------- sounds and the talking voice ----------------
+let AC = null;
+function audio() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } return AC; }
+function tone(f, dur, type = 'sine', vol = 0.1, f2, delay = 0) {
+  const a = audio(); if (!a) return; const t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+const SFX = { coin: () => tone(990, 0.1, 'square', 0.05, 1500), buy: () => { tone(523, 0.12, 'triangle'); tone(784, 0.2, 'triangle', 0.1, null, 0.1); }, nope: () => tone(200, 0.2, 'sawtooth', 0.05, 140), box: () => tone(300, 0.08, 'triangle', 0.07, 500), stock: () => tone(650 + Math.random() * 200, 0.04, 'triangle', 0.04) };
+let voiceOn = true, voice = null;
+try { voiceOn = localStorage.getItem('woodsTycoonVoice') !== 'off'; } catch (e) {}
+function pickVoice() { if (!window.speechSynthesis) return; const vs = speechSynthesis.getVoices(); voice = vs.find(v => /^en/i.test(v.lang) && /aria|jenny|zira|samantha|google us english|female/i.test(v.name)) || vs.find(v => /^en/i.test(v.lang)) || null; }
+if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function say(text, interrupt) {
+  if (!voiceOn || !window.speechSynthesis || !text) return;
+  if (interrupt) speechSynthesis.cancel(); else if (speechSynthesis.speaking) return;
+  const u = new SpeechSynthesisUtterance(text); u.rate = 0.92; u.pitch = 1.1; if (voice) u.voice = voice; speechSynthesis.speak(u);
+}
+function setVoice(on) { voiceOn = on; try { localStorage.setItem('woodsTycoonVoice', on ? 'on' : 'off'); } catch (e) {} $('voiceBtn').textContent = on ? '🔊 Voice: ON' : '🔇 Voice: OFF'; if (!on && window.speechSynthesis) speechSynthesis.cancel(); }
+$('voiceBtn').textContent = voiceOn ? '🔊 Voice: ON' : '🔇 Voice: OFF';
+$('voiceBtn').onclick = () => setVoice(!voiceOn);
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; $('toasts').appendChild(d); while ($('toasts').children.length > 3) $('toasts').firstChild.remove(); setTimeout(() => d.remove(), 2400); }
+
+// ---------------- the town ----------------
+{
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1400; i++) { const v = Math.floor(rand(170, 255)); x.fillStyle = `rgb(${v},${v},${v})`; x.fillRect(rand(0, 256), rand(0, 256), rand(1, 3), rand(2, 5)); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(80, 80);
+  const ground = mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshLambertMaterial({ color: 0x5aa83c, map: t }), false); ground.rotation.x = -Math.PI / 2; scene.add(ground);
+}
+const road = mesh(new THREE.PlaneGeometry(300, 8), 0x55555c, false); road.rotation.x = -Math.PI / 2; road.position.set(0, 0.02, 16); scene.add(road);
+for (let x = -140; x < 140; x += 6) scene.add(at(mesh(G('dash', () => new THREE.PlaneGeometry(2.4, 0.3).rotateX(-Math.PI / 2)), 0xf2f2f2, false), x, 0.03, 16));
+const walk = mesh(new THREE.PlaneGeometry(300, 10), 0xc8c0b0, false); walk.rotation.x = -Math.PI / 2; walk.position.set(0, 0.025, 7); scene.add(walk);
+// houses across the street and trees around town
+const HOUSE_C = [0xf2c4c4, 0xc4dcf2, 0xf2e6b0, 0xd0f2c4, 0xe6d0f2];
+for (let i = 0; i < 12; i++) {
+  const g = new THREE.Group(), x = -66 + i * 12, w = rand(6, 8); g.position.set(x, 0, 28 + rand(0, 3)); g.rotation.y = Math.PI; scene.add(g);
+  g.add(at(box(w, 4, 6, HOUSE_C[i % 5]), 0, 2, 0)); const r = cone(w * 0.78, 3, [0xb8463a, 0x5a6a8a, 0x7a4a2a][i % 3], 4); r.rotation.y = Math.PI / 4; r.scale.z = 0.8; g.add(at(r, 0, 5.5, 0));
+  g.add(at(box(1.3, 2.2, 0.1, 0x6a4a22), 0, 1.1, 3.02)); for (const s of [-1, 1]) g.add(at(box(1.1, 1.1, 0.1, glow(0xfff2b0)), s * w * 0.3, 2.4, 3.02));
+}
+for (let i = 0; i < 70; i++) {
+  const a = rand(0, Math.PI * 2), r = rand(50, 150), x = Math.cos(a) * r, z = Math.sin(a) * r;
+  if (z > 5 && z < 34 && Math.abs(x) < 80) continue;
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.add(at(cyl(0.3, 0.4, 2.4, 0x6b4423, 7), 0, 1.2, 0)); g.add(at(sph(rand(1.6, 2.4), [0x4f9a35, 0x5aa83c, 0x46902f][i % 3], 9), 0, 3.4, 0)); scene.add(g);
+}
+const clouds = [];
+for (let i = 0; i < 12; i++) { const g = new THREE.Group(); for (let k = 0; k < 5; k++) { const b = new THREE.Mesh(G('cl', () => new THREE.SphereGeometry(1, 10, 7)), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xb8c8d8, fog: false })); const r = rand(4, 7); b.scale.set(r * 1.3, r * 0.7, r); b.position.set((k - 2.5) * 6, rand(-1, 2), rand(-3, 3)); g.add(b); } g.position.set(rand(-250, 250), rand(60, 90), rand(-250, 150)); scene.add(g); clouds.push(g); }
+
+// ---------------- people (cartoon style, like the main game) ----------------
+const SKINS = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac];
+const SHIRTS = [0x3a7bd5, 0x2eb872, 0xf0a020, 0x9b59d0, 0xe0507a, 0x20b0b0, 0xf2f2f2, 0x6a8a2a];
+const hairCap = () => G('haircap', () => new THREE.SphereGeometry(0.35, 16, 9, 0, Math.PI * 2, 0, Math.PI * 0.55));
+function makeHuman(o) {
+  const g = new THREE.Group();
+  const leg = x => { const p = new THREE.Group(); p.position.set(x, 0.95, 0); p.add(at(cyl(0.14, 0.12, 0.85, o.pants, 10), 0, -0.42, 0)); const s = sph(0.21, 0x4a2a14, 10); s.scale.set(1, 0.65, 1.5); p.add(at(s, 0, -0.85, 0.1)); g.add(p); return p; };
+  const legL = leg(-0.16), legR = leg(0.16);
+  const hips = sph(0.3, o.pants, 12); hips.scale.set(1.1, 0.55, 0.85); g.add(at(hips, 0, 1.0, 0));
+  g.add(at(cyl(0.34, 0.3, 0.8, o.shirt, 14), 0, 1.4, 0));
+  const sh = sph(0.34, o.shirt, 14); sh.scale.set(1.15, 0.45, 0.85); g.add(at(sh, 0, 1.8, 0));
+  if (o.apron) { g.add(at(box(0.5, 0.7, 0.06, o.apron), 0, 1.3, 0.31)); }
+  g.add(at(cyl(0.1, 0.11, 0.18, o.skin, 8), 0, 1.92, 0));
+  const head = new THREE.Group(); head.position.set(0, 2.3, 0); g.add(head);
+  head.add(sph(0.4, o.skin, 18));
+  for (const x of [-0.12, 0.12]) { const e = sph(0.085, 0xffffff, 10); e.scale.set(0.8, 1.35, 0.5); head.add(at(e, x, 0.08, 0.35)); const p = sph(0.045, 0x1a2a6a, 8); p.scale.set(1, 1.5, 0.6); head.add(at(p, x * 0.95, 0.07, 0.39)); head.add(at(sph(0.09, o.skin, 8), x * 3.3, 0, 0)); }
+  head.add(at(sph(0.12, o.skin, 10), 0, -0.05, 0.42));
+  const sm = mesh(G('smile', () => new THREE.TorusGeometry(0.1, 0.02, 6, 14, Math.PI)), 0x8a3a2a, false); sm.rotation.z = Math.PI; head.add(at(sm, 0, -0.21, 0.34));
+  if (o.hair) { const h = mesh(hairCap(), mat(o.hair)); h.scale.setScalar(1.17); h.rotation.x = -0.35; head.add(at(h, 0, 0.04, -0.04)); }
+  if (o.hat) { const d = mesh(hairCap(), mat(o.hat)); d.scale.set(1.25, 1.1, 1.25); head.add(at(d, 0, 0.1, 0)); const b = cyl(0.3, 0.3, 0.05, o.hat, 16); b.scale.z = 0.7; head.add(at(b, 0, 0.2, 0.36)); }
+  const arm = x => { const p = new THREE.Group(); p.position.set(x, 1.78, 0); p.add(at(cyl(0.1, 0.09, 0.78, o.shirt, 8), 0, -0.38, 0)); p.add(at(sph(0.15, 0xffffff, 10), 0, -0.84, 0)); g.add(p); return p; };
+  const armL = arm(-0.46), armR = arm(0.46);
+  return { g, legL, legR, armL, armR, head };
+}
+function animWalk(h, ph, amt) { h.legL.rotation.x = Math.sin(ph) * 0.7 * amt; h.legR.rotation.x = -Math.sin(ph) * 0.7 * amt; h.armL.rotation.x = -Math.sin(ph) * 0.5 * amt; h.armR.rotation.x = Math.sin(ph) * 0.5 * amt; }
+function makeCrown() {
+  const g = new THREE.Group(); g.add(cyl(0.3, 0.3, 0.16, glow(0xffcc22), 18));
+  for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; g.add(at(cone(0.075, 0.24, glow(0xffd84a), 4), Math.sin(a) * 0.27, 0.18, Math.cos(a) * 0.27)); g.add(at(sph(0.05, glow([0xff2a4a, 0x2a8aff, 0x2adf6a][i % 3]), 6), Math.sin(a + 0.6) * 0.3, 0.01, Math.cos(a + 0.6) * 0.3)); }
+  return g;
+}
+
+// ---------------- the story: each chapter is a page in the storybook ----------------
+const LEVELS = [
+  { name: 'Tiny Shop',    w: 8,  d: 7,  shelves: 1,  cost: 0,     wall: 0xe8c890, roof: 0xd8443a, pic: '🏚️🍋', items: ['lemonade'],
+    title: 'The Tiny Shop', text: 'Once upon a time, in the little town of Maple Woods, there was a kid with a big dream. "I will build the best shop in the whole world!" But first, it was just a tiny little shop with one shelf. Get boxes, fill the shelf, and help your customers at the register!' },
+  { name: 'Little Stand', w: 10, d: 8,  shelves: 2,  cost: 150,   wall: 0xf2d8a8, roof: 0x3a9adf, pic: '🏠🍪', items: ['cookie'],
+    title: 'A Little Bigger', text: 'People in Maple Woods loved your lemonade! "More, please!" they said. So your tiny shop grew into a Little Stand, with more room and yummy cookies too!' },
+  { name: 'Small Shop',   w: 12, d: 10, shelves: 3,  cost: 600,   wall: 0xc8e8c0, roof: 0x2eb872, pic: '🏪🍎', items: ['apple'],
+    title: 'The Small Shop', text: 'Now you have a real Small Shop, with apples, cookies and lemonade! It is getting busy. Maybe you can hire a helper to work the register for you.' },
+  { name: 'Corner Store', w: 15, d: 11, shelves: 5,  cost: 2000,  wall: 0xc8d8f2, roof: 0x9b59d0, pic: '🏬🧸', items: ['toy'],
+    title: 'The Corner Store', text: 'Everybody in town is talking about your Corner Store! Now you sell toys too. Kids come from far, far away to visit your shop.' },
+  { name: 'Big Store',    w: 18, d: 14, shelves: 8,  cost: 6000,  wall: 0xf2c8d8, roof: 0xe0507a, pic: '🏢🎂', items: ['cake'],
+    title: 'The Big Store', text: 'Your Big Store has birthday cakes! One day the mayor of Maple Woods came to buy a cake. "This is the best store in town!" she said. Everybody cheered!' },
+  { name: 'Supermarket',  w: 22, d: 17, shelves: 12, cost: 15000, wall: 0xfff2c0, roof: 0xf08a24, pic: '🛒🍦', items: ['icecream'],
+    title: 'The Supermarket', text: 'A SUPERMARKET, with ice cream! The whole town shops here now. Your dream is almost true. Just one more step to build the best shop in the whole world...' },
+  { name: 'MEGA MALL',    w: 28, d: 20, shelves: 18, cost: 40000, wall: 0xffffff, roof: 0xffc22e, pic: '🏰🎉', items: ['robot', 'balloon'],
+    title: 'The MEGA MALL', text: 'You did it! Your tiny little shop grew into the MEGA MALL, the best shop in the whole world! Everyone in Maple Woods came to the big party. And you lived happily ever after. THE END! (But you can keep playing!)' },
+];
+const ITEMS = {
+  lemonade: { icon: '🍋', price: 3,  c: 0xffe14a }, cookie: { icon: '🍪', price: 5,  c: 0xb8843a }, apple: { icon: '🍎', price: 4, c: 0xd82a2a },
+  toy:      { icon: '🧸', price: 12, c: 0xc8843a }, cake:   { icon: '🎂', price: 20, c: 0xff9ac8 }, icecream: { icon: '🍦', price: 15, c: 0xfff2f2 },
+  robot:    { icon: '🤖', price: 40, c: 0x9aa4b0 }, balloon: { icon: '🎈', price: 8, c: 0xff4a6a },
+};
+const itemsAt = lv => LEVELS.slice(0, lv + 1).flatMap(l => l.items);
+
+// ---------------- your progress (saved on this computer) ----------------
+const SAVE = 'woodsStorySave1';
+const S = { level: 0, money: 0, cashier: false, stocker: 0, sign: 0, carryCap: 10, stock: [], read: -1 };
+try { const d = JSON.parse(localStorage.getItem(SAVE)); if (d && typeof d.level === 'number') Object.assign(S, d); } catch (e) {}
+// Your story is also kept on the game server, so it's the same on every computer at home.
+const canSync = /^https?:$/.test(location.protocol);
+let lastKey = '', lastPushed = '', synced = !canSync;
+function save() {
+  const d = { ...S, stock: shelves.map(s => s.stock) }; delete d.t;
+  const key = JSON.stringify(d); if (!lastKey) lastKey = key; else if (key !== lastKey) { lastKey = key; S.t = Date.now(); } // (t = when something last changed; just opening the game isn't a change)
+  d.t = S.t || 0;
+  try { localStorage.setItem(SAVE, JSON.stringify(d)); } catch (e) {}
+}
+// How far along a story is: the chapter counts most, then the helpers and upgrades you bought, then money.
+const progressOf = d => !d || typeof d.level !== 'number' ? -1 : d.level * 1e9 + (d.cashier ? 1e8 : 0) + (d.stocker || 0) * 5e7 + (d.sign || 0) * 2e7 + (d.carryCap || 10) * 1e5 + (d.money || 0);
+let bestOnServer = -1;
+function pushStory(leaving) {
+  if (!canSync || !synced) return;
+  let raw = null; try { raw = localStorage.getItem(SAVE); } catch (e) {}
+  if (!raw || raw === lastPushed) return; lastPushed = raw;
+  fetch('/story-save?put=' + encodeURIComponent(raw), { cache: 'no-store', keepalive: !!leaving }).catch(() => { lastPushed = ''; });
+  // the server also keeps the story with the most progress ever, so a brand-new story somewhere can't wipe yours out
+  let d = null; try { d = JSON.parse(raw); } catch (e) {}
+  if (d && progressOf(d) >= bestOnServer) { bestOnServer = progressOf(d); fetch('/story-best?put=' + encodeURIComponent(raw), { cache: 'no-store', keepalive: !!leaving }).catch(() => {}); }
+}
+function syncStory() {
+  const get = n => fetch(`/${n}?get=1`, { cache: 'no-store' }).then(r => r.json()).catch(() => undefined);
+  Promise.all([get('story-save'), get('story-best')]).then(([latest, best]) => {
+    if (latest === undefined || best === undefined) { setTimeout(syncStory, 4000); return; } // (server not answering right now: ask again in a moment, and don't save over anything meanwhile)
+    bestOnServer = progressOf(best);
+    // pick the story with the most progress (a "start over" only beats stories from before it)
+    const local = { ...S, t: S.t || 0 };
+    let cands = [local, latest, best].filter(d => d && typeof d.level === 'number');
+    const resetAt = Math.max(0, ...cands.map(d => d.fresh || 0));
+    cands = cands.filter(d => d.fresh === resetAt && resetAt || (d.t || 0) >= resetAt);
+    const pick = cands.reduce((a, b) => (progressOf(b) > progressOf(a) || (progressOf(b) === progressOf(a) && (b.t || 0) > (a.t || 0)) ? b : a), cands.includes(local) ? local : cands[0]);
+    if (pick && pick !== local && !running) { save = () => {}; try { localStorage.setItem(SAVE, JSON.stringify(pick)); } catch (e) {} location.reload(); return; } // your story from another computer (and don't save this one over it on the way out)
+    synced = true; pushStory();
+  });
+}
+if (canSync) syncStory();
+setInterval(pushStory, 5000); addEventListener('pagehide', () => { save(); pushStory(true); });
+
+// ---------------- the shop building (rebuilt bigger at every level) ----------------
+let shopG = null, roofG = null, frontWall = [], colliders = [], shelves = [], REG = null, BOXES = null, shopSign = null;
+function shopRect() { const L = LEVELS[S.level]; return { x0: -L.w / 2, x1: L.w / 2, z0: -L.d, z1: 0 }; }
+function buildShop() {
+  const L = LEVELS[S.level], old = shelves.map(s => s.stock);
+  if (shopG) scene.remove(shopG);
+  shopG = new THREE.Group(); scene.add(shopG); colliders = []; frontWall = []; shelves = [];
+  colliders.push({ x0: SIGN.x - 2.5, x1: SIGN.x + 2.5, z0: SIGN.z - 0.2, z1: SIGN.z + 0.2 }); // (your price sign out front)
+  const { w, d } = L, H = 3.6 + S.level * 0.25;
+  // floor: checkered tiles
+  const fl = canvasTex(256, 256, (c) => { for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { c.fillStyle = (i + j) % 2 ? '#f4efe4' : '#d8cfbc'; c.fillRect(i * 32, j * 32, 32, 32); } });
+  fl.tex.wrapS = fl.tex.wrapT = THREE.RepeatWrapping; fl.tex.repeat.set(w / 4, d / 4);
+  shopG.add(at(mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: fl.tex }), false), 0, 0.03, -d / 2));
+  // walls (a doorway in the middle of the front)
+  const wall = (x, z, ww, dd, front) => { const m = box(ww, H, dd, L.wall); shopG.add(at(m, x, H / 2, z)); m.add(at(box(ww + 0.05, 0.3, dd + 0.05, L.roof), 0, -H / 2 + 0.15, 0)); colliders.push({ x0: x - ww / 2, x1: x + ww / 2, z0: z - dd / 2, z1: z + dd / 2 }); if (front) frontWall.push(m); return m; };
+  wall(0, -d, w, 0.3); wall(-w / 2, -d / 2, 0.3, d); wall(w / 2, -d / 2, 0.3, d);
+  const side = (w - 3.2) / 2; wall(-w / 2 + side / 2, 0, side, 0.3, true); wall(w / 2 - side / 2, 0, side, 0.3, true);
+  // big front windows and an awning
+  for (const s of [-1, 1]) { const win = box(Math.min(side - 1, 4 + S.level), 1.6, 0.1, glow(0xd8f0ff)); win.material = new THREE.MeshLambertMaterial({ color: 0xbfe4ff, emissive: 0x3a6a8a }); shopG.add(at(win, s * (1.6 + side / 2), 1.8, 0.18)); frontWall.push(win); }
+  roofG = new THREE.Group(); shopG.add(roofG);
+  roofG.add(at(box(w + 0.6, 0.4, d + 0.6, L.roof), 0, H + 0.2, -d / 2));
+  for (let k = 0; k < Math.ceil(w / 1.2); k++) roofG.add(at(box(1.2, 0.12, 1.6, k % 2 ? 0xffffff : L.roof), -w / 2 + 0.6 + k * 1.2, H - 0.6, 0.8)); // striped awning
+  // the shop's sign on top
+  shopSign = makeSprite(512, 128, 1.9 + S.level * 0.25, (c, cw, ch) => { c.fillStyle = '#' + L.roof.toString(16).padStart(6, '0'); roundRect(c, 6, 6, cw - 12, ch - 12, 30); c.fill(); c.lineWidth = 8; c.strokeStyle = '#fff'; roundRect(c, 6, 6, cw - 12, ch - 12, 30); c.stroke(); c.fillStyle = '#fff'; c.font = 'bold 64px "Segoe UI Emoji", Trebuchet MS'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('⭐ ' + L.name + ' ⭐', cw / 2, ch / 2 + 4); });
+  shopSign.position.set(0, H + 1.8 + S.level * 0.15, 0.2); shopG.add(shopSign);
+  // the register (customers pay here) and the box pile (get boxes to fill the shelves)
+  const rx = -w / 2 + 1.9;
+  shopG.add(at(box(0.9, 1.1, 1.8, 0x8a5a2a), rx, 0.55, -1.7)); shopG.add(at(box(1.0, 0.08, 1.9, 0xf2f2f2), rx, 1.14, -1.7));
+  shopG.add(at(box(0.5, 0.4, 0.4, 0x333333), rx, 1.38, -1.4)); shopG.add(at(box(0.44, 0.25, 0.05, glow(0x7dff6b)), rx + 0.1, 1.5, -1.4));
+  colliders.push({ x0: rx - 0.45, x1: rx + 0.45, z0: -2.6, z1: -0.8 });
+  REG = makePad(rx - 1.05, -1.7, 0.55, 0xffd34d, '💵', 'REGISTER');
+  BOXES = makePad(0, -d + 1.3, 0.8, 0xc8843a, '📦', 'BOXES');
+  for (let k = 0; k < 6; k++) shopG.add(at(box(0.8, 0.6, 0.8, k % 2 ? 0xc8a060 : 0xb88a4a), -1.6 + (k % 3) * 1.6 + (k > 2 ? 0.8 : 0), 0.3 + (k > 2 ? 0.6 : 0), -d + 0.55));
+  // shelves in rows, with a walkway down the middle
+  const kinds = itemsAt(S.level), spots = [];
+  for (let zr = -3.4; zr - 0.5 >= -d + 2.6; zr -= 2.8) for (const x of [2.2, -2.2, 5.2, -5.2, 8.2, -8.2, 11.2, -11.2]) if (Math.abs(x) + 1.4 <= w / 2 - 0.4) spots.push([x, zr]);
+  spots.slice(0, L.shelves).forEach(([x, z], i) => {
+    const g = new THREE.Group(); g.position.set(x, 0, z); shopG.add(g);
+    g.add(at(box(2.4, 1.5, 0.7, 0xf2f2f2), 0, 0.75, -0.05)); for (const y of [0.5, 0.95, 1.4]) g.add(at(box(2.5, 0.06, 0.8, 0x9aa4b0), 0, y, 0));
+    const kind = kinds[i % kinds.length], it = ITEMS[kind], things = [];
+    for (let t = 0; t < 3; t++) for (let k = 0; k < 6; k++) { const m = box(0.3, 0.3, 0.3, it.c); m.castShadow = false; things.push(at(m, -1.0 + k * 0.4, 0.68 + t * 0.45, 0.25)); g.add(m); }
+    const lab = makeSprite(128, 128, 0.7, (c, cw, ch) => { c.font = '96px "Segoe UI Emoji", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(it.icon, cw / 2, ch / 2 + 6); }); lab.position.set(0, 2.05, 0); g.add(lab);
+    colliders.push({ x0: x - 1.25, x1: x + 1.25, z0: z - 0.45, z1: z + 0.45 });
+    const sh = { x, z, g, kind, cap: 18, stock: typeof old[i] === 'number' ? old[i] : (typeof S.stock[i] === 'number' ? S.stock[i] : 6), things };
+    shelves.push(sh); showShelf(sh);
+  });
+  S.stock = [];
+  // the cashier you hired stands at the register
+  if (S.cashier) { const c = makeHuman({ shirt: 0xd8443a, pants: 0x2c3e50, skin: SKINS[1], hair: 0x2a1a0a, apron: 0xffffff }); c.g.position.set(rx - 1.05, 0, -1.7); c.g.rotation.y = Math.PI / 2; shopG.add(c.g); cashierMan = c; } else cashierMan = null;
+  stockers.length = 0;
+  for (let k = 0; k < S.stocker; k++) { const s = makeHuman({ shirt: 0x2eb872, pants: 0x2c3e50, skin: SKINS[(k + 2) % 5], hat: 0x2eb872, apron: 0xffffff }); s.g.position.set(0, 0, -d + 2.5); shopG.add(s.g); stockers.push({ h: s, x: 0, z: -d + 2.5, target: null, carry: 0, phase: 0, face: 0 }); }
+  paintSign(); // (new things to sell show up on your price sign)
+  sun.shadow.camera.left = sun.shadow.camera.bottom = -Math.max(45, w); sun.shadow.camera.right = sun.shadow.camera.top = Math.max(45, w); sun.shadow.camera.updateProjectionMatrix();
+}
+function showShelf(sh) { const n = Math.ceil(sh.stock / sh.cap * sh.things.length); sh.things.forEach((t, i) => t.visible = i < n); }
+let cashierMan = null; const stockers = [];
+// round pads you stand on
+const pads = [];
+function makePad(x, z, r, color, icon, label, parent) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); (parent || shopG).add(g);
+  g.add(at(mesh(G(`pad${r}`, () => new THREE.CylinderGeometry(r, r, 0.2, 32)), new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.3 }), false), 0, 0.1, 0));
+  const ring = mesh(G(`ring${r}`, () => new THREE.TorusGeometry(r * 0.95, 0.04, 6, 40).rotateX(Math.PI / 2)), glow(0xffffff), false); ring.position.y = 0.22; g.add(ring);
+  const top = makeSprite(256, 96, 0.9, tagDraw(icon + ' ' + label)); top.position.y = 2.6; g.add(top);
+  const p = { g, x, z, r, ring, top, on: false }; return p;
+}
+const onPad = p => p && Math.hypot(player.x - p.x, player.z - p.z) < p.r;
+
+// ---------------- upgrade pads outside on the sidewalk ----------------
+const UPS = [
+  { id: 'grow', x: -6, icon: '🏗️', color: 0xffc22e, name: () => LEVELS[S.level + 1] ? 'Bigger shop: ' + LEVELS[S.level + 1].name : null, cost: () => LEVELS[S.level + 1] && LEVELS[S.level + 1].cost,
+    buy() { S.level++; buildShop(); openBook(S.level); burstAt(0, 4, -LEVELS[S.level].d / 2, 0xffd34d, 60); } },
+  { id: 'cashier', x: 6, icon: '🧑‍💼', color: 0xd8443a, name: () => !S.cashier && S.level >= 1 ? 'Hire a cashier' : null, cost: () => 300, buy() { S.cashier = true; buildShop(); say('You hired a cashier! Now your customers can pay even when you are not at the register.', true); } },
+  { id: 'stocker', x: 10.5, icon: '🧑‍🔧', color: 0x2eb872, name: () => S.level >= 2 && S.stocker < S.level - 1 ? `Hire a shelf helper (${S.stocker + 1})` : null, cost: () => 800 * (S.stocker + 1),
+    buy() { S.stocker++; buildShop(); say('You hired a shelf helper! They fill the shelves with boxes for you.', true); } },
+  { id: 'sign', x: -10.5, icon: '📣', color: 0x9b59d0, name: () => S.sign < 4 && S.level >= 1 ? `Bigger sign (${S.sign + 1})` : null, cost: () => [200, 900, 3500, 12000][S.sign], buy() { S.sign++; buildSignpost(); say('A bigger sign! More customers will come to your shop!', true); } },
+  { id: 'carry', x: 15, icon: '🛒', color: 0x3a9adf, name: () => S.carryCap < 80 && S.level >= 1 ? `Carry more boxes (${S.carryCap * 2})` : null, cost: () => ({ 10: 120, 20: 700, 40: 4000 })[S.carryCap], buy() { S.carryCap *= 2; say(`Now you can carry ${S.carryCap} things at once!`, true); } },
+];
+const upG = new THREE.Group(); scene.add(upG);
+function refreshUps() {
+  while (upG.children.length) upG.remove(upG.children[0]);
+  for (const u of UPS) {
+    const nm = u.name(); u.pad = null; if (!nm) continue;
+    const g = new THREE.Group(); g.position.set(u.x, 0, 7.6); upG.add(g);
+    g.add(at(mesh(G('uppad', () => new THREE.CylinderGeometry(1.4, 1.4, 0.5, 36)), new THREE.MeshLambertMaterial({ color: u.color, emissive: u.color, emissiveIntensity: 0.3 })), 0, 0.25, 0));
+    g.add(at(mesh(G('upring', () => new THREE.TorusGeometry(1.33, 0.05, 6, 40).rotateX(Math.PI / 2)), glow(0xffffff), false), 0, 0.52, 0));
+    const lab = makeSprite(512, 190, 1.9, (c, w, h) => { c.fillStyle = 'rgba(20,10,10,0.85)'; roundRect(c, 6, 6, w - 12, h - 12, 28); c.fill(); c.lineWidth = 8; c.strokeStyle = '#' + u.color.toString(16).padStart(6, '0'); roundRect(c, 6, 6, w - 12, h - 12, 28); c.stroke(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.font = `bold ${nm.length > 22 ? 36 : 44}px "Segoe UI Emoji", Trebuchet MS`; c.fillText(u.icon + ' ' + nm, w / 2, 62); c.fillStyle = '#ffef7a'; c.font = 'bold 54px Trebuchet MS'; c.fillText(fmt(u.cost()), w / 2, 138); });
+    lab.position.y = 3.2; g.add(lab);
+    u.pad = { x: u.x, z: 7.6, r: 1.4, g, warned: false, t: 0 };
+  }
+}
+let signpost = null;
+function buildSignpost() {
+  if (signpost) scene.remove(signpost);
+  if (!S.sign) return;
+  signpost = new THREE.Group(); signpost.position.set(-17, 0, 9); scene.add(signpost);
+  const h = 2 + S.sign * 1.5; signpost.add(at(box(0.3, h, 0.3, 0x6b4220), 0, h / 2, 0));
+  const b = makeSprite(512, 200, 1.6 + S.sign * 0.6, tagDraw(['', '📣 SHOP OPEN!', '📣 BEST SHOP!', '⭐ BEST SHOP EVER! ⭐', '🌟 COME SHOP HERE! 🌟'][S.sign], '#d8343a')); b.position.y = h + 0.6; signpost.add(b);
+}
+
+// ---------------- you! (the shop owner, with a crown) ----------------
+const hero = makeHuman({ shirt: 0xc0392b, pants: 0x2c4a7a, skin: 0xf1c27d, hair: 0x5a3a1a, apron: 0xffffff });
+const crown = makeCrown(); crown.position.set(0, 0.4, 0); hero.head.add(crown); scene.add(hero.g);
+const carryBox = new THREE.Group(); carryBox.position.set(0, 1.45, 0.55); hero.g.add(carryBox);
+carryBox.add(box(0.7, 0.55, 0.55, 0xc8a060)); carryBox.add(at(box(0.72, 0.08, 0.57, 0xa07a3a), 0, 0.1, 0)); carryBox.visible = false;
+const player = { x: 0, z: 6, face: Math.PI, carry: 0, phase: 0 };
+let yaw = 0.2, pitch = 0.62, camDist = 15;
+
+// ---------------- customers ----------------
+const customers = []; let spawnT = 2, custId = 0;
+function spawnCustomer() {
+  const side = Math.random() < 0.5 ? -1 : 1;
+  const h = makeHuman({ shirt: SHIRTS[randInt(0, 7)], pants: [0x2c3e50, 0x4a3a2a, 0x2c4a7a][randInt(0, 2)], skin: SKINS[randInt(0, 4)], hair: [0x2a1a0a, 0x5a3a1a, 0xd8b04a, 0x111111][randInt(0, 3)], hat: Math.random() < 0.3 ? SHIRTS[randInt(0, 7)] : null });
+  const bub = makeSprite(256, 128, 1, tagDraw('🛍️', 'rgba(255,255,255,0.9)')); bub.position.y = 3.3; h.g.add(bub);
+  const c = { id: custId++, h, bub, x: side * 45, z: 13, state: 'street', path: [[0, 9], [0, 1.2], [0, -1.0]], buy: [], pay: 0, wait: 0, phase: 0, face: 0 };
+  h.g.position.set(c.x, 0, c.z); scene.add(h.g); customers.push(c);
+}
+function bubble(c, t) { c.bub.userData.ct.redraw(tagDraw(t, 'rgba(255,255,255,0.9)')); c.bub.material.map.needsUpdate = true; }
+function queueSpot(i) { const rx = -LEVELS[S.level].w / 2 + 1.9; return [rx + 1.0 + i * 1.0, -1.7]; }
+function updateCustomers(dt) {
+  const L = LEVELS[S.level];
+  spawnT -= dt;
+  const maxC = 3 + S.level * 2 + S.sign * 2;
+  if (spawnT <= 0) { spawnT = 6 / (1 + 0.45 * S.sign) / (1 + 0.2 * S.level) * rand(0.7, 1.3); if (customers.length < maxC) spawnCustomer(); }
+  const line = customers.filter(c => c.state === 'line').sort((a, b) => a.lineT - b.lineT);
+  for (let i = customers.length - 1; i >= 0; i--) {
+    const c = customers[i]; let tx = c.x, tz = c.z, spd = 4;
+    if (c.state === 'street' || c.state === 'enter' || c.state === 'exit' || c.state === 'toShelf' || c.state === 'toLine') {
+      if (c.path.length) { [tx, tz] = c.path[0]; if (Math.hypot(tx - c.x, tz - c.z) < 0.3) { c.path.shift(); if (!c.path.length) arrive(c); continue; } }
+    }
+    if (c.state === 'line') { const qi = line.indexOf(c); [tx, tz] = queueSpot(qi); if (qi === 0 && Math.hypot(tx - c.x, tz - c.z) < 0.3) { c.face = -Math.PI / 2; const atReg = S.cashier || onPad(REG); if (atReg) { c.wait += dt; if (c.wait > 0.7) checkout(c); } } }
+    if (c.state === 'browse') { c.wait -= dt; if (c.wait <= 0) takeItems(c); }
+    if (c.state === 'sad') { c.wait -= dt; if (c.wait <= 0) leave(c); else if (shelves.some(s => s.stock > 0)) { c.state = 'enter'; arrive(c); } }
+    if (c.state === 'gone') { scene.remove(c.h.g); customers.splice(i, 1); continue; }
+    const dx = tx - c.x, dz = tz - c.z, d = Math.hypot(dx, dz), moving = d > 0.05;
+    if (moving) { const st = Math.min(d, spd * dt); c.x += dx / d * st; c.z += dz / d * st; c.face = lerpAngle(c.face, Math.atan2(dx, dz), dt * 10); }
+    c.phase += dt * (moving ? 10 : 0); animWalk(c.h, c.phase, moving ? 1 : 0);
+    c.h.g.position.set(c.x, 0, c.z); c.h.g.rotation.y = c.face;
+  }
+}
+function arrive(c) {
+  if (c.state === 'street') { c.state = 'enter'; }
+  if (c.state === 'enter') {
+    const ok = shelves.filter(s => s.stock > 0);
+    if (!ok.length) { c.state = 'sad'; c.wait = 18; bubble(c, '😢'); if (Math.random() < 0.5) say('Oh no! The shelves are empty! Get some boxes and fill the shelves!'); return; }
+    const s = ok[randInt(0, ok.length - 1)]; c.shelf = s; c.state = 'toShelf'; c.path = [[0, s.z + 1.1], [s.x, s.z + 1.1]]; return;
+  }
+  if (c.state === 'toShelf') { c.state = 'browse'; c.wait = 1.0; c.face = Math.PI; return; }
+  if (c.state === 'toLine') { c.state = 'line'; c.lineT = performance.now(); c.wait = 0; return; }
+  if (c.state === 'exit') { c.state = 'gone'; }
+}
+function takeItems(c) {
+  const s = c.shelf, m = S.prices[s.kind] || 1, n = Math.min(s.stock, m >= 3 ? 1 : randInt(1, 3) + Math.floor(S.level / 2) + (m <= 0.75 ? 1 : 0)); // (cheap = they buy more, very pricey = just one)
+  if (n <= 0) { c.state = 'enter'; arrive(c); return; }
+  s.stock -= n; showShelf(s); c.pay += n * priceOf(s.kind); c.buy.push(ITEMS[s.kind].icon);
+  // sometimes they want something else too
+  const more = shelves.filter(q => q.stock > 0 && q !== s);
+  if (c.buy.length < 2 && more.length && Math.random() < 0.4) { const q = more[randInt(0, more.length - 1)]; c.shelf = q; c.state = 'toShelf'; c.path = [[c.x, s.z + 1.1], [0, s.z + 1.1], [0, q.z + 1.1], [q.x, q.z + 1.1]]; bubble(c, c.buy.join('')); return; }
+  bubble(c, c.buy.join('') + ' 💵'); c.state = 'toLine'; c.path = [[c.x, s.z + 1.1], [0, s.z + 1.1], [0, -1.7]];
+}
+function checkout(c) {
+  S.money += c.pay; SFX.coin(); popup('+' + fmt(c.pay), queueSpot(0)[0], 3, -1.7);
+  bubble(c, '😄'); leave(c); save();
+}
+function leave(c) { c.state = 'exit'; c.path = [[0, -1.0], [0, 1.2], [0, 9], [c.x < 0 ? -45 : 45, 13]]; }
+
+// ---------------- YOUR PRICE SIGN: draw on it and pick how much everything costs ----------------
+const MULTS = [0.5, 0.75, 1, 1.5, 2, 3, 5];
+S.prices = S.prices || {};
+const priceOf = k => Math.max(1, Math.round(ITEMS[k].price * (S.prices[k] || 1)));
+const SIGN = { x: 5.2, z: 2.6, near: false, open: false, sel: 0 };
+const signCanvas = document.createElement('canvas'); signCanvas.width = 900; signCanvas.height = 560;
+const signTex = new THREE.CanvasTexture(signCanvas); signTex.anisotropy = 4;
+const signArt = $('signDraw'), artCtx = signArt.getContext('2d');
+try { const a = localStorage.getItem('woodsStorySign1'); if (a) { const im = new Image(); im.onload = () => { artCtx.drawImage(im, 0, 0); paintSign(); }; im.src = a; } } catch (e) {}
+{
+  const g = new THREE.Group(); g.position.set(SIGN.x, 0, SIGN.z); g.scale.setScalar(1.45); scene.add(g); // (big, so everyone can see your prices)
+  for (const s of [-1, 1]) g.add(at(box(0.18, 2.2, 0.18, 0x6b4220), s * 1.5, 1.1, 0));
+  g.add(at(box(3.4, 2.15, 0.14, 0x8a5a2a), 0, 2.1, -0.02));
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.99), new THREE.MeshBasicMaterial({ map: signTex })); face.position.set(0, 2.1, 0.06); g.add(face);
+  SIGN.prompt = makeSprite(512, 128, 0.8, tagDraw('🅰️ ✏️ Draw your prices!', '#d8343a')); SIGN.prompt.position.set(0, 3.8, 0.3); g.add(SIGN.prompt); SIGN.prompt.visible = false;
+  SIGN.g = g;
+}
+// the board: a chalkboard with every thing you sell and how much it costs
+function drawSignBase(c, sel) {
+  c.fillStyle = '#24402a'; c.fillRect(0, 0, 900, 560);
+  c.strokeStyle = 'rgba(255,255,255,0.15)'; c.lineWidth = 3; c.strokeRect(14, 14, 872, 532);
+  c.fillStyle = '#ffe14a'; c.font = 'bold 54px Trebuchet MS'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('💲 PRICES 💲', 700, 52);
+  const ks = itemsAt(S.level), rowH = Math.min(58, 450 / ks.length);
+  ks.forEach((k, i) => {
+    const y = 110 + i * rowH + rowH / 2;
+    if (sel === i) { c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(520, y - rowH / 2 + 2, 362, rowH - 4); }
+    c.textAlign = 'left'; c.font = `${Math.min(44, rowH - 8)}px "Segoe UI Emoji", sans-serif`; c.fillStyle = '#fff'; c.fillText(ITEMS[k].icon, 530, y + 2);
+    c.textAlign = 'right'; c.font = `bold ${Math.min(44, rowH - 8)}px Trebuchet MS`; c.fillStyle = '#7dff6b'; c.fillText('$' + priceOf(k), 870, y + 2);
+  });
+}
+function paintSign() { const c = signCanvas.getContext('2d'); drawSignBase(c, -1); c.drawImage(signArt, 0, 0); signTex.needsUpdate = true; }
+paintSign();
+// the drawing screen
+const CHALKS = ['#ffffff', '#ffe14a', '#ff7ab8', '#5ad8ff', '#7dff6b', '#ff9a3a', 'erase'];
+let chalk = 0, crayonX = 260, crayonY = 280, lastPt = null, mouseDrawing = false;
+const signUI = $('signUI'), signWrap = $('signWrap'), crayonEl = $('crayon'), signTools = $('signTools'), baseCtx = $('signBase').getContext('2d');
+CHALKS.forEach((c, i) => { const b = document.createElement('button'); b.className = 'chalk'; if (c === 'erase') { b.textContent = '🧽'; b.style.background = '#d8d8d8'; } else b.style.background = c; b.onclick = () => pickChalk(i, true); signTools.appendChild(b); });
+{ const d = document.createElement('button'); d.id = 'signDone'; d.textContent = '✅ Done'; d.onclick = () => closeSign(); signTools.appendChild(d); }
+function pickChalk(i, talk) { chalk = i; [...signTools.querySelectorAll('.chalk')].forEach((b, j) => b.classList.toggle('on', j === i)); crayonEl.style.background = CHALKS[i] === 'erase' ? '#d8d8d8' : CHALKS[i]; if (talk) say(CHALKS[i] === 'erase' ? 'Eraser!' : ['White', 'Yellow', 'Pink', 'Blue', 'Green', 'Orange'][i] + '!', true); }
+pickChalk(0);
+let priceBtns = [];
+function layoutPriceButtons() {
+  priceBtns.forEach(b => b.remove()); priceBtns = [];
+  const ks = itemsAt(S.level), rowH = Math.min(58, 450 / ks.length);
+  ks.forEach((k, i) => {
+    const y = 110 + i * rowH + rowH / 2 - 22;
+    for (const [cls, dir, x] of [['minus', -1, 596], ['plus', 1, 664]]) {
+      const b = document.createElement('button'); b.className = 'pbtn ' + cls; b.textContent = dir < 0 ? '−' : '+'; b.style.left = x + 'px'; b.style.top = y + 'px';
+      b.onclick = () => { SIGN.sel = i; changePrice(k, dir); }; $('signBoard').appendChild(b); priceBtns.push(b);
+    }
+  });
+}
+function changePrice(k, dir) {
+  const cur = MULTS.indexOf(S.prices[k] || 1), nx = Math.max(0, Math.min(MULTS.length - 1, (cur < 0 ? 2 : cur) + dir));
+  S.prices[k] = MULTS[nx]; tone(dir > 0 ? 700 : 400, 0.08, 'triangle', 0.07);
+  const p = priceOf(k); say(`${ITEMS[k].icon === '🍋' ? 'Lemonade' : k === 'icecream' ? 'Ice cream' : k[0].toUpperCase() + k.slice(1)} costs ${p} dollar${p === 1 ? '' : 's'}!` + (MULTS[nx] >= 3 && dir > 0 ? ' Wow, that is a lot of money!' : ''), true);
+  drawSignBase(baseCtx, SIGN.sel); save();
+}
+function fitSign() { const s = Math.min(1, innerWidth / 960, innerHeight / 720); signWrap.style.transform = `scale(${s})`; }
+addEventListener('resize', fitSign);
+function openSign() {
+  SIGN.open = true; signUI.style.display = 'flex'; fitSign(); drawSignBase(baseCtx, SIGN.sel); layoutPriceButtons();
+  crayonEl.style.display = padConnected ? 'block' : 'none'; crayonEl.style.left = crayonX + 'px'; crayonEl.style.top = crayonY + 'px';
+  say('Draw on your price sign! Press the green plus to make things cost more money, or the red minus to make them cheaper.', true);
+}
+function closeSign() {
+  SIGN.open = false; signUI.style.display = 'none'; lastPt = null; paintSign();
+  try { localStorage.setItem('woodsStorySign1', signArt.toDataURL()); } catch (e) {}
+  save(); say('Your sign looks great!', true);
+}
+function drawLine(a, b) {
+  artCtx.lineCap = artCtx.lineJoin = 'round';
+  if (CHALKS[chalk] === 'erase') { artCtx.globalCompositeOperation = 'destination-out'; artCtx.lineWidth = 40; } else { artCtx.globalCompositeOperation = 'source-over'; artCtx.strokeStyle = CHALKS[chalk]; artCtx.lineWidth = 12; }
+  artCtx.beginPath(); artCtx.moveTo(a[0], a[1]); artCtx.lineTo(b[0], b[1]); artCtx.stroke(); artCtx.globalCompositeOperation = 'source-over';
+}
+const boardPt = e => { const r = signArt.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 900, (e.clientY - r.top) / r.height * 560]; };
+signArt.addEventListener('pointerdown', e => { mouseDrawing = true; lastPt = boardPt(e); drawLine(lastPt, [lastPt[0] + 0.1, lastPt[1]]); signArt.setPointerCapture(e.pointerId); });
+signArt.addEventListener('pointermove', e => { if (!mouseDrawing) return; const p = boardPt(e); drawLine(lastPt, p); lastPt = p; });
+addEventListener('pointerup', () => { mouseDrawing = false; lastPt = null; });
+function signPad(gp, btn, tap, dt) {
+  const sx = dz(gp.axes[0] || 0) + dz(gp.axes[2] || 0), sy = dz(gp.axes[1] || 0) + dz(gp.axes[3] || 0);
+  crayonX = Math.max(0, Math.min(900, crayonX + sx * 520 * dt)); crayonY = Math.max(0, Math.min(560, crayonY + sy * 520 * dt));
+  crayonEl.style.display = 'block'; crayonEl.style.left = crayonX + 'px'; crayonEl.style.top = crayonY + 'px';
+  if (btn(0) || btn(7)) { const p = [crayonX, crayonY]; drawLine(lastPt || p, p); lastPt = p; } else lastPt = null;
+  const ks = itemsAt(S.level);
+  if (tap(12)) { SIGN.sel = (SIGN.sel - 1 + ks.length) % ks.length; drawSignBase(baseCtx, SIGN.sel); say(ks[SIGN.sel], true); }
+  if (tap(13)) { SIGN.sel = (SIGN.sel + 1) % ks.length; drawSignBase(baseCtx, SIGN.sel); say(ks[SIGN.sel], true); }
+  if (tap(14)) changePrice(ks[SIGN.sel] || ks[0], -1);
+  if (tap(15)) changePrice(ks[SIGN.sel] || ks[0], 1);
+  if (tap(2)) pickChalk((chalk + 1) % CHALKS.length, true);
+  if (tap(1) || tap(9)) closeSign();
+}
+function updateSignNear() {
+  SIGN.near = Math.abs(player.x - SIGN.x) < 2.6 && player.z > SIGN.z && player.z < SIGN.z + 2.6;
+  SIGN.prompt.visible = SIGN.near; if (SIGN.near) SIGN.prompt.position.y = 3.8 + Math.sin(performance.now() / 200) * 0.15;
+}
+colliders.push({ x0: SIGN.x - 2.5, x1: SIGN.x + 2.5, z0: SIGN.z - 0.2, z1: SIGN.z + 0.2 }); // (re-added after every shop rebuild too)
+
+// ---------------- floating words and sparkles ----------------
+const pops = [], sparks = [];
+function popup(text, x, y, z, color = '#7dff6b') { const s = makeSprite(256, 80, 0.8, (c, w, h) => { c.font = 'bold 50px "Segoe UI Emoji", Trebuchet MS'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 8; c.strokeStyle = 'rgba(0,0,0,0.6)'; c.strokeText(text, w / 2, h / 2); c.fillStyle = color; c.fillText(text, w / 2, h / 2); }); s.position.set(x, y, z); scene.add(s); pops.push({ s, t: 1.2 }); }
+function burstAt(x, y, z, color, n) { for (let i = 0; i < n; i++) { const m = new THREE.Mesh(G('spk', () => new THREE.BoxGeometry(0.2, 0.2, 0.2)), glow([color, 0xffffff, 0xff7ab8, 0x7ad8ff][i % 4])); m.position.set(x, y, z); scene.add(m); sparks.push({ m, vx: rand(-6, 6), vy: rand(3, 10), vz: rand(-6, 6), t: rand(0.8, 1.5) }); } }
+function updateFx(dt) {
+  for (let i = pops.length - 1; i >= 0; i--) { const p = pops[i]; p.t -= dt; p.s.position.y += dt * 1.5; p.s.material.opacity = Math.min(1, p.t * 2); if (p.t <= 0) { scene.remove(p.s); pops.splice(i, 1); } }
+  for (let i = sparks.length - 1; i >= 0; i--) { const p = sparks[i]; p.t -= dt; p.vy -= 15 * dt; p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt; p.m.rotation.x += dt * 5; if (p.t <= 0) { scene.remove(p.m); sparks.splice(i, 1); } }
+}
+
+// ---------------- the storybook pages ----------------
+let bookOpen = true, bookPage = -1, running = false;
+function openBook(i) {
+  const L = LEVELS[i]; bookPage = i; bookOpen = true; $('book').style.display = 'flex';
+  $('pagePic').textContent = L.pic; $('pageChap').textContent = `Chapter ${i + 1} of ${LEVELS.length}`;
+  $('pageTitle').textContent = L.title; $('pageText').textContent = L.text; $('pageNext').textContent = running ? '▶ KEEP PLAYING' : '▶ START';
+  $('bookInner').style.animation = 'none'; void $('bookInner').offsetWidth; $('bookInner').style.animation = '';
+  if (running) { say(`Chapter ${i + 1}. ${L.title}. ${L.text}`, true); [523, 659, 784, 1047].forEach((f, k) => tone(f, 0.25, 'triangle', 0.08, null, k * 0.12)); }
+}
+function closeBook() {
+  bookOpen = false; $('book').style.display = 'none'; S.read = Math.max(S.read, bookPage); save();
+  if (!running) { running = true; audio(); if (AC && AC.state === 'suspended') AC.resume(); }
+  goal = null;
+}
+$('storyBtn').onclick = () => openBook(S.level);
+$('titleBtn').onclick = () => { save(); location.href = 'index.html'; };
+$('resetBtn').onclick = () => {
+  if (!confirm('Start the story over from Chapter 1? Your story shop will go back to tiny.')) return;
+  save = () => {}; synced = false; try { localStorage.removeItem(SAVE); localStorage.removeItem('woodsStorySign1'); } catch (e) {}
+  if (!canSync) { location.reload(); return; }
+  const now = Date.now(), fresh = encodeURIComponent(JSON.stringify({ level: 0, money: 0, read: -1, t: now, fresh: now })); // (starting over counts on every computer)
+  Promise.all(['story-save', 'story-best'].map(n => fetch(`/${n}?put=` + fresh, { cache: 'no-store' }).catch(() => {}))).finally(() => location.reload());
+};
+
+// ---------------- the helper voice and arrow: what to do next ----------------
+const arrow = new THREE.Group(); scene.add(arrow);
+{ const m = glow(0xffe030); const c = cone(0.6, 1.1, m, 4); c.rotation.x = Math.PI; arrow.add(at(c, 0, 0, 0)); arrow.add(at(box(0.35, 0.8, 0.35, m), 0, 0.9, 0)); }
+let goal = null, goalSaidAt = -1e9;
+function currentGoal() {
+  if (SIGN.near) return { id: 'sign', icon: '🪧✏️', text: `Press ${padConnected ? 'A' : 'E'} to draw your prices!`, say: `Press the ${padConnected ? 'A button' : 'E key'} to draw on your price sign and pick how much things cost!`, target: null };
+  const pad = padConnected ? 'A' : '';
+  const waiting = customers.some(c => c.state === 'line');
+  const inv = shelves.reduce((n, s) => n + s.stock, 0), cap = shelves.reduce((n, s) => n + s.cap, 0);
+  const aff = UPS.filter(u => u.pad && S.money >= u.cost()).sort((a, b) => (a.id === 'grow' ? -1 : 0) - (b.id === 'grow' ? -1 : 0))[0];
+  if (aff && player.carry === 0 && !(waiting && !S.cashier)) return { id: 'buy-' + aff.id, icon: aff.icon + '✨', text: `Buy: ${aff.name()}!`, say: `You have enough money! Follow the arrow and stand on the ${aff.id === 'grow' ? 'yellow pad to make your shop bigger' : 'pad to buy it'}!`, target: [aff.x, 7.6] };
+  if (waiting && !S.cashier && !onPad(REG)) return { id: 'reg', icon: '🧍💵', text: 'Customers want to pay! Go to the register', say: 'Customers are waiting to pay! Follow the arrow and stand at the yellow register pad.', target: [REG.x, REG.z] };
+  if (player.carry > 0) { const s = shelves.filter(q => q.stock < q.cap).sort((a, b) => a.stock - b.stock)[0]; if (s) return { id: 'fill', icon: '📦➡️' + ITEMS[s.kind].icon, text: 'Fill the shelves! Walk up to one', say: 'Now walk up to a shelf to fill it up with your boxes!', target: [s.x, s.z + 1.1] }; }
+  if (inv < cap * 0.6 && player.carry === 0) return { id: 'boxes', icon: '📦', text: 'Get boxes from the back!', say: 'Your shelves need more things! Follow the arrow to the boxes in the back of your shop, and stand on the brown pad.', target: [BOXES.x, BOXES.z] };
+  const next = UPS.find(u => u.id === 'grow' && u.pad);
+  return { id: 'wait', icon: '🏪😊', text: next ? `Save up ${fmt(next.cost())} for a bigger shop!` : 'Your shop is the best in the world!', say: next ? `Great job! Keep your shelves full and help your customers. You are saving up for the ${LEVELS[S.level + 1].name}!` : '', target: null, quiet: true };
+}
+function updateGuide(dt, time) {
+  const g = currentGoal();
+  if (!goal || g.id !== goal.id) {
+    const changed = !goal || g.id !== goal.id; goal = g;
+    $('tipIcon').textContent = g.icon; $('tipText').textContent = g.text;
+    if (changed && (!g.quiet || performance.now() - goalSaidAt > 30000) && !bookOpen) { say(g.say); goalSaidAt = performance.now(); }
+  }
+  arrow.visible = !!goal.target;
+  if (goal.target) arrow.position.set(goal.target[0], 3.6 + Math.sin(time * 4) * 0.3, goal.target[1]);
+  arrow.rotation.y += dt * 2;
+}
+$('sayAgain').onclick = () => goal && say(goal.say || goal.text, true);
+
+// ---------------- moving around ----------------
+const keys = {}; let mouseR = false, lastMX = 0;
+addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'KeyR' && goal) say(goal.say || goal.text, true); if ((e.code === 'Space' || e.code === 'Enter') && bookOpen) { e.preventDefault(); $('pageNext').click(); } else if ((e.code === 'KeyE' || e.code === 'Space') && SIGN.near && running && !SIGN.open) { e.preventDefault(); openSign(); } else if (e.code === 'Escape' && SIGN.open) closeSign(); });
+addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('mousedown', e => { if (e.button === 2) { mouseR = true; lastMX = e.clientX; } });
+addEventListener('mouseup', e => { if (e.button === 2) mouseR = false; });
+addEventListener('mousemove', e => { if (mouseR) { yaw -= (e.clientX - lastMX) * 0.006; lastMX = e.clientX; } });
+addEventListener('wheel', e => { camDist = Math.max(7, Math.min(40, camDist + e.deltaY * 0.02)); });
+const pad = { lx: 0, ly: 0 }; let padConnected = false, padPrev = [];
+const dz = v => Math.abs(v) < 0.18 ? 0 : (v - Math.sign(v) * 0.18) / 0.82;
+function pollPad(dt) {
+  const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(g => g && g.connected); padConnected = !!gp;
+  if (!gp) { pad.lx = pad.ly = 0; return; }
+  const btn = i => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.4)), tap = i => btn(i) && !padPrev[i];
+  if (SIGN.open) { signPad(gp, btn, tap, dt); padPrev = gp.buttons.map((b, i) => btn(i)); return; }
+  pad.lx = dz(gp.axes[0] || 0); pad.ly = dz(gp.axes[1] || 0);
+  yaw -= dz(gp.axes[2] || 0) * dt * 2.6; pitch = Math.max(0.2, Math.min(1.2, pitch + dz(gp.axes[3] || 0) * dt * 1.6));
+  if (btn(4) || btn(12)) camDist = Math.max(7, camDist - dt * 14);
+  if (btn(5) || btn(13)) camDist = Math.min(40, camDist + dt * 14);
+  if (bookOpen && (tap(0) || tap(9))) $('pageNext').click();
+  else if (running && !bookOpen && SIGN.near && tap(0)) openSign();
+  if (tap(3) && goal) say(goal.say || goal.text, true);
+  if (tap(8)) openBook(S.level);
+  padPrev = gp.buttons.map((b, i) => btn(i));
+}
+function resolve(p, r) {
+  for (const b of colliders) {
+    const cx = Math.max(b.x0, Math.min(p.x, b.x1)), cz = Math.max(b.z0, Math.min(p.z, b.z1)), dx = p.x - cx, dz2 = p.z - cz, d2 = dx * dx + dz2 * dz2;
+    if (d2 < r * r) { if (d2 > 1e-6) { const d = Math.sqrt(d2); p.x = cx + dx / d * r; p.z = cz + dz2 / d * r; } else { const o = [[p.x - b.x0, b.x0 - r, null], [b.x1 - p.x, b.x1 + r, null], [p.z - b.z0, null, b.z0 - r], [b.z1 - p.z, null, b.z1 + r]].sort((a, c) => a[0] - c[0])[0]; if (o[1] !== null) p.x = o[1]; else p.z = o[2]; } }
+  }
+  p.x = Math.max(-120, Math.min(120, p.x)); p.z = Math.max(-80, Math.min(40, p.z));
+}
+let stockTick = 0;
+function updatePlayer(dt) {
+  let fw = 0, rt = 0;
+  if (keys.KeyW || keys.ArrowUp) fw += 1; if (keys.KeyS || keys.ArrowDown) fw -= 1; if (keys.KeyD) rt += 1; if (keys.KeyA) rt -= 1;
+  if (keys.ArrowLeft) yaw += dt * 2.2; if (keys.ArrowRight) yaw -= dt * 2.2;
+  fw -= pad.ly; rt += pad.lx;
+  let dx = -Math.sin(yaw) * fw + Math.cos(yaw) * rt, dzz = -Math.cos(yaw) * fw - Math.sin(yaw) * rt;
+  const l = Math.hypot(dx, dzz), moving = l > 0.01;
+  if (moving) { const amt = Math.min(1, l); dx /= l; dzz /= l; player.x += dx * 8 * amt * dt; player.z += dzz * 8 * amt * dt; player.face = lerpAngle(player.face, Math.atan2(dx, dzz), dt * 12); }
+  resolve(player, 0.45); updateSignNear();
+  player.phase += dt * (moving ? 11 : 0); animWalk(hero, player.phase, moving ? 1 : 0);
+  if (player.carry > 0) { hero.armL.rotation.x = hero.armR.rotation.x = -1.2; }
+  hero.g.position.set(player.x, 0, player.z); hero.g.rotation.y = player.face;
+  carryBox.visible = player.carry > 0;
+  // the box pile: pick up boxes
+  if (onPad(BOXES) && player.carry < S.carryCap) { player.carry = S.carryCap; SFX.box(); popup(`📦 x${S.carryCap}`, player.x, 3.4, player.z, '#ffe08a'); if (!BOXES.said) { BOXES.said = true; say('You got boxes! Now walk up to a shelf to fill it up!', true); } }
+  // fill any shelf you walk up to
+  stockTick -= dt;
+  if (player.carry > 0 && stockTick <= 0) {
+    const s = shelves.find(q => q.stock < q.cap && Math.abs(player.x - q.x) < 1.7 && Math.abs(player.z - q.z) < 1.5);
+    if (s) { stockTick = 0.07; const n = Math.min(player.carry, 1); s.stock += n; player.carry -= n; showShelf(s); SFX.stock(); if (player.carry === 0) save(); }
+  }
+  // upgrade pads
+  for (const u of UPS) {
+    const p = u.pad; if (!p) continue;
+    const on = Math.hypot(player.x - p.x, player.z - p.z) < p.r;
+    if (on) { p.t += dt; if (p.t > 0.35 && !p.done) { p.done = true; if (S.money >= u.cost()) { S.money -= u.cost(); SFX.buy(); toast(`✨ ${u.icon} ${u.name()}!`); u.buy(); refreshUps(); save(); } else { SFX.nope(); say(`That costs ${Math.floor(u.cost())} dollars. You need ${Math.ceil(u.cost() - S.money)} more dollars. Help your customers to get more money!`, true); } } }
+    else { p.t = 0; p.done = false; }
+  }
+  // hide the roof and the front wall when you're inside, so you can see
+  const r = shopRect(), inside = player.x > r.x0 && player.x < r.x1 && player.z > r.z0 && player.z < r.z1 + 0.3;
+  roofG.visible = !inside; frontWall.forEach(m => m.visible = !inside); shopSign.visible = !inside;
+}
+function updateWorkers(dt, time) {
+  if (cashierMan) cashierMan.armR.rotation.x = -Math.abs(Math.sin(time * 3)) * 0.8;
+  const d = LEVELS[S.level].d;
+  for (const w of stockers) {
+    if (!w.target) {
+      if (w.carry === 0) w.target = { x: BOXES.x + rand(-0.4, 0.4), z: BOXES.z + 1, box: true };
+      else { const s = shelves.filter(q => q.stock < q.cap).sort((a, b) => a.stock - b.stock)[0]; w.target = s ? { x: s.x, z: s.z + 1.1, shelf: s } : { x: 0, z: -d + 3 }; }
+      w.path = [[0, w.z], [0, w.target.z], [w.target.x, w.target.z]];
+    }
+    const [tx, tz] = w.path[0], ddx = tx - w.x, ddz = tz - w.z, dd = Math.hypot(ddx, ddz);
+    if (dd < 0.2) { w.path.shift(); if (!w.path.length) { if (w.target.box) w.carry = 8; else if (w.target.shelf) { const s = w.target.shelf, n = Math.min(w.carry, s.cap - s.stock); s.stock += n; w.carry -= n; showShelf(s); } w.target = null; } }
+    else { const st = Math.min(dd, 3.5 * dt); w.x += ddx / dd * st; w.z += ddz / dd * st; w.face = lerpAngle(w.face, Math.atan2(ddx, ddz), dt * 10); }
+    w.phase += dt * 9; animWalk(w.h, w.phase, dd >= 0.2 ? 1 : 0); w.h.g.position.set(w.x, 0, w.z); w.h.g.rotation.y = w.face;
+  }
+}
+
+// ---------------- the screen ----------------
+let hudT = 0;
+function updateHud(dt) {
+  hudT -= dt; if (hudT > 0) return; hudT = 0.15;
+  $('money').firstChild.nodeValue = fmt(S.money);
+  $('money').lastChild.textContent = `📖 Chapter ${S.level + 1}: ${LEVELS[S.level].name}`;
+  const inv = shelves.reduce((n, s) => n + s.stock, 0), cap = shelves.reduce((n, s) => n + s.cap, 0);
+  $('info').innerHTML = `📦 <b>Carrying</b> ${player.carry} / ${S.carryCap}<br>🗄️ <b>Shelves</b> ${inv} / ${cap}<br>🧍 <b>Customers</b> ${customers.length}<br>` +
+    `💵 <b>Waiting to pay</b> ${customers.filter(c => c.state === 'line').length}${S.cashier ? ' (cashier helps!)' : ''}<br>` +
+    (S.stocker ? `🧑‍🔧 <b>Shelf helpers</b> ${S.stocker}<br>` : '') + `🛒 Sells: ${itemsAt(S.level).map(k => ITEMS[k].icon).join(' ')}`;
+}
+
+// ---------------- go! ----------------
+buildShop(); refreshUps(); buildSignpost();
+openBook(S.level); $('pageNext').textContent = S.read >= S.level ? '▶ PLAY' : '▶ READ THE STORY';
+$('pageNext').onclick = () => {
+  audio(); if (AC && AC.state === 'suspended') AC.resume();
+  if (!running && S.read < S.level && $('pageNext').textContent !== '▶ PLAY') { const L = LEVELS[S.level]; say(`Chapter ${S.level + 1}. ${L.title}. ${L.text}`, true); $('pageNext').textContent = '▶ PLAY'; return; }
+  closeBook();
+};
+setInterval(() => save(), 3000);
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; const time = now / 1000;
+  pollPad(dt);
+  if (running && !bookOpen && !SIGN.open) { updatePlayer(dt); updateCustomers(dt); updateWorkers(dt, time); updateGuide(dt, time); updateHud(dt); }
+  else if (!running) yaw += dt * 0.1;
+  updateFx(dt);
+  for (const c of clouds) { c.position.x += dt * 2; if (c.position.x > 260) c.position.x -= 520; }
+  const tx = player.x, tz = player.z;
+  camera.position.set(tx + Math.sin(yaw) * Math.cos(pitch) * camDist, 1.6 + Math.sin(pitch) * camDist, tz + Math.cos(yaw) * Math.cos(pitch) * camDist);
+  camera.lookAt(tx, 1.6, tz);
+  sun.position.set(Math.round(tx) + 30, 70, Math.round(tz) + 25); sun.target.position.set(Math.round(tx), 0, Math.round(tz));
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

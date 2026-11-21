@@ -149,6 +149,8 @@ public static class LanServer {
       if (path == "/lan-prizes") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(PrizesRequest(parts[1]))); tcp.Close(); return; }
       if (path == "/lan-statues") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(StatuesRequest(parts[1]))); tcp.Close(); return; }
       if (path == "/woods-save") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(WoodsSave(parts[1]))); tcp.Close(); return; }
+      if (path == "/story-save") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(WoodsSave(parts[1], "story-save"))); tcp.Close(); return; }
+      if (path == "/story-best") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(WoodsSave(parts[1], "story-best"))); tcp.Close(); return; } // (the story with the most progress: a brand-new story can't wipe it out)
       if (path == "/lan-update") { Respond(s, "200 OK", "application/json", Encoding.UTF8.GetBytes(UpdateRequest(parts[1]))); tcp.Close(); return; }
       if (path == "/") path = "/index.html";
       string full = Path.GetFullPath(Path.Combine(Root, path.TrimStart('/').Replace('/', '\\')));
@@ -248,15 +250,33 @@ public static class LanServer {
   // Woods Tycoon progress, kept on this PC so it follows the player to every computer on the Wi-Fi.
   // Saved to woods-save.txt next to the game (an older copy, up to 10 minutes behind, stays in woods-save-old.txt just in case).
   static readonly object WSL = new object();
-  static string WoodsSave(string target) {
+  static double JNum(string json, string key) {
+    int i = json.IndexOf("\"" + key + "\":"); if (i < 0) return 0;
+    i += key.Length + 3; int j = i; while (j < json.Length && "-0123456789.".IndexOf(json[j]) >= 0) j++;
+    double v; return double.TryParse(json.Substring(i, j - i), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) ? v : 0;
+  }
+  // how far along a Story Mode save is (the same sum the game uses)
+  static double StoryProgress(string j) {
+    double cap = JNum(j, "carryCap"); if (cap == 0) cap = 10;
+    return JNum(j, "level") * 1e9 + (j.Contains("\"cashier\":true") ? 1e8 : 0) + JNum(j, "stocker") * 5e7 + JNum(j, "sign") * 2e7 + cap * 1e5 + JNum(j, "money");
+  }
+  // (Story Mode uses the same thing with story-save.txt)
+  static string WoodsSave(string target) { return WoodsSave(target, "woods-save"); }
+  static string WoodsSave(string target, string name) {
     Dictionary<string, string> q = Query(target);
-    string file = Path.Combine(Root, "woods-save.txt");
+    string file = Path.Combine(Root, name + ".txt");
     string put;
     lock (WSL) {
       try {
         if (q.TryGetValue("put", out put)) {
           if (!put.StartsWith("{") || put.Length > 20000) return "{\"ok\":false}";
-          string old = Path.Combine(Root, "woods-save-old.txt");
+          // the best story only ever gets better (or starts over on purpose with "Start the story over")
+          if (name == "story-best" && File.Exists(file)) {
+            string cur = File.ReadAllText(file, Encoding.UTF8);
+            bool startOver = JNum(put, "fresh") > 0 && JNum(put, "fresh") > JNum(cur, "t");
+            if (!startOver && StoryProgress(put) < StoryProgress(cur)) return "{\"ok\":false,\"kept\":true}";
+          }
+          string old = Path.Combine(Root, name + "-old.txt");
           if (File.Exists(file) && (!File.Exists(old) || (DateTime.UtcNow - File.GetLastWriteTimeUtc(old)).TotalMinutes > 10)) File.Copy(file, old, true);
           File.WriteAllText(file, put, new UTF8Encoding(false));
           return "{\"ok\":true}";

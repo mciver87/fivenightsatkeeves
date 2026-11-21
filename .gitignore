@@ -9,3 +9,7 @@ woods-save-old.txt
 
 # Personal Claude Code settings for this computer
 .claude/settings.local.json
+story-save.txt
+story-save-old.txt
+story-best.txt
+story-best-old.txt
