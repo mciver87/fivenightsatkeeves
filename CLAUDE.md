@@ -22,5 +22,14 @@ Every feature needs: the talking voice (`say()`), the yellow guide arrow (`curre
 - For joining/helping tests use a private room: `index.html?room=test123` so test players never show up in Caden's real game.
 - After testing, check that `woods-save.txt` / `story-best.txt` weren't changed by the test.
 
+## Things the family asked to always keep working
+- **Five Nights at Keevy's:** when playing as the animatronic **Little Keevy**, pressing **Q** pops him out of Keevy's hat (and Q again hops back in). As Keevy, Q calls Little Keevy out. Don't give Q another job for animatronic players. Test: JOIN A SERVER WITH CPUS → BE AN ANIMATRONIC → LITTLE KEEVY.
+- **Woods Tycoon:** Caden is the owner (he gets the crown). Customers buy anything in the stand. Platforms are round. Everyone has an owl.
+
+## Working on two computers
+- This project is the GitHub repo `mciver87/fivenightsatkeeves`. Each computer has its own copy; GitHub keeps them in step.
+- Before starting work on a computer, get the latest: `git pull` (or double-click `Get latest changes.bat`).
+- When done, commit and push so the other computer can get it. The main PC must pull to serve the new version.
+
 ## Style
 - Don't commit unless asked. Commit messages describe what changed for the player.
