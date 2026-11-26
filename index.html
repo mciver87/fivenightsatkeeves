@@ -4911,7 +4911,7 @@ function tsAnimatronic(){
   document.getElementById('tsJoinPanel').querySelector('h3').textContent='🐾 BE THE ANIMATRONIC';
   document.getElementById('tsJoinPanel').classList.add('show');
   document.getElementById('tsJoinErr').textContent='';
-  if(LAN_MODE)lanStartListing();
+  if(LAN_MODE){frFetch();lanStartListing();}
   else setTimeout(()=>document.getElementById('tsJoinCode').focus(),80);
 }
 
@@ -8615,22 +8615,29 @@ function renderLanList(hosts){
   const box=document.getElementById('tsLanList');
   if(!hosts){box._k='';box.innerHTML='<div class="ts-hint" style="color:#cc3333">Lost contact with the LAN server</div>';return;}
   hosts=hosts.filter(h=>h.id!=='keevys-'+OWNER_PRIVATE_CODE); // the owner's private server is never listed
+  // 🔒 only your friends' servers (the owner can join any server)
+  const ownerMe=isOwnerName(tsGetName()),allN=hosts.length;
+  if(!ownerMe)hosts=hosts.filter(h=>frIsFriend(h.name));
+  const hiddenN=allN-hosts.length;
+  const lockedHint=hiddenN?`<div class="ts-hint" style="margin-top:6px;opacity:.8">🔒 ${hiddenN} more game${hiddenN>1?'s':''}, just for their friends</div>`:'';
+  const noFriendsMsg=!ownerMe&&!FRND.list.length?'You can only join friends! Press 👥 FRIENDS to add friends.':null;
   const gsMode=GAME_MODE==='gameshow'&&lanListMode==='lobby';
   const open=gsMode?hosts:hosts.filter(h=>(h.status||'lobby')===lanListMode);
   const started=lanListMode==='lobby'&&!gsMode?hosts.filter(h=>h.status==='playing'):[];
-  const key=lanListMode+gsMode+JSON.stringify(hosts)+frNames().join();if(box._k===key)return;box._k=key;
+  const key=lanListMode+gsMode+ownerMe+hiddenN+JSON.stringify(hosts)+frNames().join();if(box._k===key)return;box._k=key;
+  if(noFriendsMsg&&box._said!==noFriendsMsg){box._said=noFriendsMsg;frSay(noFriendsMsg);}else if(!noFriendsMsg)box._said='';
   box.innerHTML='';
   if(gsMode){ // 🎤 Game Show: play in someone's show, or just watch it (your friends' games have a ⭐)
-    if(!open.length){box.innerHTML='<div class="ts-hint" style="animation:blink 1.4s infinite">No game shows yet... ask a friend to click PLAY WITH A FRIEND</div>';return;}
+    if(!open.length){box.innerHTML='<div class="ts-hint" style="animation:blink 1.4s infinite">'+(noFriendsMsg||'No game shows yet... ask a friend to click PLAY WITH A FRIEND')+'</div>'+lockedHint;return;}
     const sorted=open.slice().sort((a,b)=>frIsFriend(b.name)-frIsFriend(a.name));
     for(const h of sorted){
       const code=String(h.id).replace(/^keevys-/,''),nm=(h.name||'Guard').toUpperCase(),playing=h.status==='playing',fr=frIsFriend(h.name);
       const row=document.createElement('div');row.style.cssText='display:flex;gap:6px;margin:4px 0;align-items:center';
       row.innerHTML=`<div style="flex:1;font-size:.75rem;letter-spacing:1px;color:${fr?'#ffcc33':'#ddd'}">${fr?'⭐ ':''}${nm}'S SHOW ${playing?'(ON AIR)':''} · 👥 ${h.players}</div>`;
       const play=document.createElement('button');play.className='ts-btn ts-btn-join';play.style.cssText='width:auto;padding:6px 10px;margin:0';play.textContent='▶ PLAY';
-      play.disabled=playing;play.onclick=()=>{gsSetWatch(false);tsLanJoin(code);};
+      play.disabled=playing;play.onclick=()=>{gsSetWatch(false);tsLanJoin(code,h.name);};
       const watch=document.createElement('button');watch.className='ts-btn';watch.style.cssText='width:auto;padding:6px 10px;margin:0';watch.textContent='👀 WATCH';
-      watch.onclick=()=>{gsSetWatch(true);tsLanJoin(code);};
+      watch.onclick=()=>{gsSetWatch(true);tsLanJoin(code,h.name);};
       row.append(play,watch);box.appendChild(row);
     }
     return;
@@ -8638,7 +8645,8 @@ function renderLanList(hosts){
   if(!open.length&&!started.length){
     box.innerHTML=lanListMode==='playing'
       ?'<div class="ts-hint" style="animation:blink 1.4s infinite">No nights in progress right now...</div>'
-      :'<div class="ts-hint" style="animation:blink 1.4s infinite">Searching... ask a friend to click MAKE A SERVER</div>';
+      :'<div class="ts-hint" style="animation:blink 1.4s infinite">'+(noFriendsMsg||'Searching... ask a friend to click MAKE A SERVER')+'</div>';
+    box.innerHTML+=lockedHint;
     return;
   }
   for(const h of open){
@@ -8646,7 +8654,7 @@ function renderLanList(hosts){
     const nm=(h.name||'Guard').toUpperCase();
     b.className=lanListMode==='playing'?'ts-btn ts-owner-gold':'ts-btn ts-btn-join';b.style.margin='4px 0';
     b.textContent=lanListMode==='playing'?`👑 JUMP INTO ${nm}'S NIGHT  (👥 ${h.players})`:`▶ JOIN ${nm}'S GAME  (👥 ${h.players})`;
-    b.onclick=()=>tsLanJoin(String(h.id).replace(/^keevys-/,''));
+    b.onclick=()=>tsLanJoin(String(h.id).replace(/^keevys-/,''),h.name);
     box.appendChild(b);
   }
   for(const h of started){
@@ -8655,6 +8663,7 @@ function renderLanList(hosts){
     b.textContent=`🔒 ${(h.name||'Guard').toUpperCase()}'S NIGHT ALREADY STARTED`;
     box.appendChild(b);
   }
+  box.insertAdjacentHTML('beforeend',lockedHint);
 }
 
 // ── Owner tools & content creators ──
@@ -9958,7 +9967,8 @@ setInterval(()=>{
   fetch('/lan-stats?'+q,{cache:'no-store'}).catch(()=>{});
 },10000);
 
-function tsLanJoin(code){
+function tsLanJoin(code,hostName){
+  if(hostName!=null&&!frCanJoin(hostName)){toast('🔒 You can only join your friends!',2500);frSay('You can only join your friends!');return;}
   lanStopListing();
   if(pendingMode!=='animatronic')pendingMode='join';
   pendingJoinCode=code;
@@ -10304,7 +10314,7 @@ function tsShowJoin(){
   document.getElementById('tsMain').style.display='none';
   document.getElementById('tsJoinPanel').classList.add('show');
   document.getElementById('tsJoinErr').textContent='';
-  if(LAN_MODE)lanStartListing();
+  if(LAN_MODE){frFetch();lanStartListing();}
   else{joinPanelCodeMode(true);setTimeout(()=>document.getElementById('tsJoinCode').focus(),80);}
 }
 // Off the LAN server the join panel asks for a room code; the owner's golden join never does
@@ -10820,8 +10830,8 @@ function frOpen(){if(!LAN_MODE){toast('👥 Friends need the LAN server.',3000);
   FRND.open=true;FRND.adding=false;FRND.spoke=false;frPanel().style.display='flex';frDraw();frFetch().then(()=>frSayList());}
 function frClose(){FRND.open=false;FRND.adding=false;frPanel().style.display='none';}
 function frSayList(){if(!FRND.open||FRND.adding||FRND.spoke)return;FRND.spoke=true;
-  frSay(FRND.list.length?(FRND.list.length===1?'You have 1 friend: ':`You have ${FRND.list.length} friends: `)+FRND.list.map(f=>f.name).join(', '):'No friends now, but you can get some! Press the plus to add a friend.');}
-function frAddOpen(){FRND.adding=true;frDraw();const i=document.getElementById('fr-in');if(i)i.focus();frSay('Type their name.');}
+  frSay(FRND.list.length?(FRND.list.length===1?'You have 1 friend: ':`You have ${FRND.list.length} friends: `)+FRND.list.map(f=>f.name).join(', '):'Make friends, or you are alone forever! Press the plus to add friends.');}
+function frAddOpen(){FRND.adding=true;frDraw();const i=document.getElementById('fr-in');if(i)i.focus();frSay('Make new friends to play together! Type their name.');}
 function frAddBack(){FRND.adding=false;frDraw();}
 const frEsc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function frDraw(){
@@ -10830,8 +10840,9 @@ function frDraw(){
   const btn=(t,on,col,cls)=>`<button ${cls?`class="${cls}" `:''}onclick="${on}" style="padding:5px 10px;border-radius:8px;border:2px solid ${col||'#7a4dff'};background:#1e1030;color:#fff;font:bold 12px 'Courier New',monospace;cursor:pointer">${t}</button>`;
   const st={offline:'⚪ offline',online:'🟢 online',hosting:'🟢 made a server',playing:'🔴 playing','in a lobby':'🟢 in a lobby'};
   if(FRND.adding){ // ➕ ADD FRIEND: type their name
-    b.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center">${btn('◀ BACK','frAddBack()','#555','fr-back')}<b style="font-size:1.2rem;color:#c9a6ff">➕ ADD FRIEND</b><span style="width:60px"></span></div>
-      <div style="margin:16px 0 6px;font-size:1.05rem">Type their name:</div>
+    b.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center">${btn('◀ BACK','frAddBack()','#555','fr-back')}<b style="font-size:1.2rem;color:#c9a6ff">➕ ADD FRIENDS</b><span style="width:60px"></span></div>
+      <div style="margin:12px 0 2px;font-size:.9rem;color:#9f9">🎮 Make new friends to play together!</div>
+      <div style="margin:10px 0 6px;font-size:1.05rem">Type their name:</div>
       <div style="display:flex;gap:6px"><input id="fr-in" maxlength="16" placeholder="Name..." autocomplete="off" style="flex:1;padding:9px;border-radius:8px;border:2px solid #7a4dff;background:#0a0512;color:#fff;font:bold 1rem 'Courier New',monospace">${btn('📨 SEND','frInvite()','#33cc66')}</div>
       <div id="fr-msg" style="min-height:1.4em;font-size:.95rem;color:#ffcc66;margin-top:8px">${FRND.addMsg||''}</div>
       ${FRND.outgoing.length?`<div style="margin-top:10px;font-size:.8rem;opacity:.75">⏳ Waiting for: ${FRND.outgoing.map(frEsc).join(', ')}</div>`:''}`;
@@ -10840,13 +10851,13 @@ function frDraw(){
     return;
   }
   // 👥 the list of your friends, with the ➕ in the top right corner
-  b.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:6px">${btn('✖','frClose()','#555','fr-back')}<b style="font-size:1.2rem;color:#c9a6ff;flex:1;text-align:center">👥 FRIENDS</b>${btn('➕ ADD FRIEND','frAddOpen()','#33cc66')}</div>
+  b.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:6px">${btn('✖','frClose()','#555','fr-back')}<b style="font-size:1.2rem;color:#c9a6ff;flex:1;text-align:center">👥 FRIENDS</b>${btn('➕ ADD FRIENDS','frAddOpen()','#33cc66')}</div>
     ${FRND.incoming.length?`<div style="margin-top:12px;color:#ffcc33">📨 Friend requests:</div>`+FRND.incoming.map(n=>`<div style="display:flex;gap:6px;align-items:center;margin:4px 0"><span style="flex:1">${frEsc(n)}</span>${btn('✔ ACCEPT',`frAnswer('accept','${frEsc(n)}')`,'#33cc66')}${btn('✖ DENY',`frAnswer('decline','${frEsc(n)}')`,'#cc3355')}</div>`).join(''):''}
     <div style="margin-top:14px">
     ${FRND.list.length?FRND.list.map(f=>`<div style="display:flex;gap:6px;align-items:center;margin:5px 0;padding:8px;border-radius:8px;background:#1e1030">
       <span style="flex:1;font-size:1.05rem">${frEsc(f.name)}<br><span style="font-size:.72rem;opacity:.85">${st[f.status]||f.status}${f.hostName&&f.hostName.toLowerCase()!==f.name.toLowerCase()?' in '+frEsc(f.hostName)+"'s game":''}</span></span>
       ${f.host?btn('▶ JOIN',`frJoin('${frEsc(f.host)}',false)`,'#33cc66')+btn('👀 WATCH',`frJoin('${frEsc(f.host)}',true,'${frEsc(f.hostName||f.name)}')`,'#44ccff'):''}${btn('✖',`frAnswer('remove','${frEsc(f.name)}')`,'#555')}</div>`).join('')
-      :'<div style="text-align:center;padding:26px 8px;font-size:1.15rem;line-height:1.6">😢 No friends now,<br>but you can get some!<div style="font-size:.85rem;opacity:.75;margin-top:8px">Press ➕ ADD FRIEND</div></div>'}
+      :'<div style="text-align:center;padding:26px 8px;font-size:1.15rem;line-height:1.6">😢 Make friends,<br>or you\'re alone forever!<div style="font-size:.85rem;opacity:.75;margin-top:8px">Press ➕ ADD FRIENDS</div></div>'}
     </div>
     ${FRND.outgoing.length?`<div style="margin-top:10px;font-size:.78rem;opacity:.75">⏳ Waiting for: ${FRND.outgoing.map(frEsc).join(', ')}</div>`:''}`;
 }
@@ -10859,6 +10870,9 @@ function frInvite(){
     frDraw();frSay(FRND.addMsg);});
 }
 function frAnswer(what,n){frFetch('&'+what+'='+encodeURIComponent(n)).then(()=>{if(what==='accept'){toast(`🎉 You and ${n} are friends now!`,3000);frSay(`You and ${n} are friends now!`);}else if(what==='decline')frSay('Okay. You are not friends.');});}
+
+// 🔒 Joining: you can only join your friends' servers. The owner (KEEVE) can join any server.
+const frCanJoin=name=>isOwnerName(tsGetName())||frIsFriend(name);
 
 // 📨 A friend request pops up wherever you are (menus or the middle of a night): ACCEPT or DENY.
 // Controller: A = accept, B = deny, Y = say it again.
