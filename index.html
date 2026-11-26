@@ -9968,7 +9968,7 @@ setInterval(()=>{
 },10000);
 
 function tsLanJoin(code,hostName){
-  if(hostName!=null&&!frCanJoin(hostName)){toast('🔒 You can only join your friends!',2500);frSay('You can only join your friends!');return;}
+  if(hostName!=null&&!frCanJoin(hostName)){const e=document.getElementById('tsJoinErr');if(e){e.textContent='🔒 You can only join your friends!';e.className='ts-err';}toast('🔒 You can only join your friends!',2500);frSay('You can only join your friends!');return;}
   lanStopListing();
   if(pendingMode!=='animatronic')pendingMode='join';
   pendingJoinCode=code;
@@ -10826,8 +10826,17 @@ function frPanel(){
 }
 // 🔊 the talking voice for friends (Y on a controller says it again)
 function frSay(t){FRND.said=t;try{if(window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(String(t).replace(/\p{Extended_Pictographic}/gu,''));u.rate=1;u.pitch=1.1;speechSynthesis.speak(u);}}catch(e){}}
-function frOpen(){if(!LAN_MODE){toast('👥 Friends need the LAN server.',3000);frSay('Friends need the server.');return;}if(tsGetName()==='Guard'){toast('👥 Type your name first!',2500);frSay('Type your name first!');return;}
-  FRND.open=true;FRND.adding=false;FRND.spoke=false;frPanel().style.display='flex';frDraw();frFetch().then(()=>frSayList());}
+// The menu always opens (a little message behind the title screen looked like "nothing happened"):
+// no name yet → it asks for your name right here; no server → it says so.
+function frOpen(){
+  FRND.open=true;FRND.adding=false;FRND.spoke=false;frPanel().style.display='flex';frDraw();
+  if(!LAN_MODE){frSay('Friends need the server. Play on the main computer server.');return;}
+  if(tsGetName()==='Guard'){frSay('What is your name? Type it, then press OK.');return;}
+  frFetch().then(()=>frSayList());}
+function frSetName(){
+  const i=document.getElementById('fr-name'),n=(i&&i.value||'').trim().slice(0,16);if(!n){frSay('Type your name first!');return;}
+  const ni=document.getElementById('tsNameInput');ni.value=n;ni.dispatchEvent(new Event('input'));
+  frOpen();}
 function frClose(){FRND.open=false;FRND.adding=false;frPanel().style.display='none';}
 function frSayList(){if(!FRND.open||FRND.adding||FRND.spoke)return;FRND.spoke=true;
   frSay(FRND.list.length?(FRND.list.length===1?'You have 1 friend: ':`You have ${FRND.list.length} friends: `)+FRND.list.map(f=>f.name).join(', '):'Make friends, or you are alone forever! Press the plus to add friends.');}
@@ -10836,9 +10845,19 @@ function frAddBack(){FRND.adding=false;frDraw();}
 const frEsc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function frDraw(){
   const b=document.getElementById('fr-body');if(!b)return;
-  const old=document.getElementById('fr-in'),typed=old?old.value:'',hadFocus=old&&document.activeElement===old; // keep what they typed when the list refreshes
+  const old=document.getElementById('fr-in')||document.getElementById('fr-name'),typed=old?old.value:'',hadFocus=old&&document.activeElement===old; // keep what they typed when the list refreshes
   const btn=(t,on,col,cls)=>`<button ${cls?`class="${cls}" `:''}onclick="${on}" style="padding:5px 10px;border-radius:8px;border:2px solid ${col||'#7a4dff'};background:#1e1030;color:#fff;font:bold 12px 'Courier New',monospace;cursor:pointer">${t}</button>`;
   const st={offline:'⚪ offline',online:'🟢 online',hosting:'🟢 made a server',playing:'🔴 playing','in a lobby':'🟢 in a lobby'};
+  if(!LAN_MODE||tsGetName()==='Guard'){ // can't show friends yet: say why, right in the menu
+    const noLan=!LAN_MODE;
+    b.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center">${btn('✖','frClose()','#555','fr-back')}<b style="font-size:1.2rem;color:#c9a6ff">👥 FRIENDS</b><span style="width:30px"></span></div>`+
+      (noLan?`<div style="text-align:center;padding:24px 8px;font-size:1.05rem;line-height:1.6">📡 Friends need the server.<div style="font-size:.8rem;opacity:.75;margin-top:8px">Open the game from the main computer's server.</div></div>`
+      :`<div style="margin:18px 0 6px;font-size:1.1rem;text-align:center">What's your name?</div>
+        <div style="display:flex;gap:6px"><input id="fr-name" maxlength="16" placeholder="Your name..." autocomplete="off" style="flex:1;padding:9px;border-radius:8px;border:2px solid #7a4dff;background:#0a0512;color:#fff;font:bold 1rem 'Courier New',monospace">${btn('✔ OK','frSetName()','#33cc66')}</div>`);
+    const ni=document.getElementById('fr-name');
+    if(ni){ni.value=typed&&old&&old.id==='fr-name'?typed:'';ni.focus();ni.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')frSetName();if(e.key==='Escape')frClose();});}
+    return;
+  }
   if(FRND.adding){ // ➕ ADD FRIEND: type their name
     b.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center">${btn('◀ BACK','frAddBack()','#555','fr-back')}<b style="font-size:1.2rem;color:#c9a6ff">➕ ADD FRIENDS</b><span style="width:60px"></span></div>
       <div style="margin:12px 0 2px;font-size:.9rem;color:#9f9">🎮 Make new friends to play together!</div>
@@ -10846,7 +10865,7 @@ function frDraw(){
       <div style="display:flex;gap:6px"><input id="fr-in" maxlength="16" placeholder="Name..." autocomplete="off" style="flex:1;padding:9px;border-radius:8px;border:2px solid #7a4dff;background:#0a0512;color:#fff;font:bold 1rem 'Courier New',monospace">${btn('📨 SEND','frInvite()','#33cc66')}</div>
       <div id="fr-msg" style="min-height:1.4em;font-size:.95rem;color:#ffcc66;margin-top:8px">${FRND.addMsg||''}</div>
       ${FRND.outgoing.length?`<div style="margin-top:10px;font-size:.8rem;opacity:.75">⏳ Waiting for: ${FRND.outgoing.map(frEsc).join(', ')}</div>`:''}`;
-    const inp=document.getElementById('fr-in');inp.value=typed;if(hadFocus||!old)inp.focus();
+    const inp=document.getElementById('fr-in');inp.value=old&&old.id==='fr-in'?typed:'';if(hadFocus||!old)inp.focus();
     inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')frInvite();if(e.key==='Escape')frAddBack();});
     return;
   }
