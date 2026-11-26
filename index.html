@@ -10787,7 +10787,7 @@ function updatePlay(dt){
 // ═══ 👥 FRIENDS ═══
 // Send friend invites by name; they accept or decline. See which friends are online and what they're playing,
 // jump into their game, or WATCH it (a spectator camera that follows the players).
-const FRND={list:[],incoming:[],outgoing:[],seenInvites:null,open:false};
+const FRND={list:[],incoming:[],outgoing:[],seenInvites:null,open:false,adding:false,addMsg:'',req:null,answered:[],said:''};
 let frWatching=false;
 const frNames=()=>FRND.list.map(f=>f.name.toLowerCase());
 const frIsFriend=n=>frNames().includes(String(n||'').toLowerCase());
@@ -10796,10 +10796,10 @@ function frFetch(extra){
   const me=tsGetName();if(!me||me==='Guard')return Promise.resolve(null);
   return fetch('/lan-friends?name='+encodeURIComponent(me)+(extra||''),{cache:'no-store'}).then(r=>r.json()).then(j=>{
     FRND.list=j.friends||[];FRND.incoming=j.incoming||[];FRND.outgoing=j.outgoing||[];
-    // a new invite came in: let them know
-    const key=FRND.incoming.join('|');
-    if(FRND.seenInvites!==null&&FRND.incoming.some(n=>!FRND.seenInvites.includes(n))){const n=FRND.incoming.find(n=>!FRND.seenInvites.includes(n));toast(`📨 ${n} sent you a friend invite! Open 👥 FRIENDS to accept it.`,5000);beep(880,.08,'triangle',.15);setTimeout(()=>beep(1175,.1,'triangle',.15),100);}
+    // a friend request is waiting: pop it up, whatever they're doing
     FRND.seenInvites=FRND.incoming.slice();
+    FRND.answered=FRND.answered.filter(x=>FRND.incoming.includes(x)); // so they can ask again later
+    frReqShow();
     frBadge();if(FRND.open)frDraw();
     return j;
   }).catch(()=>null);
@@ -10814,32 +10814,86 @@ function frPanel(){
     p.addEventListener('mousedown',e=>{if(e.target===p)frClose();});document.body.appendChild(p);}
   return p;
 }
-function frOpen(){if(!LAN_MODE){toast('👥 Friends need the LAN server.',3000);return;}if(tsGetName()==='Guard'){toast('👥 Type your name first!',2500);return;}FRND.open=true;frPanel().style.display='flex';frDraw();frFetch();}
-function frClose(){FRND.open=false;frPanel().style.display='none';}
+// 🔊 the talking voice for friends (Y on a controller says it again)
+function frSay(t){FRND.said=t;try{if(window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(String(t).replace(/\p{Extended_Pictographic}/gu,''));u.rate=1;u.pitch=1.1;speechSynthesis.speak(u);}}catch(e){}}
+function frOpen(){if(!LAN_MODE){toast('👥 Friends need the LAN server.',3000);frSay('Friends need the server.');return;}if(tsGetName()==='Guard'){toast('👥 Type your name first!',2500);frSay('Type your name first!');return;}
+  FRND.open=true;FRND.adding=false;FRND.spoke=false;frPanel().style.display='flex';frDraw();frFetch().then(()=>frSayList());}
+function frClose(){FRND.open=false;FRND.adding=false;frPanel().style.display='none';}
+function frSayList(){if(!FRND.open||FRND.adding||FRND.spoke)return;FRND.spoke=true;
+  frSay(FRND.list.length?(FRND.list.length===1?'You have 1 friend: ':`You have ${FRND.list.length} friends: `)+FRND.list.map(f=>f.name).join(', '):'No friends now, but you can get some! Press the plus to add a friend.');}
+function frAddOpen(){FRND.adding=true;frDraw();const i=document.getElementById('fr-in');if(i)i.focus();frSay('Type their name.');}
+function frAddBack(){FRND.adding=false;frDraw();}
 const frEsc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function frDraw(){
   const b=document.getElementById('fr-body');if(!b)return;
-  const btn=(t,on,col)=>`<button onclick="${on}" style="padding:4px 9px;border-radius:8px;border:2px solid ${col||'#7a4dff'};background:#1e1030;color:#fff;font:bold 11px 'Courier New',monospace;cursor:pointer">${t}</button>`;
+  const old=document.getElementById('fr-in'),typed=old?old.value:'',hadFocus=old&&document.activeElement===old; // keep what they typed when the list refreshes
+  const btn=(t,on,col,cls)=>`<button ${cls?`class="${cls}" `:''}onclick="${on}" style="padding:5px 10px;border-radius:8px;border:2px solid ${col||'#7a4dff'};background:#1e1030;color:#fff;font:bold 12px 'Courier New',monospace;cursor:pointer">${t}</button>`;
   const st={offline:'⚪ offline',online:'🟢 online',hosting:'🟢 made a server',playing:'🔴 playing','in a lobby':'🟢 in a lobby'};
-  b.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:1.2rem;color:#c9a6ff">👥 FRIENDS</b>${btn('✖ CLOSE','frClose()','#555')}</div>
-    <div style="margin:12px 0 4px">Send a friend invite:</div>
-    <div style="display:flex;gap:6px"><input id="fr-in" maxlength="16" placeholder="Their name..." autocomplete="off" style="flex:1;padding:7px;border-radius:8px;border:2px solid #7a4dff;background:#0a0512;color:#fff;font:inherit">${btn('📨 SEND','frInvite()')}</div>
-    <div id="fr-msg" style="min-height:1.2em;font-size:.8rem;color:#ffcc66;margin-top:4px"></div>
-    ${FRND.incoming.length?`<div style="margin-top:8px;color:#ffcc33">📨 Invites for you:</div>`+FRND.incoming.map(n=>`<div style="display:flex;gap:6px;align-items:center;margin:4px 0"><span style="flex:1">${frEsc(n)}</span>${btn('✔ ACCEPT',`frAnswer('accept','${frEsc(n)}')`,'#33cc66')}${btn('✖ DECLINE',`frAnswer('decline','${frEsc(n)}')`,'#cc3355')}</div>`).join(''):''}
-    <div style="margin-top:12px;color:#c9a6ff">Your friends (${FRND.list.length}):</div>
-    ${FRND.list.length?FRND.list.map(f=>`<div style="display:flex;gap:6px;align-items:center;margin:5px 0;padding:6px;border-radius:8px;background:#1e1030">
-      <span style="flex:1">${frEsc(f.name)}<br><span style="font-size:.72rem;opacity:.85">${st[f.status]||f.status}${f.hostName&&f.hostName.toLowerCase()!==f.name.toLowerCase()?' in '+frEsc(f.hostName)+"'s game":''}</span></span>
-      ${f.host?btn('▶ JOIN',`frJoin('${frEsc(f.host)}',false)`,'#33cc66')+btn('👀 WATCH',`frJoin('${frEsc(f.host)}',true,'${frEsc(f.hostName||f.name)}')`,'#44ccff'):''}${btn('✖',`frAnswer('remove','${frEsc(f.name)}')`,'#555')}</div>`).join(''):'<div style="opacity:.7;font-size:.85rem">No friends yet! Send someone an invite above.</div>'}
+  if(FRND.adding){ // ➕ ADD FRIEND: type their name
+    b.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center">${btn('◀ BACK','frAddBack()','#555','fr-back')}<b style="font-size:1.2rem;color:#c9a6ff">➕ ADD FRIEND</b><span style="width:60px"></span></div>
+      <div style="margin:16px 0 6px;font-size:1.05rem">Type their name:</div>
+      <div style="display:flex;gap:6px"><input id="fr-in" maxlength="16" placeholder="Name..." autocomplete="off" style="flex:1;padding:9px;border-radius:8px;border:2px solid #7a4dff;background:#0a0512;color:#fff;font:bold 1rem 'Courier New',monospace">${btn('📨 SEND','frInvite()','#33cc66')}</div>
+      <div id="fr-msg" style="min-height:1.4em;font-size:.95rem;color:#ffcc66;margin-top:8px">${FRND.addMsg||''}</div>
+      ${FRND.outgoing.length?`<div style="margin-top:10px;font-size:.8rem;opacity:.75">⏳ Waiting for: ${FRND.outgoing.map(frEsc).join(', ')}</div>`:''}`;
+    const inp=document.getElementById('fr-in');inp.value=typed;if(hadFocus||!old)inp.focus();
+    inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')frInvite();if(e.key==='Escape')frAddBack();});
+    return;
+  }
+  // 👥 the list of your friends, with the ➕ in the top right corner
+  b.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:6px">${btn('✖','frClose()','#555','fr-back')}<b style="font-size:1.2rem;color:#c9a6ff;flex:1;text-align:center">👥 FRIENDS</b>${btn('➕ ADD FRIEND','frAddOpen()','#33cc66')}</div>
+    ${FRND.incoming.length?`<div style="margin-top:12px;color:#ffcc33">📨 Friend requests:</div>`+FRND.incoming.map(n=>`<div style="display:flex;gap:6px;align-items:center;margin:4px 0"><span style="flex:1">${frEsc(n)}</span>${btn('✔ ACCEPT',`frAnswer('accept','${frEsc(n)}')`,'#33cc66')}${btn('✖ DENY',`frAnswer('decline','${frEsc(n)}')`,'#cc3355')}</div>`).join(''):''}
+    <div style="margin-top:14px">
+    ${FRND.list.length?FRND.list.map(f=>`<div style="display:flex;gap:6px;align-items:center;margin:5px 0;padding:8px;border-radius:8px;background:#1e1030">
+      <span style="flex:1;font-size:1.05rem">${frEsc(f.name)}<br><span style="font-size:.72rem;opacity:.85">${st[f.status]||f.status}${f.hostName&&f.hostName.toLowerCase()!==f.name.toLowerCase()?' in '+frEsc(f.hostName)+"'s game":''}</span></span>
+      ${f.host?btn('▶ JOIN',`frJoin('${frEsc(f.host)}',false)`,'#33cc66')+btn('👀 WATCH',`frJoin('${frEsc(f.host)}',true,'${frEsc(f.hostName||f.name)}')`,'#44ccff'):''}${btn('✖',`frAnswer('remove','${frEsc(f.name)}')`,'#555')}</div>`).join('')
+      :'<div style="text-align:center;padding:26px 8px;font-size:1.15rem;line-height:1.6">😢 No friends now,<br>but you can get some!<div style="font-size:.85rem;opacity:.75;margin-top:8px">Press ➕ ADD FRIEND</div></div>'}
+    </div>
     ${FRND.outgoing.length?`<div style="margin-top:10px;font-size:.78rem;opacity:.75">⏳ Waiting for: ${FRND.outgoing.map(frEsc).join(', ')}</div>`:''}`;
-  const inp=document.getElementById('fr-in');inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')frInvite();});
 }
 function frInvite(){
-  const inp=document.getElementById('fr-in'),n=(inp.value||'').trim();if(!n)return;
-  frFetch('&invite='+encodeURIComponent(n)).then(j=>{const m=document.getElementById('fr-msg');if(!m||!j)return;
-    m.textContent=j.msg==='friends'?`🎉 You and ${n} are friends now!`:j.msg==='already'?`You're already friends with ${n}!`:`📨 Invite sent to ${n}! They have to accept it.`;});
+  const inp=document.getElementById('fr-in'),n=(inp&&inp.value||'').trim();if(!n)return;
+  if(n.toLowerCase()===tsGetName().toLowerCase()){FRND.addMsg="That's you! Type a friend's name.";frDraw();frSay(FRND.addMsg);return;}
   inp.value='';
+  frFetch('&invite='+encodeURIComponent(n)).then(j=>{if(!j)return;
+    FRND.addMsg=j.msg==='friends'?`🎉 You and ${n} are friends now!`:j.msg==='already'?`You are already friends with ${n}!`:`📨 Sent to ${n}! They can say yes or no.`;
+    frDraw();frSay(FRND.addMsg);});
 }
-function frAnswer(what,n){frFetch('&'+what+'='+encodeURIComponent(n)).then(()=>{if(what==='accept')toast(`🎉 You and ${n} are friends now!`,3000);});}
+function frAnswer(what,n){frFetch('&'+what+'='+encodeURIComponent(n)).then(()=>{if(what==='accept'){toast(`🎉 You and ${n} are friends now!`,3000);frSay(`You and ${n} are friends now!`);}else if(what==='decline')frSay('Okay. You are not friends.');});}
+
+// 📨 A friend request pops up wherever you are (menus or the middle of a night): ACCEPT or DENY.
+// Controller: A = accept, B = deny, Y = say it again.
+function frReqEl(){
+  let p=document.getElementById('fr-req');
+  if(!p){p=document.createElement('div');p.id='fr-req';
+    p.style.cssText='position:fixed;left:50%;top:18%;transform:translateX(-50%);z-index:4000;display:none;width:min(440px,92vw);background:#140a1e;border:3px solid #ffcc33;border-radius:16px;padding:16px;color:#fff;text-align:center;font-family:"Courier New",monospace;box-shadow:0 0 30px #ffcc3388';
+    document.body.appendChild(p);}
+  return p;
+}
+const frReqShowing=()=>!!FRND.req&&gpVisible(document.getElementById('fr-req'));
+function frReqShow(){
+  if(FRND.req&&FRND.incoming.includes(FRND.req))return; // already showing one
+  const n=FRND.incoming.find(x=>!(FRND.answered||[]).includes(x));
+  const p=frReqEl();
+  if(!n){FRND.req=null;p.style.display='none';return;}
+  FRND.req=n;const me=tsGetName();
+  p.innerHTML=`<div style="font-size:2rem">📨</div><div style="font-size:1.15rem;margin:6px 0 14px"><b style="color:#ffcc33">${frEsc(n)}</b> sent <b style="color:#c9a6ff">${frEsc(me)}</b> a friend request!</div>
+    <div style="display:flex;gap:10px;justify-content:center">
+    <button onclick="frReqAnswer('accept')" style="padding:10px 18px;border-radius:10px;border:3px solid #33cc66;background:#103018;color:#fff;font:bold 1rem 'Courier New',monospace;cursor:pointer">✔ ACCEPT</button>
+    <button onclick="frReqAnswer('decline')" style="padding:10px 18px;border-radius:10px;border:3px solid #cc3355;background:#301018;color:#fff;font:bold 1rem 'Courier New',monospace;cursor:pointer">✖ DENY</button></div>
+    ${gpIndex!==null?'<div style="font-size:.75rem;opacity:.7;margin-top:8px">🎮 A = accept · B = deny · Y = say it again</div>':''}`;
+  p.style.display='block';
+  FRND.reqLocked=!!document.pointerLockElement;unlockMouse(); // free the mouse so they can click
+  beep(880,.08,'triangle',.15);setTimeout(()=>beep(1175,.1,'triangle',.15),100);
+  frSay(`${n} sent ${me} a friend request! Accept or deny?`);
+}
+function frReqAnswer(what){
+  const n=FRND.req;if(!n)return;
+  (FRND.answered=FRND.answered||[]).push(n);
+  FRND.req=null;frReqEl().style.display='none';
+  if(FRND.reqLocked&&S.running&&!S.dead){FRND.reqLocked=false;lockMouse();} // back to the night
+  frAnswer(what,n);
+  setTimeout(frReqShow,400); // another one waiting?
+}
 // join a friend's game, or watch it
 function frJoin(code,watch,hostName){
   frClose();
@@ -12799,7 +12853,7 @@ function gpVisible(el){
   const cs=getComputedStyle(el);return cs.display!=='none'&&cs.visibility!=='hidden';
 }
 function gpOverlay(){
-  for(const id of ['shop-overlay','anim-picker','go-screen','win-screen','escape-screen','cave-menu']){const el=document.getElementById(id);if(gpVisible(el))return el;}
+  for(const id of ['fr-panel','shop-overlay','anim-picker','go-screen','win-screen','escape-screen','cave-menu']){const el=document.getElementById(id);if(gpVisible(el))return el;}
   return null;
 }
 function gpScope(){
@@ -12838,7 +12892,7 @@ function gpActivate(){
 }
 function gpBack(){
   const scope=gpScope();if(!scope)return;
-  const back=[...scope.querySelectorAll('.ts-btn-back,#shop-close-btn,.close-tab')].find(gpVisible);
+  const back=[...scope.querySelectorAll('.fr-back,.ts-btn-back,#shop-close-btn,.close-tab')].find(gpVisible);
   if(back)back.click();
 }
 function gpCycleCam(step){
@@ -12863,6 +12917,11 @@ function gpPoll(){
   const tap=i=>held(i)&&!gpPrev[i];
   const ax=i=>{const v=gp.axes[i]||0;return Math.abs(v)<GP_DEAD?0:v;};
   const lx=ax(0),ly=ax(1),rx=ax(2),ry=ax(3);
+
+  // 📨 a friend request is up: A = accept, B = deny, Y = say it again (those presses don't do anything else)
+  if(frReqShowing()){if(tap(0))frReqAnswer('accept');else if(tap(1))frReqAnswer('decline');else if(tap(3))frSay(FRND.said);gpPrev[0]=gpPrev[1]=gpPrev[3]=true;}
+  // 👥 friends menu: Y says it again
+  if(FRND.open&&tap(3)&&FRND.said){frSay(FRND.said);gpPrev[3]=true;}
 
   const inGame=S.running&&!S.dead&&document.getElementById('game').style.display!=='none';
   const overlay=gpOverlay();
