@@ -7,6 +7,12 @@ import { getServerModeBadge, getWsUrl, getOwnerPinQuery, isLocalNetworkHost } fr
 
 let lightManager = null;
 const hudCtrl = createHudController();
+function escHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function safeId(s) {
+  return String(s == null ? '' : s).replace(/[^a-zA-Z0-9_-]/g, '');
+}
 
 // ═══════════════════════════════════════
 //  FIVE NIGHTS AT KEEVY'S — 3D
@@ -6359,7 +6365,7 @@ function gsHud(on){
 }
 function gsUi(v,me){
   const h=gsHud(true),sorted=v.cont.slice().sort((a,b)=>b[3]-a[3]);
-  h.innerHTML=`<div style="color:#ffcc33;margin-bottom:4px">🎤 GAME SHOW · ${v.minis||0}/${GS_MAX_MINIS}</div>`+sorted.map(c=>`<div>${c[0]===myPid()?'👉 ':''}${c[2]?'🤖':'🙂'} ${c[1]} <span style="float:right;color:#ffcc33">⭐${c[3]}</span></div>`).join('')+
+  h.innerHTML=`<div style="color:#ffcc33;margin-bottom:4px">🎤 GAME SHOW · ${v.minis||0}/${GS_MAX_MINIS}</div>`+sorted.map(c=>`<div>${c[0]===myPid()?'👉 ':''}${c[2]?'🤖':'🙂'} ${escHtml(c[1])} <span style="float:right;color:#ffcc33">⭐${c[3]}</span></div>`).join('')+
     (GS_WATCH||!me?`<div style="margin-top:6px;color:#9cf;font-size:11px">🎬 WATCHING · F = ${GS.drone?'back to your chair':'fly the drone'}</div>`:'');
   // 🟡 picking who plays
   const pk=document.getElementById('gs-pick')||(()=>{const d=document.createElement('div');d.id='gs-pick';d.style.cssText='position:fixed;inset:0;z-index:960;background:#000;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:"Courier New",monospace;color:#fff;padding:16px;box-sizing:border-box';document.body.appendChild(d);return d;})();
@@ -6367,7 +6373,7 @@ function gsUi(v,me){
   let html='';
   if(picking&&v.pick.n===1){ // a one-player game: just you!
     if(pk.style.display!=='flex')unlockMouse();pk.style.display='flex';
-    html=`<div style="font-size:clamp(1.3rem,4vw,2.2rem);color:#ffcc33;text-shadow:0 0 14px #fa0">🟡 YOU CAUGHT A GOLDEN KIVO!</div><div style="font-size:1.1rem">Mini game: <b>${v.pick.name}</b></div><div style="opacity:.8;max-width:600px;text-align:center">${v.pick.rules}</div>
+    html=`<div style="font-size:clamp(1.3rem,4vw,2.2rem);color:#ffcc33;text-shadow:0 0 14px #fa0">🟡 YOU CAUGHT A GOLDEN KIVO!</div><div style="font-size:1.1rem">Mini game: <b>${escHtml(v.pick.name)}</b></div><div style="opacity:.8;max-width:600px;text-align:center">${escHtml(v.pick.rules)}</div>
       <div style="font-size:1.05rem;color:#9cf">This one is just for YOU! Everyone else watches from the cages.</div>
       <button onmousedown="event.stopPropagation();gsPickClick(null)" ontouchstart="event.preventDefault();event.stopPropagation();gsPickClick(null)" style="padding:14px 30px;border-radius:14px;border:3px solid #ffcc33;background:#3a2a00;color:#fff;font:bold 18px 'Courier New',monospace;cursor:pointer">▶ LET'S GO! (<span class="gs-pt"></span>)</button>`;
   } else if(picking){
@@ -6375,14 +6381,14 @@ function gsUi(v,me){
     pk.style.display='flex';
     const need=v.pick.n-1,others=v.cont.filter(c=>c[0]!==me[0]);
     // (the buttons are only rebuilt when your picks change, not every frame, so every click counts)
-    html=`<div style="font-size:clamp(1.3rem,4vw,2.2rem);color:#ffcc33;text-shadow:0 0 14px #fa0">🟡 YOU CAUGHT A GOLDEN KIVO!</div><div style="font-size:1.1rem">Mini game: <b>${v.pick.name}</b></div><div style="opacity:.8;max-width:600px;text-align:center">${v.pick.rules}</div>
+    html=`<div style="font-size:clamp(1.3rem,4vw,2.2rem);color:#ffcc33;text-shadow:0 0 14px #fa0">🟡 YOU CAUGHT A GOLDEN KIVO!</div><div style="font-size:1.1rem">Mini game: <b>${escHtml(v.pick.name)}</b></div><div style="opacity:.8;max-width:600px;text-align:center">${escHtml(v.pick.rules)}</div>
       <div style="font-size:1.05rem;color:#9cf">Click ${need} ${need===1?'person':'people'} to play against you (<span class="gs-pt"></span>s) · ${GS.myPicks.length}/${need} picked</div>
-      <div style="display:flex;gap:14px;flex-wrap:wrap;justify-content:center">${others.map(c=>{const on=GS.myPicks.includes(c[0]);return `<button onmousedown="event.stopPropagation();gsPickClick('${c[0]}')" ontouchstart="event.preventDefault();event.stopPropagation();gsPickClick('${c[0]}')" style="width:150px;padding:16px 8px;border-radius:14px;border:3px solid ${on?'#ffcc33':'#555'};background:${on?'#3a2a00':'#111'};color:#fff;font:bold 14px 'Courier New',monospace;cursor:pointer"><div style="font-size:2.4rem">${c[2]?'🤖':'🙂'}</div>${c[1]}${on?'<br>✔ PICKED':''}</button>`;}).join('')}</div>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;justify-content:center">${others.map(c=>{const on=GS.myPicks.includes(c[0]);const cid=safeId(c[0]);return `<button onmousedown="event.stopPropagation();gsPickClick('${cid}')" ontouchstart="event.preventDefault();event.stopPropagation();gsPickClick('${cid}')" style="width:150px;padding:16px 8px;border-radius:14px;border:3px solid ${on?'#ffcc33':'#555'};background:${on?'#3a2a00':'#111'};color:#fff;font:bold 14px 'Courier New',monospace;cursor:pointer"><div style="font-size:2.4rem">${c[2]?'🤖':'🙂'}</div>${escHtml(c[1])}${on?'<br>✔ PICKED':''}</button>`;}).join('')}</div>
       <div style="opacity:.6;font-size:.8rem">Everyone you don't pick watches from the cage!</div>`;
   } else if(pk.style.display==='flex'){pk.style.display='none';pk._h='';if(S.running)lockMouse();}
   if(picking){if(pk._h!==html){pk._h=html;pk.innerHTML=html;}
     const left=Math.max(0,Math.ceil((v.pick.n===1?4:14)-v.pick.t));pk.querySelectorAll('.gs-pt').forEach(s=>{if(s.textContent!==''+left)s.textContent=left;});}
-  if(v.ph==='pick'&&v.pick&&!picking&&GS.lastPickMsg!==v.pick.by+v.minis){GS.lastPickMsg=v.pick.by+v.minis;const c=v.cont.find(c=>c[0]===v.pick.by);gsBanner(`🟡 ${c?c[1]:'Someone'} caught a Golden Kivo!`,'#ffcc33',3000);}
+  if(v.ph==='pick'&&v.pick&&!picking&&GS.lastPickMsg!==v.pick.by+v.minis){GS.lastPickMsg=v.pick.by+v.minis;const c=v.cont.find(c=>c[0]===v.pick.by);gsBanner(`🟡 ${escHtml(c?c[1]:'Someone')} caught a Golden Kivo!`,'#ffcc33',3000);}
   // 🕹️ picking a lever
   const lv=document.getElementById('gs-lever')||(()=>{const d=document.createElement('div');d.id='gs-lever';d.style.cssText='position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:955;display:none;gap:10px;padding:10px 14px;border-radius:14px;background:rgba(0,0,0,.75);border:2px solid #ffcc33;font-family:"Courier New",monospace;color:#fff;align-items:center';document.body.appendChild(d);return d;})();
   const m=v.mini,myTurn=m&&m.type==='lever'&&m.ph==='go'&&!m.smash&&!m.pull&&me&&m.cur===me[0];
@@ -6390,7 +6396,7 @@ function gsUi(v,me){
   // whose turn is it? (a shout-out when it changes)
   if(m&&m.type==='lever'&&m.ph==='go'&&m.cur&&GS.lastTurn!==turnKey){GS.lastTurn=turnKey;
     if(myTurn){gsBanner('🕹️ YOUR TURN!<br><span style="font-size:.5em">Walk up to the levers and click one!</span>','#7dff6a',3500);[660,880].forEach((f,i)=>setTimeout(()=>beep(f,.1,'square',.15),i*120));}
-    else{const c=v.cont.find(c=>c[0]===m.cur);if(c)gsBanner(`🕹️ ${c[1]}'s turn...`,'#ffcc33',2000);}}
+    else{const c=v.cont.find(c=>c[0]===m.cur);if(c)gsBanner(`🕹️ ${escHtml(c[1])}'s turn...`,'#ffcc33',2000);}}
   if(myTurn&&GS.myLever!==turnKey){ // walk right up to a lever, then CLICK (or E / tap PULL) to pull it
     lv.style.display='flex';const at=gsLeverReach(m);
     const html=at!=null?`<b style="color:#ffcc33">🕹️ LEVER ${at+1} — CLICK to pull it! (${m.turnT}s)</b><button onmousedown="event.stopPropagation();gsLeverTry()" ontouchstart="event.preventDefault();event.stopPropagation();gsLeverTry()" style="padding:10px 18px;border-radius:12px;border:3px solid #fff;background:${GS_LEVER_COLS[at%5]};color:#fff;font:900 20px Arial;cursor:pointer;text-shadow:0 0 4px #000">PULL</button>`
@@ -7704,7 +7710,7 @@ function renderLanList(hosts){
     for(const h of sorted){
       const code=String(h.id).replace(/^keevys-/,''),nm=(h.name||'Guard').toUpperCase(),playing=h.status==='playing',fr=frIsFriend(h.name);
       const row=document.createElement('div');row.style.cssText='display:flex;gap:6px;margin:4px 0;align-items:center';
-      row.innerHTML=`<div style="flex:1;font-size:.75rem;letter-spacing:1px;color:${fr?'#ffcc33':'#ddd'}">${fr?'⭐ ':''}${nm}'S SHOW ${playing?'(ON AIR)':''} · 👥 ${h.players}</div>`;
+      row.innerHTML=`<div style="flex:1;font-size:.75rem;letter-spacing:1px;color:${fr?'#ffcc33':'#ddd'}">${fr?'⭐ ':''}${escHtml(nm)}'S SHOW ${playing?'(ON AIR)':''} · 👥 ${Number(h.players)||1}</div>`;
       const play=document.createElement('button');play.className='ts-btn ts-btn-join';play.style.cssText='width:auto;padding:6px 10px;margin:0';play.textContent='▶ PLAY';
       play.disabled=playing;play.onclick=()=>{gsSetWatch(false);tsLanJoin(code,h.name);};
       const watch=document.createElement('button');watch.className='ts-btn';watch.style.cssText='width:auto;padding:6px 10px;margin:0';watch.textContent='👀 WATCH';
@@ -9159,7 +9165,7 @@ function lobbyUpdatePlayers(){
   const row=document.getElementById('lobby-pl-row');
   if(!row)return;
   const all=[MY_NAME||'You'].concat(Object.values(mpClients).map(c=>c.name||'?'));
-  row.innerHTML=all.map(n=>`<span class="lobby-chip">👤 ${n}</span>`).join('');
+  row.innerHTML=all.map(n=>`<span class="lobby-chip">👤 ${escHtml(n)}</span>`).join('');
 }
 
 let lobbyIsHost=false;
@@ -12324,7 +12330,7 @@ function showKillFlash(id){
   shopGiveTokens(KILL_REWARD);
   beep(120,.4,'sawtooth',.4);beep(80,.5,'sawtooth',.3);
   const kf=document.getElementById('kill-flash');
-  kf.innerHTML='💀 '+name.toUpperCase()+' DOWN!<br><span style="font-size:.75rem;color:#ffcc00">+'+KILL_REWARD+' 💰 FAZ-TOKENS</span>';
+  kf.innerHTML='💀 '+escHtml(name.toUpperCase())+' DOWN!<br><span style="font-size:.75rem;color:#ffcc00">+'+KILL_REWARD+' 💰 FAZ-TOKENS</span>';
   kf.style.display='block';killFlashT=2.5;
   const el=document.getElementById('ahp-'+id);if(el)el.style.display='none';
 }
@@ -13466,5 +13472,9 @@ Object.assign(window, {
   tsShowJoin,
   tsShowUpdatePanel,
   tsSolo,
-  tsStartHost
+  tsStartHost,
+  gsPickClick,
+  gsLeverTry,
+  frClose,
+  frAddBack
 });
