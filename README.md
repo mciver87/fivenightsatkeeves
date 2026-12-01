@@ -75,6 +75,30 @@ Plug in a controller (or turn on a Bluetooth one) and press any button. The game
 
 ## Built with
 
-- [Three.js](https://threejs.org/) for the 3D graphics
-- [PeerJS](https://peerjs.com/) for online play with room codes
-- A small PowerShell server (`serve.ps1`) for LAN play
+- [Three.js](https://threejs.org/) (r172+) + WebGL2 MSAA HDR Post-Processing for 3D graphics
+- [Vite](https://vite.dev/) for modular bundling & fast caching
+- [Node.js](https://nodejs.org/) + `ws` (`server/index.mjs`) for online & LAN multiplayer (drop-in replacement for `serve.ps1`)
+- [PeerJS](https://peerjs.com/) as a room-code fallback
+
+## Running locally & hosting online
+
+### Local development or LAN server (Node.js)
+```bash
+npm install
+npm run build
+npm start
+```
+Then open `http://localhost:8080` (or your LAN IP on port `8080`). Press **F3** in-game to toggle the live FPS / draw-call / lighting performance HUD, and click **⚙️ GRAPHICS** on the title screen to switch between `AUTO`, `ULTRA`, `HIGH`, `MEDIUM`, and `LOW`.
+
+### Hosting online (public internet)
+The server (`server/index.mjs`) is ready for public cloud hosting with WebSockets (`wss://`), Brotli/Gzip compression, immutable asset caching, rate limiting, `/health` checks, and persistent storage (`DATA_DIR`):
+
+- **Render.com**: connect this GitHub repo — `render.yaml` configures build, start, health check, and persistent disk automatically.
+- **Fly.io**: run `fly launch --copy-config` (uses `fly.toml` + `Dockerfile` with automatic HTTPS and a persistent `/data` volume).
+- **Docker / VPS**:
+  ```bash
+  docker build -t fivenightsatkeeves .
+  docker run -p 8080:8080 -e OWNER_PIN=your-secret-pin -v keevys-data:/data fivenightsatkeeves
+  ```
+- **Protecting Owner controls online**: set the `OWNER_PIN` environment variable on your host so only you can post updates or manage Content Creators when the server is public. Leave `OWNER_PIN` unset for open home-LAN play.
+

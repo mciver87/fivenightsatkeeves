@@ -1,0 +1,10 @@
+node_modules
+dist
+.git
+.claude
+*.txt
+.env
+index-2D-backup.html
+serve.ps1
+run-server.ps1
+*.bat
